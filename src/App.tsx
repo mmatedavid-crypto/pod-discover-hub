@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useLayoutEffect } from "react";
+import { catalogOrigin, currentThematicSite, type ThematicPath } from "@/lib/thematicSites";
 import { BrowserRouter, Route, Routes, Navigate, useLocation, useParams } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
@@ -28,32 +29,25 @@ function RedirectTopicYear({ to }: { to: string }) {
   return <Navigate to={`${to}/${slug}/${year}`} replace />;
 }
 
-// On the thematic domains the root path serves the matching landing page
-// directly, without navigation. Every other host keeps Index.
-const THEMATIC_HOST_ROUTES: Record<string, () => JSX.Element> = {
-  "kozflix.hu": () => <KozflixPage />,
-  "www.kozflix.hu": () => <KozflixPage />,
-  "xn--kzflix-wxa.hu": () => <KozflixPage />,
-  "www.xn--kzflix-wxa.hu": () => <KozflixPage />,
-  "anantara.hu": () => <AnantaraPage />,
-  "www.anantara.hu": () => <AnantaraPage />,
-  "bydauto.hu": () => <BydPage />,
-  "www.bydauto.hu": () => <BydPage />,
-  "byd-cars.hu": () => <BydPage />,
-  "www.byd-cars.hu": () => <BydPage />,
-  "mr6.hu": () => <Mr6Page />,
-  "www.mr6.hu": () => <Mr6Page />,
-  "mr6budapest.hu": () => <Mr6Page />,
-  "www.mr6budapest.hu": () => <Mr6Page />,
+const thematicLandings: Record<ThematicPath, () => JSX.Element> = {
+  "/kozflix": () => <KozflixPage />,
+  "/anantara": () => <AnantaraPage />,
+  "/byd": () => <BydPage />,
+  "/mr6": () => <Mr6Page />,
 };
 
-function HomeRoute() {
-  const render =
-    typeof window !== "undefined"
-      ? THEMATIC_HOST_ROUTES[window.location.hostname]
-      : undefined;
-  return render ? render() : <Index />;
+function ThematicRoutes({ path }: { path: ThematicPath }) {
+  const { pathname, search, hash } = useLocation();
+  useLayoutEffect(() => {
+    if (pathname !== "/") {
+      // Trigger a document navigation even when a shared menu uses a React Router Link.
+      const target = pathname === path || pathname === path + "/" ? window.location.origin + "/" : catalogOrigin + pathname;
+      window.location.replace(target + search + hash);
+    }
+  }, [path, pathname, search, hash]);
+  return pathname === "/" ? thematicLandings[path]() : null;
 }
+
 import PageViewTracker from "./components/PageViewTracker.tsx";
 import AnalyticsProvider from "./components/AnalyticsProvider.tsx";
 import { SearchHotkey } from "./components/SearchHotkey.tsx";
@@ -172,8 +166,9 @@ const App = () => (
         <PageViewTracker />
         <SearchHotkey />
         <Suspense fallback={<RouteLoading />}>
+        {currentThematicSite ? <ThematicRoutes path={currentThematicSite.path} /> : (
         <Routes>
-          <Route path="/" element={<HomeRoute />} />
+          <Route path="/" element={<Index />} />
           <Route path="/start" element={<StartLandingPage />} />
           <Route path="/vibe" element={<RedirectPreserveSearch to="/te-podiverzumod" />} />
           <Route path="/te-podiverzumod" element={<StartSwipePage />} />
@@ -315,6 +310,7 @@ const App = () => (
           <Route path="/toplist" element={<Navigate to="/toplista" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        )}
         </Suspense>
         <Suspense fallback={null}>
           <SmartPlayerBar />
