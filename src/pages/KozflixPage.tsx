@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import ListLoadError from "@/components/ListLoadError";
+import { catalogHref, thematicSeo } from "@/lib/thematicSites";
 import { setSeo } from "@/lib/seo";
 import { mapEpisodeCardRow } from "@/lib/episodeCards";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
@@ -12,7 +13,6 @@ const CATEGORY_SLUG = "hirek";
 const LIMIT = 12;
 // Fetch a small margin so rows dropped by the public filters below do not shrink the list.
 const FETCH_LIMIT = 24;
-const CANONICAL = "https://podiverzum.hu/kozflix";
 
 type Item = {
   id: string;
@@ -34,11 +34,7 @@ export default function KozflixPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    setSeo({
-      title: "Közéleti hírek a Podiverzumon",
-      description: "Friss magyar hír- és közéleti podcastepizódok egy helyen, a legújabbak elöl.",
-      canonical: CANONICAL,
-    });
+    setSeo(thematicSeo("/kozflix"));
   }, []);
 
   useEffect(() => {
@@ -83,7 +79,7 @@ export default function KozflixPage() {
       <div className="container mx-auto max-w-3xl py-10">
         <h1 className="text-3xl font-semibold">Közéleti hírek a Podiverzumon</h1>
         <p className="mt-3 text-muted-foreground">
-          Friss magyar adások a <Link to={`/kategoria/${CATEGORY_SLUG}`} className="underline hover:text-primary">Hírek és Politika</Link> kategóriából, a legújabbak elöl.
+          Friss magyar adások a <Link to={catalogHref(`/kategoria/${CATEGORY_SLUG}`)} className="underline hover:text-primary">Hírek és Politika</Link> kategóriából, a legújabbak elöl.
         </p>
 
         <div className="mt-8">
@@ -97,7 +93,7 @@ export default function KozflixPage() {
             <ul className="space-y-3">
               {items.map((it) => (
                 <li key={it.id}>
-                  <Link to={it.href} className="group flex gap-3 rounded-lg border border-border/70 bg-card/80 p-3 transition-colors hover:border-primary/50 sm:gap-4 sm:p-4">
+                  <Link to={catalogHref(it.href)} className="group flex gap-3 rounded-lg border border-border/70 bg-card/80 p-3 transition-colors hover:border-primary/50 sm:gap-4 sm:p-4">
                     {it.image && (
                       <img
                         src={optimizedImageUrl(it.image, { width: 160, height: 160 }) || it.image}

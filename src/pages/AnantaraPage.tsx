@@ -5,12 +5,12 @@ import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import ListLoadError from "@/components/ListLoadError";
 import { Button } from "@/components/ui/button";
+import { catalogHref, thematicSeo } from "@/lib/thematicSites";
 import { setSeo } from "@/lib/seo";
 import { useSmartPlayer } from "@/components/smart-player/SmartPlayerProvider";
 import { playableAudioUrl } from "@/lib/playerAudio";
 import { MAX_CONSECUTIVE_SKIPS, nextPlayableIndex } from "@/lib/landingCuration";
 
-const CANONICAL = "https://podiverzum.hu/anantara";
 
 // Hand-picked from the Hungarian catalog (title + RSS description checked): episodes about yoga,
 // meditation and Indian philosophy in their Indian/Sanskrit context. Order = listening order.
@@ -58,11 +58,7 @@ export default function AnantaraPage() {
   const smart = useSmartPlayer();
 
   useEffect(() => {
-    setSeo({
-      title: "Anantara – Podcastok megszakítás nélkül",
-      description: "Magyar podcastválogatás a jógáról, a meditációról és az indiai filozófiáról, egymás után lejátszva.",
-      canonical: CANONICAL,
-    });
+    setSeo(thematicSeo("/anantara"));
   }, []);
 
   useEffect(() => {
@@ -226,9 +222,9 @@ export default function AnantaraPage() {
                       {active && playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                     </button>
                     <div className="min-w-0">
-                      <Link to={it.href} className="font-semibold leading-snug hover:underline">{it.title}</Link>
+                      <Link to={catalogHref(it.href)} className="font-semibold leading-snug hover:underline">{it.title}</Link>
                       <div className="mt-1 text-xs text-muted-foreground">
-                        <Link to={it.showHref} className="hover:underline">{it.show}</Link>
+                        <Link to={catalogHref(it.showHref)} className="hover:underline">{it.show}</Link>
                         {it.date && (<><span className="mx-1.5 opacity-60">·</span><time dateTime={it.dateIso}>{it.date}</time></>)}
                         {it.minutes && (<><span className="mx-1.5 opacity-60">·</span>{it.minutes} perc</>)}
                         {it.original && (<><span className="mx-1.5 opacity-60">·</span><a href={it.original} target="_blank" rel="noopener noreferrer" className="hover:underline">eredeti adás</a></>)}

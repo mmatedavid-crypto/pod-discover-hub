@@ -4,11 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import ListLoadError from "@/components/ListLoadError";
 import { Button } from "@/components/ui/button";
+import { catalogHref, thematicSeo } from "@/lib/thematicSites";
 import { setSeo } from "@/lib/seo";
 import { optimizedImageUrl } from "@/lib/image";
 import { hasStandaloneToken } from "@/lib/landingCuration";
 
-const CANONICAL = "https://podiverzum.hu/byd";
 const TOKEN = "BYD";
 const PAGE_SIZE = 20;
 
@@ -30,11 +30,7 @@ export default function BydPage() {
   const [shown, setShown] = useState(PAGE_SIZE);
 
   useEffect(() => {
-    setSeo({
-      title: "Podcastok a BYD-ről | Podiverzum",
-      description: "Magyar podcastepizódok a BYD-ről: autók, a szegedi gyár, a magyarországi beruházás – a Podiverzum katalógusából.",
-      canonical: CANONICAL,
-    });
+    setSeo(thematicSeo("/byd"));
   }, []);
 
   useEffect(() => {
@@ -124,9 +120,9 @@ export default function BydPage() {
                       />
                     )}
                     <div className="min-w-0">
-                      <Link to={it.href} className="font-semibold leading-snug hover:underline">{it.title}</Link>
+                      <Link to={catalogHref(it.href)} className="font-semibold leading-snug hover:underline">{it.title}</Link>
                       <div className="mt-1 text-xs text-muted-foreground">
-                        <Link to={it.showHref} className="hover:underline">{it.show}</Link>
+                        <Link to={catalogHref(it.showHref)} className="hover:underline">{it.show}</Link>
                         <span className="mx-1.5 opacity-60">·</span>
                         <time dateTime={it.dateIso}>{it.date}</time>
                         {!it.inTitle && (<><span className="mx-1.5 opacity-60">·</span>a leírásában említi</>)}

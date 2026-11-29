@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import Layout from "@/components/Layout";
+import { catalogHref, thematicSeo } from "@/lib/thematicSites";
 import { setSeo } from "@/lib/seo";
 
-const CANONICAL = "https://podiverzum.hu/mr6";
 const SOURCE_URL =
   "https://www.worldsbk.com/en/news/2022/05/27/der-zweifache-worldsbk-champion-max-biaggi-wird-zur-motogp-legende/971652";
 const YT_ID = "gpLI-NSGK3Y";
@@ -27,12 +27,7 @@ const HU_MENTIONS = [
 
 export default function Mr6Page() {
   useEffect(() => {
-    setSeo({
-      title: "Mr. Six – Max Biaggi",
-      description:
-        "A Podiverzum podcastválogatása Max Biaggiról: négy 250 cm³-es vb-cím (1994–1997), két Superbike-vb-cím (2010, 2012), eredeti interjúk.",
-      canonical: CANONICAL,
-    });
+    setSeo(thematicSeo("/mr6"));
   }, []);
 
   return (
@@ -102,7 +97,7 @@ export default function Mr6Page() {
           <ul className="mt-3 space-y-3">
             {HU_MENTIONS.map((it) => (
               <li key={it.href}>
-                <Link to={it.href} className="group block rounded-lg border border-border/70 bg-card/80 p-3 transition-colors hover:border-primary/50 sm:p-4">
+                <Link to={catalogHref(it.href)} className="group block rounded-lg border border-border/70 bg-card/80 p-3 transition-colors hover:border-primary/50 sm:p-4">
                   <h3 className="font-semibold leading-snug group-hover:underline">{it.title}</h3>
                   <div className="mt-1 text-xs text-muted-foreground">
                     <span>{it.show}</span>
