@@ -12261,6 +12261,7 @@ export type Database = {
           display_title: string | null
           featured: boolean
           featured_rank: number | null
+          feed_reconciliation: Json | null
           foreign_score: number | null
           full_backfill_completed_at: string | null
           hosts: string[]
@@ -12297,6 +12298,7 @@ export type Database = {
           pi_backfill_error: string | null
           pi_backfill_peeked_at: string | null
           podiverzum_rank: number
+          publisher_feed_url: string | null
           quarantined_until: string | null
           rank_label: string | null
           rank_reason: NonNullable<Json>
@@ -12385,6 +12387,7 @@ export type Database = {
           display_title?: string | null
           featured?: boolean
           featured_rank?: number | null
+          feed_reconciliation?: Json | null
           foreign_score?: number | null
           full_backfill_completed_at?: string | null
           hosts?: string[]
@@ -12421,6 +12424,7 @@ export type Database = {
           pi_backfill_error?: string | null
           pi_backfill_peeked_at?: string | null
           podiverzum_rank?: number
+          publisher_feed_url?: string | null
           quarantined_until?: string | null
           rank_label?: string | null
           rank_reason?: NonNullable<Json>
@@ -12508,6 +12512,7 @@ export type Database = {
           display_title?: string | null
           featured?: boolean
           featured_rank?: number | null
+          feed_reconciliation?: Json | null
           foreign_score?: number | null
           full_backfill_completed_at?: string | null
           hosts?: string[]
@@ -12544,6 +12549,7 @@ export type Database = {
           pi_backfill_error?: string | null
           pi_backfill_peeked_at?: string | null
           podiverzum_rank?: number
+          publisher_feed_url?: string | null
           quarantined_until?: string | null
           rank_label?: string | null
           rank_reason?: NonNullable<Json>

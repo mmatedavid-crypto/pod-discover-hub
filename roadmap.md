@@ -1,5 +1,12 @@
 # Traffic-led improvements
 
+## Owner-approved production fixes (2026-12-01)
+- [ ] Reconcile JUHI publisher sources and audit demand-show feed divergence; use safe normal ingestion and durable bounded poll checks.
+- [ ] Audit full catalogue duplicate title/date overlaps; losslessly canonicalize verified Saját Tőke equivalents and synchronize redirects.
+- [ ] Correct the verified Vincze Emília guest pair; bounded source-grounded role-conflict audit with existing protections.
+- [ ] Apply the exact Fabók György SEO title only; verify client/prerender parity.
+- [ ] Focused tests, SQL postconditions, affected function deploys and explicit remaining owner release steps.
+
 ## Owner-approved catalogue cleanup (2026-11-27)
 - [x] Bounded visible-copy deduplication: subtitle occurs once in tested browser/crawler headers; adjacent counts and redundant shows omitted, empty-category and role regressions covered; 28 tests and build pass, prerender deployed; no data or Worker changes.
 - [x] Final shared person-page Hungarian editorial QA: 18 focused tests, desktop/mobile and deployed prerender verified; person-only Worker cache namespace ready for owner deployment.

@@ -3,10 +3,10 @@
 // repeated-failure → quarantine/dead, crawl_state transitions.
 import { parseFeed } from "./rss.ts";
 import { slugify as slugifyShared } from "./slug.ts";
-import { countLinks, linkIdentifiesItem, newestFirst } from "./feed-item-policy.ts";
+import { countLinks, linkIdentifiesItem } from "./feed-item-policy.ts";
 import { parseChannelMeta } from "./podcast-channel-meta.ts";
-import { episodeIsExcluded } from "./episode-ingest-exclusion.ts";
 import { normalizeFeedUrlConservative } from "./rss-url-normalize.ts";
+import { releasedFeedItems, titlePublishedKey, feedReconciliationStatus, verifiedNativePlaylistFeed } from "./feed-reconciliation.ts";
 
 function slugify(s: string) {
   return slugifyShared(s, "episode");
@@ -37,6 +37,7 @@ async function markFailure(supabase: any, podcast: any, msg: string, isDeadCode 
     last_fetched_at: new Date().toISOString(),
     last_fetch_error: msg,
     consecutive_failure_count: next,
+    feed_reconciliation: { ...podcast.feed_reconciliation, status: "unavailable", attempted_at: new Date().toISOString() },
     next_fetch_at: new Date(Date.now() + backoffMin * 60_000).toISOString(),
   };
   if (isDeadCode && next >= DEAD_THRESHOLD) {
@@ -88,8 +89,12 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
 
   try {
     const headers: Record<string, string> = { "User-Agent": "PodiverzumBot/1.0 (+https://podiverzum.hu)" };
-    if (podcast.last_etag) headers["If-None-Match"] = podcast.last_etag;
-    if (podcast.last_modified) headers["If-Modified-Since"] = podcast.last_modified;
+    // A conditional success is not proof of publisher coverage. Verify a full
+    // registered feed at least daily, within the existing poller (no new cron).
+    const lastFullCheck = Date.parse(podcast.feed_reconciliation?.last_full_check_at || "");
+    const requireFullCheck = Boolean(podcast.publisher_feed_url) || !Number.isFinite(lastFullCheck) || Date.now() - lastFullCheck >= 86400_000;
+    if (!requireFullCheck && podcast.last_etag) headers["If-None-Match"] = podcast.last_etag;
+    if (!requireFullCheck && podcast.last_modified) headers["If-Modified-Since"] = podcast.last_modified;
 
     const res = await fetch(finalUrl, {
       headers,
@@ -193,14 +198,40 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     return { ok: false, error: msg, new: 0, duplicates: 0, items: 0 };
   }
 
+  // An owner-registered native full-episode playlist supplements (never replaces)
+  // the primary audio feed. No visitor URL, platform audio extraction or paid call.
+  const videoOnlyGuids = new Set<string>();
+  const supplementalFeed = verifiedNativePlaylistFeed(podcast.publisher_feed_url);
+  let supplementalStatus: string | null = null;
+  if (podcast.publisher_feed_url) {
+    supplementalStatus = "unavailable";
+    if (supplementalFeed) {
+      try {
+        const response = await fetch(supplementalFeed, { redirect: "error", signal: AbortSignal.timeout(fetchTimeoutMs) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const publisherItems = parseFeed(await response.text(), podcast.image_url || undefined);
+        for (const item of publisherItems.slice(0, 60)) {
+          if (!/^yt:video:[A-Za-z0-9_-]{11}$/.test(item.guid) || item.audio_url) continue;
+          const videoId = item.guid.slice("yt:video:".length);
+          if (item.link !== `https://www.youtube.com/watch?v=${videoId}`) continue;
+          videoOnlyGuids.add(item.guid);
+          items.push(item);
+        }
+        supplementalStatus = "available";
+      } catch { /* Primary-feed availability must not disguise supplemental failure. */ }
+    }
+  }
+
   // Newest first, so a feed ordered oldest-first still yields its new episodes within the cap.
   // Filter before the cap and before side effects (AI/indexing/email). DB trigger also
   // protects other writers/backfills and a rule added during this fetch.
   const { data: exclusions, error: exclusionError } = await supabase.from("episode_ingest_exclusions")
     .select("podcast_id,guid,asset_id,old_slug").eq("podcast_id", podcast.id);
   if (exclusionError) return { ok: false, error: "exclusion lookup failed", new: 0, duplicates: 0, items: 0 };
-  const sliced = newestFirst(items).filter(it => !episodeIsExcluded(exclusions || [], podcast.id, it))
-    .slice(0, episodeCap).filter((it) => it.title);
+  // Ordinary polls inspect a bounded wider window, then insert only their
+  // existing new-item cap: older missing items cannot be trapped behind known ones.
+  const sliced = releasedFeedItems(items, exclusions || [], podcast.id)
+    .slice(0, upsertDuplicates ? episodeCap : Math.max(60, episodeCap));
   const linkCounts = countLinks(items);
 
   const candidates = sliced.map((it) => {
@@ -222,6 +253,12 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   if (pubDates.length) dedupQueries.push(supabase.from("episodes").select("title, published_at, slug").eq("podcast_id", podcast.id).in("published_at", pubDates));
 
   const dedupResults = await Promise.all(dedupQueries);
+  if (dedupResults.some(result => result.error)) {
+    await supabase.from("podcasts").update({ feed_reconciliation: {
+      ...podcast.feed_reconciliation, status: "unverified", attempted_at: new Date().toISOString(),
+    } }).eq("id", podcast.id);
+    return { ok: false, error: "feed identity lookup failed", new: 0, duplicates: 0, items: items.length };
+  }
   const existingGuids = new Set<string>();
   const existingLinks = new Set<string>();
   const existingTitlePub = new Set<string>();
@@ -246,7 +283,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   }
   if (pubDates.length) {
     (dedupResults[qi++]?.data || []).forEach((r: any) => {
-      const key = `${r.title}|${r.published_at}`;
+      const key = titlePublishedKey(r.title, r.published_at);
       existingTitlePub.add(key);
       if (r.slug && !existingSlugByTitlePub.has(key)) existingSlugByTitlePub.set(key, r.slug);
     });
@@ -294,17 +331,20 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   let newCount = 0, duplicates = 0;
   const rowsToUpsert: any[] = [];
   const placeholderUpdates: Array<{ id: string; patch: any }> = [];
+  const expectedSlugs = new Set<string>();
   for (const { it, slug } of candidates) {
     const trimmedGuid = typeof it.guid === "string" ? it.guid.trim() : "";
     const matchedSlug =
       (trimmedGuid && existingSlugByGuid.get(trimmedGuid)) ||
       (linkIdentifiesItem(it, linkCounts) && it.link && existingSlugByLink.get(it.link)) ||
-      (it.published && existingSlugByTitlePub.get(`${it.title}|${it.published}`)) ||
+      (it.published && existingSlugByTitlePub.get(titlePublishedKey(it.title, it.published))) ||
       null;
     const isDup =
       (trimmedGuid && existingGuids.has(trimmedGuid)) ||
       (linkIdentifiesItem(it, linkCounts) && existingLinks.has(it.link)) ||
-      (it.published && existingTitlePub.has(`${it.title}|${it.published}`));
+      (it.published && existingTitlePub.has(titlePublishedKey(it.title, it.published)));
+    expectedSlugs.add(matchedSlug || slug);
+    if (!isDup && newCount >= episodeCap) continue;
 
     // Check placeholder match by day number BEFORE dedupe (placeholder guid intentionally
     // differs from the real RSS guid, so the guid-based dedupe would miss it).
@@ -354,7 +394,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     }
 
     if (isDup) duplicates++; else newCount++;
-    if (isDup && !upsertDuplicates) continue;
+    if (isDup && (!upsertDuplicates || videoOnlyGuids.has(trimmedGuid))) continue;
 
     // Preserve the existing canonical/reassigned slug when reconciling an already-known item
     // (e.g. a reassigned unique episode later re-emitted by the canonical feed) so upserting
@@ -370,6 +410,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
       image_url: it.image || null,
       guid: it.guid || null,
     };
+    if (videoOnlyGuids.has(trimmedGuid)) row.youtube_url = it.link;
     // Only write duration when the feed actually provides itunes:duration —
     // otherwise an upsert would wipe out values we already backfilled from
     // Spotify / YouTube / transcript sources.
@@ -439,7 +480,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
             const dup =
               (it.guid && existingGuids.has(it.guid)) ||
               (it.link && existingLinks.has(it.link)) ||
-              (it.published && existingTitlePub.has(`${it.title}|${it.published}`));
+              (it.published && existingTitlePub.has(titlePublishedKey(it.title, it.published)));
             return !dup;
           })
           .map((c) => c.slug);
@@ -463,12 +504,26 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     }
   }
 
+  // Read back the bounded candidate identities; an insert attempt is not coverage.
+  const { data: coveredRows, error: coverageError } = expectedSlugs.size
+    ? await supabase.from("episodes").select("slug").eq("podcast_id", podcast.id).in("slug", [...expectedSlugs])
+    : { data: [], error: null };
+  const coveredSlugs = new Set((coveredRows || []).map((row: any) => row.slug));
+  const missingItems = [...expectedSlugs].filter(slug => !coveredSlugs.has(slug)).length;
+  const feedReconciliation = {
+    status: feedReconciliationStatus(missingItems, Boolean(coverageError) || supplementalStatus === "unavailable"),
+    supplemental_status: supplementalStatus,
+    scope: "bounded_registered_feed_items", checked_items: candidates.length, missing_items: missingItems,
+    publisher_latest_title: sliced[0]?.title || null, publisher_latest_at: sliced[0]?.published || null,
+    last_full_check_at: new Date().toISOString(),
+  };
   const update: any = {
     rss_status: "active",
     last_fetched_at: new Date().toISOString(),
     last_fetch_error: null,
     last_fetch_new_count: newCount,
     last_fetch_duplicate_count: duplicates,
+    feed_reconciliation: feedReconciliation,
     consecutive_failure_count: 0,
     quarantined_until: null,
     next_fetch_at: null,
@@ -485,7 +540,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
 
   await supabase.from("podcasts").update(update).eq("id", podcast.id);
 
-  return { ok: true, new: newCount, duplicates, items: items.length };
+  return { ok: true, new: newCount, duplicates, items: items.length, feed_reconciliation: feedReconciliation };
 }
 
 // ---------------------------------------------------------------------------

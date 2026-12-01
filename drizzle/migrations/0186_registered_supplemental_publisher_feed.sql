@@ -1,0 +1,2 @@
+ALTER TABLE public.podcasts ADD COLUMN IF NOT EXISTS publisher_feed_url text;
+COMMENT ON COLUMN public.podcasts.publisher_feed_url IS 'Owner-verified supplemental native publisher feed; normal feed poller only, no visitor-supplied URL, preserve primary audio RSS and existing episode metadata.';

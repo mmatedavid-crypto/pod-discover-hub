@@ -151,7 +151,7 @@ function parseAtomEntry(entry: string, channelImage: string): FeedItem {
   const link = getAtomLink(entry, "alternate") || getAtomLink(entry) || getTag(entry, "link");
   const audio = getAtomLink(entry, "enclosure", "audio") || getAttr(entry, "enclosure", "url");
   const pub = getTag(entry, "published") || getTag(entry, "updated");
-  const desc = getTag(entry, "content") || getTag(entry, "summary");
+  const desc = getTag(entry, "content") || getTag(entry, "summary") || getTag(entry, "media:description");
   const image =
     getAttr(entry, "itunes:image", "href") ||
     getAttr(entry, "media:thumbnail", "url") ||

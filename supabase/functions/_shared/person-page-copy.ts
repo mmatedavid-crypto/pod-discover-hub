@@ -12,6 +12,7 @@ export interface PersonPageEvidence {
 }
 
 export interface PersonPageCopyInput {
+  personId?: string;
   name: string;
   count: number;
   identityLabel?: string | null;
@@ -70,7 +71,11 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   const specific = candidates.find(value => value && `${name} – ${value}`.length <= 47) || "";
   // Context describes the linked programmes, never the person's expertise.
   // Keep personal names unchanged; Hungarian name suffixes cannot be guessed safely.
-  const title = `${name}${specific ? ` – ${specific}` : ""} | Podiverzum`;
+  // Owner-approved, identity-scoped title test; no name-based homonym override.
+  const preserveTitle = input.personId === "a64d3e60-4020-4cd0-be9f-652c0a39452b";
+  const title = preserveTitle
+    ? "Fabók György az OTP kártyaelfogadásáról – podcastbeszélgetések | Podiverzum"
+    : `${name}${specific ? ` – ${specific}` : ""} | Podiverzum`;
   let lead: string;
   if (relation === "empty") lead = `${name} nevéhez még nincs ellenőrzött magyar podcast-epizód a Podiverzumon.`;
   else if (relation === "unverified") lead = `${name} neve szerepel a katalógus találataiban; ezek még nem igazolt személykapcsolatok.`;
@@ -105,5 +110,5 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   // Search snippets are standalone: material identity and totals may remain
   // here, but never in the visible paragraph next to its subtitle and counters.
   const description = short([identity ? `${identity.replace(/[.!?]$/, "")}.` : "", subtitleStatesRole ? "" : lead, detail, showText, count.trim()].filter(Boolean).join(" "), 160);
-  return { title, description, intro, relation, topics, shows };
+  return { title, preserveTitle, description, intro, relation, topics, shows };
 }

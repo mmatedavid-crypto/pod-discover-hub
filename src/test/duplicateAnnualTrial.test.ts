@@ -41,7 +41,7 @@ describe("Task 1: Conservative RSS URL normalization & Worker sync", () => {
     );
   });
 
-  it("keeps infra and .lovable Cloudflare Workers byte-identical with 23 verified aliases including gombapresszo", () => {
+  it("keeps infra and .lovable Cloudflare Workers byte-identical with 24 verified aliases including gombapresszo", () => {
     const infra = fs.readFileSync(path.resolve("infra/cloudflare-worker/worker.js"), "utf8");
     const lov = fs.readFileSync(path.resolve(".lovable/cloudflare-worker.js"), "utf8");
     expect(infra).toBe(lov);
@@ -58,7 +58,7 @@ describe("Task 1: Conservative RSS URL normalization & Worker sync", () => {
     expect(infra).not.toContain('"booklove-podcast-272a":');
     expect(infra).not.toContain('"szaval-a-jo-oreg-csallokozi-1":');
     expect(infra).not.toContain('"adatepitesz-1":');
-    expect(infra).not.toContain('"sajat-toke":');
+    expect(infra).toContain('"sajat-toke": "sajat-toke-podcast"');
     expect(infra).toContain('"/podcast/szelsokozep/valtozas-es-batorsag-coming-out-szelsokozep-produkcio"');
     expect(infra).toContain("status: 410");
     expect(infra).toContain("epizodok\\/\\d{4}(?:\\/oldal\\/[^/]+)?");

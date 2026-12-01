@@ -292,7 +292,7 @@ export default function PersonDetailPage() {
         latest: (rows[0]?.latest_episode_at as string | null) ?? null,
       };
       setTotals(pageTotals);
-      const copy = formatPersonPage({ name: (p as any).name, count: pageTotals.episodes,
+      const copy = formatPersonPage({ personId: p.id, name: (p as any).name, count: pageTotals.episodes,
         identityLabel: (p as any).disambiguation_label,
         historical: Boolean((p as any).is_deceased || (p as any).is_historical), episodes: rows });
       setPageCopy(copy);
@@ -392,6 +392,7 @@ export default function PersonDetailPage() {
       const emptyThin = !pageError && epCount === 0 && !hasVerifiedProfile && hasTraffic !== true;
       setSeo({
         title: copy.title,
+        preserveTitle: copy.preserveTitle,
         description: copy.description,
         canonical: pageUrl,
         noindex: !(p as any).is_indexable || thinPage || emptyThin,

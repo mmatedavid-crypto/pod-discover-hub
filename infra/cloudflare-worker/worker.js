@@ -43,6 +43,7 @@ const DUPLICATE_PODCAST_ALIASES = {
   "marko-es-barna": "marko-es-barna-1",
   "okosotthon-guru-muhelye-az-automatizalason-tul-fcbc": "okosotthon-guru-muhelye-az-automatizalason-tul",
   "parallaxis-univerzum-1": "parallaxis-univerzum",
+  "sajat-toke": "sajat-toke-podcast",
   "szaval-a-jo-oreg-csallokozi-7b0a": "szaval-a-jo-oreg-csallokozi",
   "vipcast-hu-powered-by-media1-1": "vipcast-hu-powered-by-media1",
   "zartosztaly-podcast-1": "zartosztaly-podcast",

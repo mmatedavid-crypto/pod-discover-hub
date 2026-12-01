@@ -1686,7 +1686,7 @@ async function buildPerson(
   ]);
   const pageRows = (rows ?? []) as Array<any>;
   const totalEpisodes = Number(pageRows[0]?.total_episodes ?? 0);
-  const copy = formatPersonPage({ name: person.name, count: totalEpisodes,
+  const copy = formatPersonPage({ personId: person.id, name: person.name, count: totalEpisodes,
     identityLabel: person.disambiguation_label, historical: Boolean(person.is_deceased || person.is_historical), episodes: pageRows });
   const eps = pageRows
     .map((r) => ({
@@ -1829,6 +1829,7 @@ async function buildPerson(
 
   const personHtml = shell({
       title,
+      preserveTitle: copy.preserveTitle,
       description: desc,
       canonical,
       ogImage: safeImage,

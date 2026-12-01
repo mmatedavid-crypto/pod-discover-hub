@@ -13,6 +13,13 @@ describe("one-item durable exclusion", () => {
   it("does not block unrelated items or asset substrings", () => expect(episodeIsExcluded(rules, show, { guid: "other", audio_url: "https://media.example/RJb9HPpnlPY-other.mp3" })).toBe(false));
 });
 describe("public-evidence person classification", () => {
+  it("keeps the owner title test on the exact Fabók identity, not a namesake", () => {
+    const input = { name: "Fabók György", count: 0, episodes: [] };
+    const approved = formatPersonPage({ ...input, personId: "a64d3e60-4020-4cd0-be9f-652c0a39452b" });
+    expect(approved.title).toBe("Fabók György az OTP kártyaelfogadásáról – podcastbeszélgetések | Podiverzum");
+    expect(approved.preserveTitle).toBe(true);
+    expect(formatPersonPage({ ...input, personId: "other-identity" }).preserveTitle).toBe(false);
+  });
   const e = { title: "Tudatos kávézás és mindfulness", podcast_title: "KÁVÉKALANDOK", topics: ["mindfulness"], verified: true };
   it("identifies the reviewed Pápai guest, not a host", () => expect(formatPersonPage({ name: "Pápai Anita", count: 1, episodes: [{ ...e, role_type: "participant", mention_type: "guest" }] }).relation).toBe("guest"));
   it("keeps the two Veréb archive episodes as subject evidence", () => expect(formatPersonPage({ name: "Veréb István", count: 2, episodes: [{ ...e, role_type: "subject" }, { ...e, role_type: "subject" }] }).relation).toBe("subject"));
