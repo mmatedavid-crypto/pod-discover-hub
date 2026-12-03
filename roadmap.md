@@ -1,11 +1,12 @@
 # Traffic-led improvements
 
 ## Owner-approved production fixes (2026-12-01)
-- [ ] Reconcile JUHI publisher sources and audit demand-show feed divergence; use safe normal ingestion and durable bounded poll checks.
-- [ ] Audit full catalogue duplicate title/date overlaps; losslessly canonicalize verified Saját Tőke equivalents and synchronize redirects.
-- [ ] Correct the verified Vincze Emília guest pair; bounded source-grounded role-conflict audit with existing protections.
-- [ ] Apply the exact Fabók György SEO title only; verify client/prerender parity.
-- [ ] Focused tests, SQL postconditions, affected function deploys and explicit remaining owner release steps.
+- [x] JUHI original FLEX playlist registered alongside stale audio RSS; missing #25–28 imported through normal ingestion, latest #28 verified; 20 demand-show feeds audited, Balázsék 15 missing items imported; bounded future polls preserve source availability distinctions.
+- [x] Full HU catalogue title/date scan: 181 candidate pairs; Saját Tőke 15 publisher-page equivalents mapped with 30 records preserved. Five independently reviewed groups landed in parallel; Worker mirrors match all 29 current aliases. Ambiguous/cross-post candidates remain separate.
+- [x] Vincze guest corrected; bounded 500 source-conflict sample plus all 9 priority conflicts checked. Six publisher-proven participant corrections applied; Dr. Németh already correctly displayed, uncertain cases unchanged.
+- [x] Exact identity-scoped Fabók title verified in client/prerender; other title-trial membership and controls unchanged.
+- [x] 36 focused tests, build OK, transactional protection postconditions, 12 function deploys plus final poller redeploy; production mobile Saját Tőke 301s, takedown 410, Veréb 301 and sitemap canonical entries verified.
+- [ ] Owner web publication and final Worker source release: no Cloudflare deployment connection here; production currently has working redirects, but parity with this final repository upload is not certified.
 
 ## Owner-approved catalogue cleanup (2026-11-27)
 - [x] Bounded visible-copy deduplication: subtitle occurs once in tested browser/crawler headers; adjacent counts and redundant shows omitted, empty-category and role regressions covered; 28 tests and build pass, prerender deployed; no data or Worker changes.

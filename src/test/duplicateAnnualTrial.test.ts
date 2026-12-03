@@ -41,7 +41,7 @@ describe("Task 1: Conservative RSS URL normalization & Worker sync", () => {
     );
   });
 
-  it("keeps infra and .lovable Cloudflare Workers byte-identical with 24 verified aliases including gombapresszo", () => {
+  it("keeps infra and .lovable Cloudflare Workers byte-identical with the verified active alias manifest", () => {
     const infra = fs.readFileSync(path.resolve("infra/cloudflare-worker/worker.js"), "utf8");
     const lov = fs.readFileSync(path.resolve(".lovable/cloudflare-worker.js"), "utf8");
     expect(infra).toBe(lov);
