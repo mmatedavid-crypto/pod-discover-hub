@@ -5,6 +5,7 @@
 // Throttling: app_settings.live_event_notify = { enabled: bool, kinds_disabled: string[] }.
 // Per-session+kind in-memory soft dedup (60s) to suppress accidental double-fires.
 
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { detectBot } from "../_shared/bot-detect.ts";
 
@@ -97,6 +98,7 @@ function formatMessage(kind: string, p: any): string | null {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "live-event-notify"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "method" }, 405);
 
@@ -109,7 +111,7 @@ Deno.serve(async (req) => {
     const { data: cfgRow } = await admin
       .from("app_settings").select("value").eq("key", "live_event_notify").maybeSingle();
     const cfg = (cfgRow?.value || {}) as any;
-    if (cfg.enabled === false) return json({ ok: true, skipped: "disabled" });
+    if (cfg.enabled === false) return json({ ok: true });
 
     const body = await req.json().catch(() => ({}));
     const kind = String(body.kind || "").trim();
@@ -117,7 +119,7 @@ Deno.serve(async (req) => {
 
     if (!kind) return json({ error: "missing_kind" }, 400);
     if (Array.isArray(cfg.kinds_disabled) && cfg.kinds_disabled.includes(kind)) {
-      return json({ ok: true, skipped: "kind_disabled" });
+      return json({ ok: true });
     }
 
     // Dedup key

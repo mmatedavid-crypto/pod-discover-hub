@@ -277,16 +277,17 @@ Deno.serve(async (req) => {
     } else {
       // Self-paging: only fetch podcasts that don't yet have hu_v1 shadow score.
       const onlyUnscored: boolean = body.only_unscored !== false; // default true
-      let q = supabase
+      const { data: scoredRows } = onlyUnscored
+        ? await supabase.from("podcast_shadow_ranks").select("podcast_id").not("hu_v1", "is", null)
+        : { data: [] };
+      const scoredSet = new Set((scoredRows || []).map((r: any) => String(r.podcast_id)));
+      const { data, error } = await supabase
         .from("podcasts")
         .select("id,title,display_title,summary,description,language,language_decision,hungarian_score,foreign_score,detected_language,rss_status,hydrated_episode_count,apple_url,spotify_url,youtube_url,youtube_channel_id,website_url,featured,featured_rank,seo_title,ai_quality_score,podiverzum_rank,rank_label,shadow_rank_components")
-        .or("language.ilike.hu%,language_decision.eq.accept_hungarian,language_decision.eq.review_uncertain");
-      if (onlyUnscored) {
-        q = q.is("shadow_rank_components->hu_v1", null);
-      }
-      const { data, error } = await q.limit(limit);
+        .or("language.ilike.hu%,language_decision.eq.accept_hungarian,language_decision.eq.review_uncertain")
+        .limit(onlyUnscored ? 2000 : limit);
       if (error) throw error;
-      targets = data || [];
+      targets = (data || []).filter((p: any) => !onlyUnscored || !scoredSet.has(String(p.id))).slice(0, limit);
     }
 
     // 3) Batch-fetch recent activity for all target ids (chunks of 200).
@@ -370,16 +371,9 @@ Deno.serve(async (req) => {
 
       if (dry) continue;
 
-      // JSONB merge: preserve any existing keys (incl. health_state etc. set by Formula C).
-      const prev = (p.shadow_rank_components && typeof p.shadow_rank_components === "object")
-        ? p.shadow_rank_components as Record<string, unknown>
-        : {};
-      const merged = { ...prev, hu_v1 };
-
       const { error: updErr } = await supabase
-        .from("podcasts")
-        .update({ shadow_rank_components: merged })
-        .eq("id", p.id);
+        .from("podcast_shadow_ranks")
+        .upsert({ podcast_id: p.id, hu_v1, updated_at: new Date().toISOString() }, { onConflict: "podcast_id" });
       if (updErr) { errors++; continue; }
       written++;
     }

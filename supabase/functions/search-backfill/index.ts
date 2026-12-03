@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Search v2 backfill — touches rows so the BEFORE UPDATE trigger fills search_text.
 // Call repeatedly; exits after TIME_BUDGET or when nothing left.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
@@ -11,6 +12,7 @@ const TIME_BUDGET_MS = 110_000;
 const BATCH = 5000;
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "search-backfill"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const sb = createClient(
     Deno.env.get("SUPABASE_URL")!,

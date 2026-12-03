@@ -53,12 +53,18 @@ export default function AdminHuFormulaShadowPage() {
   async function load() {
     setLoading(true);
     const { data } = await supabase
-      .from("podcasts")
-      .select("id,title,rank_label,podiverzum_rank,shadow_rank_components")
-      .or("language.ilike.hu%,language_decision.eq.accept_hungarian,language_decision.eq.review_uncertain")
-      .not("shadow_rank_components", "is", null)
+      .from("podcast_shadow_ranks")
+      .select("podcast_id,hu_v1,hu_v2,podcasts!inner(id,title,rank_label,podiverzum_rank)")
       .limit(2000);
-    const filtered = (data || []).filter((r: any) => r.shadow_rank_components && (r.shadow_rank_components.hu_v2 || r.shadow_rank_components.hu_v1));
+    const filtered = (data || [])
+      .filter((r: any) => r.podcasts && (r.hu_v2 || r.hu_v1))
+      .map((r: any) => ({
+        id: r.podcasts.id,
+        title: r.podcasts.title,
+        rank_label: r.podcasts.rank_label,
+        podiverzum_rank: r.podcasts.podiverzum_rank,
+        shadow_rank_components: { hu_v1: r.hu_v1, hu_v2: r.hu_v2 },
+      }));
     setRows(filtered as Row[]);
     setLoading(false);
   }
@@ -210,7 +216,7 @@ export default function AdminHuFormulaShadowPage() {
           <h1 className="text-2xl font-semibold">HU Formula v2 — Shadow Diff</h1>
           <p className="text-sm text-muted-foreground">
             Read-only Hungarian ranking proposal. Live <code>rank_label</code> and <code>podiverzum_rank</code> are NOT modified.
-            Writes only to <code>shadow_rank_components.hu_v2</code>.
+            Writes only to admin-only <code>podcast_shadow_ranks.hu_v2</code>.
           </p>
         </div>
         <div className="flex gap-2 items-center">

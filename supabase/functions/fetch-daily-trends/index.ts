@@ -19,6 +19,7 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 // Apify "Google Trends Daily Scraper" actor (vnx0/google-trends-scraper).
 // Returns daily trending search terms per geo. Override via body.actor if needed.
 const DEFAULT_ACTOR = "vnx0~google-trends-scraper";
+const ALLOWED_ACTORS = new Set<string>([DEFAULT_ACTOR]);
 
 type TrendItem = {
   keyword: string;
@@ -301,7 +302,14 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { /* empty */ }
 
   const limit = Math.max(3, Math.min(20, Number(body.limit) || 8));
-  const actor = String(body.actor || DEFAULT_ACTOR);
+  const requestedActor = body.actor == null || body.actor === "" ? DEFAULT_ACTOR : String(body.actor).trim();
+  if (!ALLOWED_ACTORS.has(requestedActor)) {
+    return new Response(JSON.stringify({ ok: false, error: "invalid_actor" }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 400,
+    });
+  }
+  const actor = DEFAULT_ACTOR;
   const dryRun = !!body.dryRun;
 
   try {

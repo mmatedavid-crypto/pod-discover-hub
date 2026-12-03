@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // On-demand chapter generator for a single episode.
 // Reads episode_chunks (text + char offsets approximating order), asks Lovable AI
 // for 4-8 chapters with rough start_sec (interpolated from chunk order if no timings),
@@ -7,6 +8,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { callLovableAI } from "../_shared/lovable-ai.ts";
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "episode-chapters-generator"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {

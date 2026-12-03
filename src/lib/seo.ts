@@ -187,6 +187,8 @@ export function ogImageUrl(params: {
   title: string;
   subtitle?: string;
   image?: string | null;
+  podcastSlug?: string | null;
+  episodeId?: string | null;
 }): string {
   const projectId = (import.meta as any).env?.VITE_SUPABASE_PROJECT_ID;
   if (!projectId) return "/og-image.png";
@@ -194,7 +196,9 @@ export function ogImageUrl(params: {
   url.searchParams.set("kind", params.kind);
   url.searchParams.set("title", (params.title || "Podiverzum").slice(0, 120));
   if (params.subtitle) url.searchParams.set("subtitle", params.subtitle.slice(0, 80));
-  if (params.image) url.searchParams.set("image", params.image);
+  if (params.episodeId) url.searchParams.set("episode_id", params.episodeId);
+  else if (params.podcastSlug) url.searchParams.set("podcast_slug", params.podcastSlug);
+  else if (params.image) url.searchParams.set("image", params.image);
   return url.toString();
 }
 

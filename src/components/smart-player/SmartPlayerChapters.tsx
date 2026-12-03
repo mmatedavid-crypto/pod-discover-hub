@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSmartPlayer, formatTime } from "./SmartPlayerProvider";
 import { ListTree, Sparkles, FastForward } from "lucide-react";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
+import { useAdminAccess } from "@/hooks/useAdminAccess";
 
 type Chapter = { idx: number; start_sec: number; title: string; summary: string | null };
 
@@ -15,6 +16,7 @@ function safeChapterText(value: unknown, minLength = 2): string {
 
 export function SmartPlayerChapters({ episodeId, compact }: Props) {
   const { currentTime, seekTo, currentEpisode } = useSmartPlayer();
+  const { isAdmin } = useAdminAccess();
   const [chapters, setChapters] = useState<Chapter[] | null>(null);
   const [generating, setGenerating] = useState(false);
   const [tried, setTried] = useState(false);
@@ -54,6 +56,7 @@ export function SmartPlayerChapters({ episodeId, compact }: Props) {
   };
 
   if (chapters === null) return null;
+  if (chapters.length === 0 && !isAdmin) return null;
 
   const activeIdx = chapters.reduce(
     (acc, c, i) => (currentTime >= c.start_sec ? i : acc),

@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Spotify matcher + chart builder.
 // 1) Take current HU Apple + YouTube chart podcasts (matched ones)
 // 2) For each podcast without spotify_id, search Spotify (market=HU) and pick best title match
@@ -64,6 +65,7 @@ async function getShow(token: string, id: string): Promise<any | null> {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "spotify-matcher"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const supabase = createClient(SUPABASE_URL, SERVICE_KEY);

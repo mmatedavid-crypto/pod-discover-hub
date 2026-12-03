@@ -8,7 +8,6 @@ const corsHeaders = {
 };
 
 const SETTING_KEY = "queue_drainer";
-const TEMP_ADMIN_USER_ID = "7b92654a-2b5d-438c-ad67-7ad5f6709483";
 
 function json(body: any, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -37,13 +36,10 @@ Deno.serve(async (req) => {
 
     const admin = createClient(SUPABASE_URL, SERVICE);
 
-    let isAdmin = userId === TEMP_ADMIN_USER_ID;
-    if (!isAdmin) {
-      const { data: roleRow } = await admin
-        .from("user_roles").select("role")
-        .eq("user_id", userId).eq("role", "admin").maybeSingle();
-      isAdmin = !!roleRow;
-    }
+    const { data: roleRow } = await admin
+      .from("user_roles").select("role")
+      .eq("user_id", userId).eq("role", "admin").maybeSingle();
+    const isAdmin = !!roleRow;
     if (!isAdmin) return json({ error: "Forbidden: admin only" }, 403);
 
     const body = await req.json().catch(() => ({}));

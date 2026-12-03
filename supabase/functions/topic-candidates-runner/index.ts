@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Generates candidate episode↔topic pairs from cheap signals (hints + vector + map + search-gap).
 // Inserts rows into episode_topic_relevance_reviews with status='needs_review' (or 'rejected' if
 // negative-hint hits and no positive evidence). Pre-judge dedupe via source_hash.
@@ -46,6 +47,7 @@ function anyHit(haystack: string, needles: string[]): boolean {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "topic-candidates-runner"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const t0 = Date.now();
   const admin = createClient(SUPABASE_URL, SERVICE_KEY);

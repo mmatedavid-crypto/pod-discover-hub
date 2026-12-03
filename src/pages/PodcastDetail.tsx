@@ -283,7 +283,7 @@ export default function PodcastDetail() {
           canonical,
           noindex,
           preserveTitle: Boolean(activeTrial),
-          image: ogImageUrl({ kind: "podcast", title: displayName, subtitle: seoCategory || "Podcast", image: data.image_url }),
+          image: ogImageUrl({ kind: "podcast", title: displayName, subtitle: seoCategory || "Podcast", image: data.image_url, podcastSlug: data.slug }),
           jsonLd: noindex ? undefined : [
             {
               "@context": "https://schema.org",

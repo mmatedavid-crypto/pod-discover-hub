@@ -220,6 +220,7 @@ export default function EpisodeDetail() {
           title: e.display_title || e.title,
           subtitle: p.display_title || p.title,
           image: e.image_url || p.image_url,
+          episodeId: e.id,
         }),
         jsonLd: !isAcceptedHungarian ? undefined : (() => {
           // Podcast catalog episodes are third-party RSS show notes, not original

@@ -28,13 +28,8 @@ function utm(): { utm_source?: string; referrer?: string } {
   }
 }
 
-export function notifyLiveEvent(kind: LiveEventKind, payload: Record<string, unknown>) {
+export function notifyLiveEvent(_kind: LiveEventKind, _payload: Record<string, unknown>) {
   if (typeof window === "undefined") return;
-  try {
-    const merged = { session_id: sessionId(), ...utm(), ...payload };
-    // Fire-and-forget — do NOT await
-    void supabase.functions.invoke("live-event-notify", { body: { kind, payload: merged } });
-  } catch {
-    /* fail-safe */
-  }
+  // Live Telegram notifications are restricted to trusted server/admin callers;
+  // public visitor activity is recorded through page_events/player_events/search_events.
 }

@@ -421,7 +421,7 @@ Deno.serve(async (req) => {
     // 4. Send weekly email digest.
     let emailStatus: string = "skipped";
     try {
-      const recipient = (body.recipient_email as string | undefined) || "m.mate.david@gmail.com";
+      const recipient = (Deno.env.get("GSC_REPORT_RECIPIENT") || "m.mate.david@gmail.com").trim().toLowerCase();
       const { error: emailErr } = await admin.functions.invoke("send-transactional-email", {
         body: {
           templateName: "gsc-weekly-insights",

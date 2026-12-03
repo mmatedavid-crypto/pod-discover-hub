@@ -9,6 +9,7 @@
 //     confidence 0.8 (the topic extractor decided the episode is *about* this person).
 //   - Cursor in app_settings.topic_person_confirm_state.last_created_at — incremental.
 
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { canonicalizeHungarianPersonName } from "../_shared/hu-person-name.ts";
@@ -30,6 +31,7 @@ function normalize(s: string): string {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "topic-person-confirm"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const startedAt = Date.now();
 

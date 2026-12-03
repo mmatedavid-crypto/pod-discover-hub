@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Ranked full-backfill deep-hydration runner.
 // Processes podcasts by podiverzum_rank desc. Bulk dedupe + bulk upsert via fetch-one.ts.
 // MAX_PER_PASS caps episodes per podcast per call so huge feeds resume next run.
@@ -10,8 +11,6 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-const TEMP_ADMIN_USER_ID = "7b92654a-2b5d-438c-ad67-7ad5f6709483";
 
 function json(b: any, s = 200) {
   return new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -50,6 +49,7 @@ async function processPool<T, R>(items: T[], concurrency: number, fn: (it: T) =>
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "deep-hydrate-runner"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {

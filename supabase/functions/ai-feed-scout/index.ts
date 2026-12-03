@@ -362,12 +362,26 @@ Deno.serve(async (req) => {
       });
     }
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-    const sources: { url: string; tag: string; lang_hint: string }[] = Array.isArray(body.sources) && body.sources.length
-      ? body.sources.map((s: any) => {
-          if (typeof s === "string") return { url: s, tag: new URL(s).hostname, lang_hint: body.lang_hint || "en" };
-          return { url: s.url, tag: s.tag || new URL(s.url).hostname, lang_hint: s.lang_hint || body.lang_hint || "en" };
-        })
-      : DEFAULT_SOURCES;
+    const defaultByUrl = new Map(DEFAULT_SOURCES.map((s) => [s.url, s]));
+    const defaultByTag = new Map(DEFAULT_SOURCES.map((s) => [s.tag, s]));
+    let sources: { url: string; tag: string; lang_hint: string }[] = DEFAULT_SOURCES;
+    if (Array.isArray(body.sources) && body.sources.length > 0) {
+      const resolved: { url: string; tag: string; lang_hint: string }[] = [];
+      for (const item of body.sources) {
+        const key = typeof item === "string"
+          ? item.trim()
+          : String(item?.url || item?.tag || "").trim();
+        const match = defaultByUrl.get(key) || defaultByTag.get(key);
+        if (!match) {
+          return new Response(JSON.stringify({ error: "unapproved_source_url" }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        resolved.push(match);
+      }
+      sources = resolved;
+    }
     const model = "google/gemini-2.5-flash-lite";
     const maxPerSource = Math.max(5, Math.min(50, Number(body.max_per_source) || 25));
     const dryRun = !!body.dry_run;

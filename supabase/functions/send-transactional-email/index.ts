@@ -122,6 +122,27 @@ Deno.serve(async (req) => {
   // Create Supabase client with service role (bypasses RLS)
   const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
+  // Restrict non-fixed-recipient templates to verified active subscribers only
+  // so even privileged callers cannot relay mail to arbitrary addresses.
+  if (!template.to) {
+    const { data: subRow, error: subErr } = await supabase
+      .from('podcast_email_subscriptions')
+      .select('id')
+      .eq('email', effectiveRecipient.trim().toLowerCase())
+      .is('unsubscribed_at', null)
+      .limit(1)
+      .maybeSingle()
+    if (subErr || !subRow) {
+      return new Response(
+        JSON.stringify({ error: 'recipient_not_allowed' }),
+        {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      )
+    }
+  }
+
   // 2. Check suppression list (fail-closed: if we can't verify, don't send)
   const { data: suppressed, error: suppressionError } = await supabase
     .from('suppressed_emails')

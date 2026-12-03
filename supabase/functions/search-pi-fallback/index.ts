@@ -8,6 +8,7 @@
 //   5) return preview cards to render a "hamarosan elérhető" panel
 //
 // Public (verify_jwt=false). Cheap: 1 PI call + a few selects + 1 upsert.
+import { isTrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -100,17 +101,26 @@ Deno.serve(async (req) => {
     }
 
     // 3) dedupe against existing
+    const trustedCaller = await isTrustedCaller(req, "search-pi-fallback");
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
     const candidateUrls = ranked.map((x) => x.p.url);
-    const [{ data: existPods }, { data: existStg }] = await Promise.all([
-      supabase.from("podcasts").select("rss_url,slug,title,display_title,image_url,language").in("rss_url", candidateUrls),
-      supabase.from("pi_feed_staging").select("rss_url").in("rss_url", candidateUrls),
-    ]);
+    const { data: existPods } = await supabase
+      .from("podcasts")
+      .select("rss_url,slug,title,display_title,image_url,language")
+      .in("rss_url", candidateUrls);
+    let existStg: any[] = [];
+    if (trustedCaller) {
+      const { data } = await supabase
+        .from("pi_feed_staging")
+        .select("rss_url")
+        .in("rss_url", candidateUrls);
+      existStg = data || [];
+    }
     const existPodsByUrl = new Map<string, any>((existPods || []).map((r: any) => [r.rss_url, r]));
-    const stagedSet = new Set<string>((existStg || []).map((r: any) => r.rss_url));
+    const stagedSet = new Set<string>(existStg.map((r: any) => r.rss_url));
 
     const candidates: any[] = [];
     const toStage: any[] = [];
@@ -141,14 +151,14 @@ Deno.serve(async (req) => {
       });
       // Visitor searches only stage Hungarian-language PodcastIndex results; the
       // caller picks the search term, never the stored feed data.
-      if (!stagedSet.has(p.url) && toStage.length < maxStage && normLang(p.language) === "hu") {
+      if (trustedCaller && !stagedSet.has(p.url) && toStage.length < maxStage && normLang(p.language) === "hu") {
         toStage.push(p);
       }
     }
 
     // 4) stage new ones (best-effort)
     let stagedCount = 0;
-    if (toStage.length > 0) {
+    if (trustedCaller && toStage.length > 0) {
       const { data: imp } = await supabase.from("pi_dump_imports")
         .insert({ source: "search_fallback", status: "ingesting", snapshot_date: new Date().toISOString().slice(0, 10) })
         .select("id").single();

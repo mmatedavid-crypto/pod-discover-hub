@@ -10,6 +10,7 @@
 // Protected rows (active backups: reviewed canaries, earlier repairs), other
 // source lanes (YouTube/Spotify/article), legacy YouTube-description text and
 // runner-owned new episodes are never rewritten here.
+import { isTrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { planRssRepair, type RssRepairPlan } from "../_shared/clean-text-rss-repair.ts";
@@ -248,6 +249,9 @@ async function ensureRunnerAwake(admin: any, staleHours: number) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  const trustedCaller = (await isTrustedCaller(req, "clean-text-repair-queue"))
+    || (await isTrustedCaller(req, "clean-text-astra-review"));
+  if (!trustedCaller) return json({ ok: false, error: "forbidden" }, 403);
   const startedAt = Date.now();
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const body = await req.json().catch(() => ({}));

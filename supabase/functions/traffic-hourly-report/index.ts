@@ -3,6 +3,7 @@
 // Night summary at 06:00 local covers the previous 8 hours.
 // Cron schedules at UTC: 04-21 hourly → 06-23 local. 04 UTC run = night summary.
 
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const GATEWAY = "https://connector-gateway.lovable.dev/telegram";
@@ -189,6 +190,7 @@ async function sendTelegram(text: string) {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "traffic-hourly-report"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { status: 204 });
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 

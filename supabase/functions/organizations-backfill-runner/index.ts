@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Backfills the canonical `organizations` table + `episode_organization_map`
 // from the already-extracted `episodes.organizations` jsonb (populated by
 // entity-backfill-runner v3). Pure data-shuffling, no LLM calls.
@@ -84,6 +85,7 @@ function detectHighValueOrgOverride(name: string): { name: string; type: string;
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "organizations-backfill-runner"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const startedAt = Date.now();
   const TIME_BUDGET_MS = 110_000;

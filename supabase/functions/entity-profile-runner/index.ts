@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Generates AI bios + featured episodes for star persons in HU podcasts.
 // Aggregates `episodes.people` across HU shows; if a person appears in >= min_episodes,
 // upserts an `entity_profiles` row with `kind='person'`, `display_name`, `slug`, `bio`,
@@ -49,6 +50,7 @@ function slugify(s: string): string {
 // callAI removed — direct Tier 1 Gemini via callGeminiOpenAI
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "entity-profile-runner"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const startedAt = Date.now();
   const TIME_BUDGET_MS = 110_000;

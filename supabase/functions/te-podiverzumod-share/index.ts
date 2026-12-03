@@ -54,13 +54,6 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error) return json(500, { error: error.message });
       if (!data) return json(404, { error: "not_found" });
-      // best-effort view count bump (fire-and-forget)
-      admin.rpc as unknown; // no rpc; do an update
-      admin
-        .from("te_podiverzumod_shares")
-        .update({ view_count: (data as any).view_count ? (data as any).view_count + 1 : 1 })
-        .eq("share_id", id)
-        .then(() => {}, () => {});
       return new Response(JSON.stringify(data), {
         status: 200,
         headers: {

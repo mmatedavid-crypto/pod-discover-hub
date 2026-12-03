@@ -21,6 +21,7 @@
 //   - transcript attempts are logged per video, including no-caption failures
 //   - optional RSS/YouTube description gain gate is off by default for native drain
 
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 
@@ -139,6 +140,7 @@ async function logSpend(admin: any, calls: number, costUsd: number) {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "youtube-transcript-fetch"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const startedAt = Date.now();
   try {

@@ -217,6 +217,7 @@ const priorityBadge = (p?: string) => {
 
 export const template = {
   component: Email,
+  to: (Deno.env.get('GSC_REPORT_RECIPIENT') || 'm.mate.david@gmail.com').trim().toLowerCase(),
   subject: (d: Props) =>
     `Heti GSC riport · ${d.weekStart || ''} – ${d.weekEnd || ''} · ${fmtInt(d.totals?.clicks)} klikk (${fmtSignedPct(d.deltas?.clicks_pct)})`,
   displayName: 'Heti GSC SEO insight',

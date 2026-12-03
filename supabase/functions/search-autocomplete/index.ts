@@ -50,6 +50,23 @@ function norm(s: string): string {
   return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
 }
 
+function escapeLike(s: string): string {
+  return s.replace(/[\\%_]/g, "\\$&");
+}
+
+function mergeUniqueBy<T extends Record<string, any>>(rows: T[], key: string, limit: number): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const r of rows) {
+    const k = String(r?.[key] ?? "");
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 function isSafePublicPerson(p: any): boolean {
   if (!p || p.is_public !== true || p.is_indexable !== true) return false;
   if (!["indexable", "manual_approved", null, undefined].includes(p.activation_status)) return false;
@@ -80,36 +97,44 @@ Deno.serve(async (req) => {
     const limit = Math.min(12, Math.max(3, Number(body?.limit ?? 8)));
     if (rawQ.length < 2) return json({ suggestions: [] });
     const q = norm(rawQ);
+    if (q.length < 2) return json({ suggestions: [] });
     // Standalone .ilike() helpers accept `%` directly.
-    const ilike = `%${q}%`;
-    const prefix = `${q}%`;
-    // IMPORTANT: PostgREST .or() filter values must use `*` (not `%`) for ILIKE
-    // wildcards — raw `%` inside an `or=(...)` URL value is treated as the
-    // start of a percent-escape by Cloudflare/PostgREST and silently returns 0
-    // rows (or a 1101 worker error). Using `*` avoids URL encoding pitfalls.
+    const safeQ = escapeLike(q);
+    const ilike = `%${safeQ}%`;
+    const prefix = `${safeQ}%`;
     const qNoSpace = q.replace(/\s+/g, " ").trim();
-    const nPrefixStar = `${qNoSpace}*`;
-    const nIlikeStar = `*${qNoSpace}*`;
-    const nTokenInfixStar = `* ${qNoSpace} *`;
-    const ilikeStar = `*${q}*`;
-    const prefixStar = `${q}*`;
+    const safeQNoSpace = escapeLike(qNoSpace);
+    const nPrefix = `${safeQNoSpace}%`;
+    const nIlike = `%${safeQNoSpace}%`;
 
     const supa = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
-    // Parallel reads — keep each one tight.
-    const [podRes, podAliasRes, persRes, aliasRes, topRes, catRes, orgRes, orgAliasRes, qcacheRes] = await Promise.all([
+    // Parallel parameterized reads using standalone ilike filters only.
+    const [
+      podNormRes, podTitleRes, podAliasRes,
+      persNormRes, persNameRes, aliasRes,
+      topNameRes, topShortRes, catRes,
+      orgNormRes, orgNameRes, orgAliasRes, qcacheRes,
+    ] = await Promise.all([
       supa.from("podcasts")
         .select("title,slug,image_url,podiverzum_rank,rank_label,normalized_title")
         .eq("language_decision", "accept_hungarian")
         .neq("rss_status", "inactive")
-        .or(`normalized_title.ilike.${nPrefixStar},normalized_title.ilike.${nTokenInfixStar},normalized_title.ilike.${nIlikeStar},title.ilike.${ilikeStar}`)
+        .ilike("normalized_title", nIlike)
+        .order("podiverzum_rank", { ascending: false, nullsFirst: false })
+        .limit(12),
+      supa.from("podcasts")
+        .select("title,slug,image_url,podiverzum_rank,rank_label,normalized_title")
+        .eq("language_decision", "accept_hungarian")
+        .neq("rss_status", "inactive")
+        .ilike("title", ilike)
         .order("podiverzum_rank", { ascending: false, nullsFirst: false })
         .limit(12),
       // Podcast aliases — surfaces canonical podcasts via known short forms
       // (e.g. "after" → Hold After Hours, "part" → Partizán)
       supa.from("podcast_aliases")
         .select("alias,confidence,podcasts!inner(title,slug,image_url,podiverzum_rank,rank_label,language_decision,rss_status)")
-        .or(`normalized_alias.eq.${qNoSpace},normalized_alias.ilike.${nPrefixStar}`)
+        .ilike("normalized_alias", nPrefix)
         .gte("confidence", 0.7)
         .limit(8),
       supa.from("people")
@@ -117,7 +142,15 @@ Deno.serve(async (req) => {
         .eq("is_public", true)
         .eq("is_indexable", true)
         .in("activation_status", ["indexable", "manual_approved"])
-        .or(`name.ilike.${prefixStar},normalized_name.ilike.${prefixStar}`)
+        .ilike("normalized_name", prefix)
+        .order("gated_episode_count", { ascending: false })
+        .limit(8),
+      supa.from("people")
+        .select("name,slug,image_url,gated_episode_count,episode_count,is_public,is_indexable,activation_status,ai_recommended_action,ai_review_status,identity_status,identity_ambiguous,manual_approved,wikipedia_match_status,wikipedia_match_confidence,is_deceased,is_historical,has_archival_evidence,persona,is_topic_only,date_of_death,is_living,participant_count,host_count,guest_count,disambiguation_label,normalized_name")
+        .eq("is_public", true)
+        .eq("is_indexable", true)
+        .in("activation_status", ["indexable", "manual_approved"])
+        .ilike("name", prefix)
         .order("gated_episode_count", { ascending: false })
         .limit(8),
       // Alias lookup — surfaces canonical people via known aliases (e.g. "Zsiday" → "Zsiday Viktor")
@@ -129,7 +162,13 @@ Deno.serve(async (req) => {
       supa.from("topics")
         .select("name,slug,short_name,episode_count,is_public")
         .eq("is_public", true)
-        .or(`name.ilike.${ilikeStar},short_name.ilike.${ilikeStar}`)
+        .ilike("name", ilike)
+        .order("episode_count", { ascending: false })
+        .limit(5),
+      supa.from("topics")
+        .select("name,slug,short_name,episode_count,is_public")
+        .eq("is_public", true)
+        .ilike("short_name", ilike)
         .order("episode_count", { ascending: false })
         .limit(5),
       supa.from("categories")
@@ -141,13 +180,19 @@ Deno.serve(async (req) => {
       supa.from("organizations")
         .select("name,slug,org_type,logo_url,gated_episode_count,normalized_name,is_indexable")
         .eq("is_indexable", true)
-        .or(`normalized_name.ilike.${nPrefixStar},normalized_name.ilike.${nIlikeStar},name.ilike.${ilikeStar}`)
+        .ilike("normalized_name", nIlike)
+        .order("gated_episode_count", { ascending: false })
+        .limit(8),
+      supa.from("organizations")
+        .select("name,slug,org_type,logo_url,gated_episode_count,normalized_name,is_indexable")
+        .eq("is_indexable", true)
+        .ilike("name", ilike)
         .order("gated_episode_count", { ascending: false })
         .limit(8),
       // Organization aliases (e.g. "MNB" → Magyar Nemzeti Bank, "Lakers" → Los Angeles Lakers)
       supa.from("organization_aliases")
         .select("alias,confidence,organizations!inner(name,slug,org_type,logo_url,gated_episode_count,is_indexable)")
-        .or(`normalized_alias.eq.${qNoSpace},normalized_alias.ilike.${nPrefixStar}`)
+        .ilike("normalized_alias", nPrefix)
         .gte("confidence", 0.5)
         .limit(8),
       // Past popular search queries — Google-style "people also searched for"
@@ -157,6 +202,10 @@ Deno.serve(async (req) => {
         .order("hits", { ascending: false })
         .limit(4),
     ]);
+    const podRes = { data: mergeUniqueBy([...(podNormRes.data || []), ...(podTitleRes.data || [])], "slug", 16) };
+    const persRes = { data: mergeUniqueBy([...(persNormRes.data || []), ...(persNameRes.data || [])], "slug", 12) };
+    const topRes = { data: mergeUniqueBy([...(topNameRes.data || []), ...(topShortRes.data || [])], "slug", 8) };
+    const orgRes = { data: mergeUniqueBy([...(orgNormRes.data || []), ...(orgNameRes.data || [])], "slug", 12) };
 
     const out: Suggestion[] = [];
 

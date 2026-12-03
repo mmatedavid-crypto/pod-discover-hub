@@ -149,7 +149,7 @@ export default function PodcastYearArchivePage() {
         canonical,
         prevHref: pagination.prevPath ? `${site}${pagination.prevPath}` : null,
         nextHref: pagination.nextPath ? `${site}${pagination.nextPath}` : null,
-        image: ogImageUrl({ kind: "podcast", title: `${podTitle} (${parsedYear})`, subtitle: "Archívum", image: pod.image_url }),
+        image: ogImageUrl({ kind: "podcast", title: `${podTitle} (${parsedYear})`, subtitle: "Archívum", image: pod.image_url, podcastSlug: pod.slug }),
         jsonLd: [
           {
             "@context": "https://schema.org",

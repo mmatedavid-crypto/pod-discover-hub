@@ -12,8 +12,6 @@ import { toast } from "sonner";
 import { Play, Pause, Square, RefreshCw, Activity, AlertTriangle } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
-const TEMP_ADMIN_USER_ID = "7b92654a-2b5d-438c-ad67-7ad5f6709483";
-
 type State = {
   state: "stopped" | "running" | "paused";
   source: "auto" | "recent" | "topics" | "search_demand";
@@ -63,7 +61,7 @@ export default function AdminAutopilotPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { nav("/auth"); return; }
       const { data: hasAdmin } = await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" });
-      const ok = hasAdmin === true || user.id === TEMP_ADMIN_USER_ID;
+      const ok = hasAdmin === true;
       setAllowed(ok);
       setReady(true);
       if (ok) { await loadAll(); startPoll(); }

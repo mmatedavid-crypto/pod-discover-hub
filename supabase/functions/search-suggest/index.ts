@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { takePublicAiCall } from "../_shared/public-ai-cap.ts";
 // search-suggest: typeahead completions for the search box.
 // POST { prefix: string } -> { suggestions: string[] }
@@ -68,6 +69,7 @@ async function aiSuggest(prefix: string, seedTitles: string[]): Promise<string[]
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "search-suggest"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const body = await req.json().catch(() => ({}));

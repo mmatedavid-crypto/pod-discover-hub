@@ -12026,6 +12026,64 @@ export type Database = {
           },
         ]
       }
+      podcast_shadow_ranks: {
+        Row: {
+          hu_v1: Json | null
+          hu_v2: Json | null
+          podcast_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          hu_v1?: Json | null
+          hu_v2?: Json | null
+          podcast_id: string
+          updated_at?: string
+        }
+        Update: {
+          hu_v1?: Json | null
+          hu_v2?: Json | null
+          podcast_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "podcast_shadow_ranks_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_shadow_ranks_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_shadow_ranks_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_shadow_ranks_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_shadow_ranks_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+        ]
+      }
       podcast_spotify_snapshots: {
         Row: {
           captured_at: string

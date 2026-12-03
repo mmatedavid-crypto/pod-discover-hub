@@ -80,10 +80,57 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
 
     if (action === "set_controls") {
+      const ALLOWED_TIERS = new Set(["S", "A", "B", "C", "D", "E"]);
+      const patch: Record<string, unknown> = {};
+      if ("enabled" in body) {
+        if (typeof body.enabled !== "boolean") return json({ error: "invalid enabled" }, 400);
+        patch.enabled = body.enabled;
+      }
+      if ("daily_budget_usd" in body) {
+        const b = Number(body.daily_budget_usd);
+        if (!Number.isFinite(b) || b < 0 || b > 100) return json({ error: "invalid daily_budget_usd" }, 400);
+        patch.daily_budget_usd = b;
+      }
+      if ("min_rank" in body) {
+        const mr = Number(body.min_rank);
+        if (![1, 4, 6, 8].includes(mr)) return json({ error: "invalid min_rank" }, 400);
+        patch.min_rank = mr;
+      }
+      if ("batch_size" in body) {
+        const bs = Math.trunc(Number(body.batch_size));
+        if (!Number.isFinite(bs) || bs < 1 || bs > 200) return json({ error: "invalid batch_size" }, 400);
+        patch.batch_size = bs;
+      }
+      if ("concurrency" in body) {
+        const conc = Math.trunc(Number(body.concurrency));
+        if (!Number.isFinite(conc) || conc < 1 || conc > 24) return json({ error: "invalid concurrency" }, 400);
+        patch.concurrency = conc;
+      }
+      if ("max_podcasts_per_run" in body) {
+        const mp = Math.trunc(Number(body.max_podcasts_per_run));
+        if (!Number.isFinite(mp) || mp < 1 || mp > 500) return json({ error: "invalid max_podcasts_per_run" }, 400);
+        patch.max_podcasts_per_run = mp;
+      }
+      if ("max_episodes_per_run" in body) {
+        const me = Math.trunc(Number(body.max_episodes_per_run));
+        if (!Number.isFinite(me) || me < 1 || me > 5000) return json({ error: "invalid max_episodes_per_run" }, 400);
+        patch.max_episodes_per_run = me;
+      }
+      if ("tiers" in body) {
+        if (!Array.isArray(body.tiers) || body.tiers.length === 0 || body.tiers.some((t: unknown) => typeof t !== "string" || !ALLOWED_TIERS.has(t))) {
+          return json({ error: "invalid tiers" }, 400);
+        }
+        patch.tiers = Array.from(new Set(body.tiers));
+      }
+      if ("require_full_backfill" in body) {
+        if (typeof body.require_full_backfill !== "boolean") return json({ error: "invalid require_full_backfill" }, 400);
+        patch.require_full_backfill = body.require_full_backfill;
+      }
+      if (Object.keys(patch).length === 0) return json({ error: "no_allowed_fields" }, 400);
       const { data: ctrlRow } = await admin.from("app_settings").select("value").eq("key", "ai_seo_controls").maybeSingle();
-      const ctrl = { ...(ctrlRow?.value || {}), ...body };
+      const ctrl = { ...(ctrlRow?.value || {}), ...patch };
       // Manual changes clear auto-pause reason
-      if (body.enabled === true) { delete ctrl.auto_paused_reason; delete ctrl.auto_paused_at; }
+      if (patch.enabled === true) { delete ctrl.auto_paused_reason; delete ctrl.auto_paused_at; }
       await admin.from("app_settings").upsert({ key: "ai_seo_controls", value: ctrl, updated_at: new Date().toISOString() });
       return json({ ok: true, controls: ctrl });
     }

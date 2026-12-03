@@ -65,7 +65,10 @@ function sqlString(value) {
 }
 
 function csvCell(value) {
-  const s = String(value ?? "");
+  let s = String(value ?? "");
+  if (typeof value !== "number" && /^(?:[\t\r]|[\s\t\r]*[=+\-@])/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) return `"${s.replaceAll("\"", "\"\"")}"`;
   return s;
 }

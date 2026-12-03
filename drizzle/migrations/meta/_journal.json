@@ -1310,6 +1310,20 @@
       "when": 1796126348321,
       "tag": "0186_registered_supplemental_publisher_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1796336086737,
+      "tag": "0187_harden_security_scan_rpcs_and_shadow_ranks",
+      "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1796336388608,
+      "tag": "0188_revoke_anon_podcast_shadow_ranks",
+      "breakpoints": true
     }
   ]
 }

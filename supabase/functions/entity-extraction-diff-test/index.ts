@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // One-shot diagnostic: re-extract organizations on N random v3 HU eps using clean_text,
 // compare against existing episodes.organizations, return aggregate diff + samples.
 // READ-ONLY: does NOT write back to episodes.
@@ -44,6 +45,7 @@ const ENTITY_TOOL = {
 const SYSTEM = "You extract named organizations from podcast episode metadata. ONLY include orgs literally present. Classify each with precise `type`. Never include podcast/network/platform names. No invention.";
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "entity-extraction-diff-test"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);

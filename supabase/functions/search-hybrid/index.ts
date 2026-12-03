@@ -805,17 +805,22 @@ type CatalogAnchor = {
 };
 
 
+function escapeLike(s: string): string {
+  return s.replace(/[\\%_]/g, "\\$&");
+}
+
 async function resolveCatalogAnchors(supa: ReturnType<typeof createClient>, qNorm: string, earlyPodcastPin: any): Promise<CatalogAnchor[]> {
   if (qNorm.length < 2 || qNorm.length > 80) return [];
-  const prefix = `${qNorm}%`;
-  const infix = `%${qNorm}%`;
+  const safeQ = escapeLike(qNorm);
+  const prefix = `${safeQ}%`;
+  const infix = `%${safeQ}%`;
   const tasks = [
     supa.from("people")
       .select("id,name,slug,gated_episode_count,episode_count,normalized_name,is_public,is_indexable,activation_status,ai_recommended_action,ai_review_status,identity_status,identity_ambiguous,manual_approved,wikipedia_match_status,wikipedia_match_confidence,is_deceased,is_historical,has_archival_evidence,persona,is_topic_only,date_of_death,is_living,participant_count,host_count,guest_count")
       .eq("is_public", true)
       .eq("is_indexable", true)
       .in("activation_status", ["indexable", "manual_approved", "active"])
-      .or(`normalized_name.eq.${qNorm},normalized_name.ilike.${prefix}`)
+      .ilike("normalized_name", prefix)
       .order("gated_episode_count", { ascending: false, nullsFirst: false })
       .limit(4),
     supa.from("person_aliases")
@@ -827,7 +832,7 @@ async function resolveCatalogAnchors(supa: ReturnType<typeof createClient>, qNor
     supa.from("organizations")
       .select("id,name,slug,gated_episode_count,normalized_name")
       .eq("is_indexable", true)
-      .or(`normalized_name.eq.${qNorm},normalized_name.ilike.${prefix}`)
+      .ilike("normalized_name", prefix)
       .order("gated_episode_count", { ascending: false, nullsFirst: false })
       .limit(4),
     supa.from("organization_aliases")
@@ -835,12 +840,29 @@ async function resolveCatalogAnchors(supa: ReturnType<typeof createClient>, qNor
       .eq("normalized_alias", qNorm)
       .gte("confidence", 0.5)
       .limit(4),
-    supa.from("topics")
-      .select("id,name,slug,short_name,episode_count")
-      .eq("is_public", true)
-      .or(`name.ilike.${infix},short_name.ilike.${infix}`)
-      .order("episode_count", { ascending: false, nullsFirst: false })
-      .limit(4),
+    Promise.all([
+      supa.from("topics")
+        .select("id,name,slug,short_name,episode_count")
+        .eq("is_public", true)
+        .ilike("name", infix)
+        .order("episode_count", { ascending: false, nullsFirst: false })
+        .limit(4),
+      supa.from("topics")
+        .select("id,name,slug,short_name,episode_count")
+        .eq("is_public", true)
+        .ilike("short_name", infix)
+        .order("episode_count", { ascending: false, nullsFirst: false })
+        .limit(4),
+    ]).then(([a, b]) => {
+      const seen = new Set<string>();
+      const merged = [...(a.data || []), ...(b.data || [])].filter((r: any) => {
+        const k = String(r?.id || "");
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      }).slice(0, 4);
+      return { data: merged, error: a.error || b.error };
+    }),
     supa.from("topic_aliases")
       .select("alias,weight,topics!inner(id,name,slug,short_name,episode_count,is_public)")
       .eq("normalized_alias", qNorm)

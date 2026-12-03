@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Broad iTunes HU storefront enumeration → pi_feed_staging.
 // Runs ~80 generic Hungarian queries, dedups, looks up RSS via iTunes lookup, inserts.
 // POST { extra_terms?: string[] }
@@ -48,6 +49,7 @@ async function itunesSearch(term: string, errorsOut: any[]) {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "itunes-hu-enumerate"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);

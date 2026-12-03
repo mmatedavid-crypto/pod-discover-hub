@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // YouTube chapters runner: extracts timestamped chapters from confirmed
 // YouTube descriptions and stores them in episode_chapters. Cost: $0.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
@@ -73,6 +74,7 @@ async function loadExistingEpisodeIds(admin: any): Promise<Set<string>> {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "youtube-chapters-runner"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const startedAt = Date.now();
   try {

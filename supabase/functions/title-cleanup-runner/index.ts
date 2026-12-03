@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Stage 2 — rules-based title cleanup runner.
 // Backfills `display_title` on episodes and podcasts. Zero AI cost.
 // Runs in batches, respects time budget, can be invoked manually or by cron.
@@ -15,6 +16,7 @@ function json(b: any, s = 200) {
 }
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "title-cleanup-runner"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {

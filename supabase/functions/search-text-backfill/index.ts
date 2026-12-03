@@ -1,3 +1,4 @@
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0';
 
 const corsHeaders = {
@@ -10,6 +11,7 @@ const RESERVE_MS = 5_000;
 const BATCH = 5000;
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "search-text-backfill"); if (denied) return denied; }
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   const startedAt = Date.now();

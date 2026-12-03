@@ -14,6 +14,7 @@
 //   POST { dry_run: true }        → detect only, no writes / pings
 //   POST { force_rss: true }      → mindenképp fetch-rss az RSS-t
 
+import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const cors = {
@@ -51,6 +52,7 @@ type PollState = {
 };
 
 Deno.serve(async (req) => {
+  { const denied = await denyUntrustedCaller(req, "zarandok-biblia-poll"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const json = (b: unknown, s = 200) =>
     new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });

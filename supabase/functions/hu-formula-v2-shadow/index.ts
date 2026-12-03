@@ -263,16 +263,18 @@ Deno.serve(async (req) => {
       }
     } else {
       const onlyUnscored = body.only_unscored !== false;
-      let q = supabase
+      const { data: scoredRows } = onlyUnscored
+        ? await supabase.from("podcast_shadow_ranks").select("podcast_id").not("hu_v2", "is", null)
+        : { data: [] };
+      const scoredSet = new Set((scoredRows || []).map((r: any) => String(r.podcast_id)));
+      const { data, error } = await supabase
         .from("podcasts")
         .select(selectCols)
         .in("language_decision", ["accept_hungarian", "review_uncertain"])
         .order("rank_updated_at", { ascending: true, nullsFirst: true })
-        .limit(limit);
-      if (onlyUnscored) q = q.is("shadow_rank_components->hu_v2", null);
-      const { data, error } = await q;
+        .limit(onlyUnscored ? 2000 : limit);
       if (error) throw error;
-      targets = data || [];
+      targets = (data || []).filter((p: any) => !onlyUnscored || !scoredSet.has(String(p.id))).slice(0, limit);
     }
 
     const idsAll = targets.map((p) => p.id);
@@ -381,9 +383,9 @@ Deno.serve(async (req) => {
 
       if (examples.length < 8) examples.push({ id: p.id, title: p.display_title || p.title, score: final, tier, confidence });
       if (dry) continue;
-      const prev = (p.shadow_rank_components && typeof p.shadow_rank_components === "object")
-        ? p.shadow_rank_components as Record<string, unknown> : {};
-      const { error } = await supabase.from("podcasts").update({ shadow_rank_components: { ...prev, hu_v2 } }).eq("id", p.id);
+      const { error } = await supabase
+        .from("podcast_shadow_ranks")
+        .upsert({ podcast_id: p.id, hu_v2, updated_at: new Date().toISOString() }, { onConflict: "podcast_id" });
       if (error) errors++;
       else written++;
 
