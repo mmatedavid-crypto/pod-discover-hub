@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
       if (!allowed) return json({ error: "forbidden" }, 403);
       const cap = Math.max(5, Math.min(100, Number(body.episode_cap) || 50));
       const { data: pods } = await admin.from("podcasts")
-        .select("id, title, slug, rss_url, image_url, language, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
+        .select("id, title, slug, rss_url, publisher_feed_url, feed_reconciliation, rss_status, image_url, language, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
         .in("id", targetIds).not("crawl_state", "in", "(dead,quarantined)");
       const out: any[] = [];
       const started = Date.now();
@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
         if (Date.now() - started > 100_000) { out.push({ id: p.id, skipped: "time_budget" }); return; }
         // Ignore cached validators so a feed that answered 304 on stale data is read in full.
         const r = await fetchOne(admin, { ...p, last_etag: null, last_modified: null }, { episodeCap: cap, fetchTimeoutMs: 15_000, upsertDuplicates: false });
-        out.push({ id: p.id, title: p.title, ok: r.ok, new: r.new, duplicates: r.duplicates, items: r.items, error: r.error });
+        out.push({ id: p.id, title: p.title, ok: r.ok, new: r.new, duplicates: r.duplicates, items: r.items, error: r.error, feed_reconciliation: r.feed_reconciliation });
       });
       return json({ ok: true, targeted: out.length, new_episodes: out.reduce((n, r) => n + (r.new || 0), 0), results: out });
     }
@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
 
     const cq = admin
       .from("podcasts")
-      .select("id, title, slug, rss_url, image_url, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
+      .select("id, title, slug, rss_url, publisher_feed_url, feed_reconciliation, rss_status, image_url, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
       .in("crawl_state", ["full_backfilled", "incremental_refresh"])
       .is("next_fetch_at", null)
       .not("last_fetched_at", "is", null)
@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
     const retryLimit = Math.max(0, Math.min(15, Number(body.retry_limit ?? 10)));
     const { data: retryRows } = retryLimit ? await admin
       .from("podcasts")
-      .select("id, title, slug, rss_url, image_url, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
+      .select("id, title, slug, rss_url, publisher_feed_url, feed_reconciliation, rss_status, image_url, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
       // `not_checked` rows with a passed backoff and shows still waiting for a deep backfill were
       // never picked by either lane (2026-11-14: 6 active shows frozen since October).
       .in("crawl_state", ["full_backfilled", "incremental_refresh", "full_backfill_pending"])
@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
         refreshed++;
         newEpisodes += r.new || 0;
         if ((r as any).not_modified) notModified++;
-        results.push({ id: p.id, slug: p.slug, new: r.new, duplicates: r.duplicates, items: r.items, not_modified: !!(r as any).not_modified });
+        results.push({ id: p.id, slug: p.slug, new: r.new, duplicates: r.duplicates, items: r.items, not_modified: !!(r as any).not_modified, feed_reconciliation: r.feed_reconciliation });
       } catch (e: any) {
         failed++;
         results.push({ id: p.id, slug: p.slug, ok: false, error: e?.message });

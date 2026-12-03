@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
     // imports so they can become evaluable without inheriting legacy rank.
     const { data: candidates, error: cErr } = await admin
       .from("podcasts")
-      .select("id, title, slug, rss_url, image_url, podiverzum_rank, rank_label, shadow_rank_components, rss_status, language_decision, deep_hydration_status, deep_hydration_target, last_deep_hydrated_at, hydrated_episode_count, full_backfill_completed_at")
+      .select("id, title, slug, rss_url, publisher_feed_url, feed_reconciliation, image_url, podiverzum_rank, rank_label, shadow_rank_components, rss_status, language_decision, deep_hydration_status, deep_hydration_target, last_deep_hydrated_at, hydrated_episode_count, full_backfill_completed_at")
       .in("rank_label", ["S", "A", "B", "C", "D", "E"])
       .in("rss_status", ["active", "not_checked"])
       .eq("language_decision", "accept_hungarian")
