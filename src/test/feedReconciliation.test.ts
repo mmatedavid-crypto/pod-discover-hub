@@ -32,5 +32,6 @@ describe("registered publisher feed reconciliation", () => {
   });
   it("recognizes the same timestamp and title across RSS and database representations", () => {
     expect(titlePublishedKey(" Gyárat nyitunk | Saját Tőke ", "2026-11-24T16:31:17Z")).toBe(titlePublishedKey("gyárat nyitunk | saját tőke", "2026-11-24T16:31:17+00:00"));
+    expect(titlePublishedKey("JUHI X VÁLYI 😎 Csípőből reagálunk  🔥 FLEX #01", "2026-05-12T12:20:23Z")).toBe(titlePublishedKey("JUHI x VÁLYI 😎 Csípőből reagálunk 🔥 FLEX #01", "2026-05-12T12:20:23+00:00"));
   });
 });

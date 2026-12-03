@@ -12,7 +12,7 @@ export function releasedFeedItems<T extends Item>(items: T[], exclusions: Parame
 
 export function titlePublishedKey(title: string, published: string): string {
   const date = Date.parse(published);
-  return `${title.trim().toLowerCase()}|${Number.isFinite(date) ? new Date(date).toISOString() : published}`;
+  return `${title.trim().replace(/\s+/g, " ").toLowerCase()}|${Number.isFinite(date) ? new Date(date).toISOString() : published}`;
 }
 
 export function feedReconciliationStatus(missing: number, lookupFailed: boolean): "unverified" | "missing_items" | "in_sync" {
