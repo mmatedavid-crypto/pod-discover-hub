@@ -1,6 +1,8 @@
 # Traffic-led improvements
 
 ## Owner-approved production fixes (2026-12-01)
+- [x] JUHI supplemental sign-off: verified UULF long-form feed registered by data-only CAS; all four existing #25–28 IDs preserved with no audio; browser and deployed prerender latest #28 agree; 10 tests pass, including repeat ingestion, Shorts-link exclusion and later exact RSS audio reconciliation. No function or Worker changes needed.
+- [ ] JUHI first production poll of the newly registered UULF source: waits on existing authorized scheduler; direct manual fetch returned 403 without an authenticated session. No credentials accessed or cadence changed.
 - [x] JUHI original FLEX playlist registered alongside stale audio RSS; missing #25–28 imported through normal ingestion, latest #28 verified; 20 demand-show feeds audited, Balázsék 15 missing items imported; bounded future polls preserve source availability distinctions.
 - [x] Full HU catalogue title/date scan: 181 candidate pairs; Saját Tőke 15 publisher-page equivalents mapped with 30 records preserved. Five independently reviewed groups landed in parallel; Worker mirrors match all 29 current aliases. Ambiguous/cross-post candidates remain separate.
 - [x] Vincze guest corrected; bounded 500 source-conflict sample plus all 9 priority conflicts checked. Six publisher-proven participant corrections applied; Dr. Németh already correctly displayed, uncertain cases unchanged.

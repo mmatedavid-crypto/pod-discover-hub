@@ -47,6 +47,41 @@ beforeEach(() => vi.stubGlobal("AbortSignal", { timeout: () => new AbortControll
 afterEach(() => vi.unstubAllGlobals());
 
 describe("normal ingestion publisher reconciliation", () => {
+  it("imports JUHI #25–28 once from the registered long-form feed, with no invented audio or Shorts", async () => {
+    const feed = "https://www.youtube.com/feeds/videos.xml?playlist_id=UULFQntW_eIxUkKB9QVvA6YPcQ";
+    const fullEpisodes = [
+      ["CsN3rzOfltc", "HIPERVENTI", 25, "2026-11-08T17:00:30Z"],
+      ["DuF-K42c5Jo", "4FAL", 26, "2026-11-15T17:00:01Z"],
+      ["Nkya3PEnza0", "FAM", 27, "2026-11-22T17:00:35Z"],
+      ["gWF7BkRF6Pg", "PARA", 28, "2026-11-29T17:00:01Z"],
+    ];
+    const atomEntry = (id: string, title: string, date: string, link: string) => `<entry><id>yt:video:${id}</id><title>${title}</title><published>${date}</published><link rel="alternate" href="${link}"/></entry>`;
+    const atom = `<feed xmlns="http://www.w3.org/2005/Atom">${fullEpisodes.map(([id, guest, number, date]) => atomEntry(String(id), `JUHI x ${guest} FLEX #${number}`, String(date), `https://www.youtube.com/watch?v=${id}`)).join("")}${atomEntry("abcdefghijk", "JUHI Shorts teaser", "2026-11-30T17:00:01Z", "https://www.youtube.com/shorts/abcdefghijk")}</feed>`;
+    const requested: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      requested.push(url);
+      return new Response(url === feed ? atom : rss(""));
+    });
+    const db = database();
+    const registered = { ...podcast, publisher_feed_url: feed };
+    const first = await fetchOne(db, registered, { upsertDuplicates: false });
+    expect(first).toMatchObject({ ok: true, new: 4 });
+    expect(db.episodes.map(ep => ep.guid).sort()).toEqual(fullEpisodes.map(([id]) => `yt:video:${id}`).sort());
+    expect(db.episodes.every(ep => ep.audio_url === null && ep.youtube_url === ep.episode_url)).toBe(true);
+    const second = await fetchOne(db, registered, { upsertDuplicates: false });
+    expect(second).toMatchObject({ ok: true, new: 0 });
+    expect(db.episodes).toHaveLength(4);
+    expect(requested.filter(url => url === feed)).toHaveLength(2);
+  });
+  it("reconciles later exact publisher RSS audio into the same video episode ID and URL", async () => {
+    const video = { ...known, id: "original-bookmarked-id", guid: "yt:video:Nkya3PEnza0", slug: "original-video-slug", title: "JUHI x FAM FLEX #27", published_at: "2026-11-22T17:00:35.000Z", audio_url: null, youtube_url: "https://www.youtube.com/watch?v=Nkya3PEnza0" };
+    const db = database([video]);
+    vi.stubGlobal("fetch", async () => new Response(rss(entry("publisher-rss-guid", video.title, "Sun, 22 Nov 2026 17:00:35 GMT").replace("</item>", '<enclosure url="https://publisher.example/flex27.mp3" type="audio/mpeg"/></item>'))));
+    const result = await fetchOne(db, { ...podcast }, { upsertDuplicates: true });
+    expect(result).toMatchObject({ ok: true, new: 0 });
+    expect(db.episodes).toHaveLength(1);
+    expect(db.episodes[0]).toMatchObject({ id: video.id, slug: video.slug, youtube_url: video.youtube_url, audio_url: "https://publisher.example/flex27.mp3" });
+  });
   it("backfills a missing item behind known newest items without raising the new-item cap", async () => {
     const db = database([known]);
     vi.stubGlobal("fetch", async () => new Response(rss(entry("known", "Known episode", "Sun, 29 Nov 2026 17:00:01 GMT") + entry("missing", "Older missing episode", "Sun, 22 Nov 2026 17:00:35 GMT"))));
