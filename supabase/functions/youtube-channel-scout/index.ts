@@ -32,7 +32,11 @@ const YT_KEY = Deno.env.get("YOUTUBE_API_KEY");
 async function ytSearchChannel(q: string) {
   const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&maxResults=3&q=${encodeURIComponent(q)}&key=${YT_KEY}`;
   const r = await fetch(url);
-  if (r.status === 403) throw new Error("yt_quota_or_forbidden");
+  if (r.status === 403 || r.status === 429) {
+    const t = await r.text().catch(() => "");
+    const reason = (t.match(/"reason":\s*"([^"]+)"/) || [])[1] || "forbidden";
+    throw new Error(`yt_quota_or_forbidden:${reason}`);
+  }
   if (!r.ok) throw new Error(`yt_search_${r.status}`);
   return await r.json();
 }
@@ -130,7 +134,11 @@ Deno.serve(async (req) => {
     if (ctrl.enabled === false && !pilot) return json({ ok: true, paused: true });
 
     const tiers: string[] = ctrl.tiers || ["S", "A"];
-    const batch = pilot || Number(ctrl.channel_batch || 20);
+    // search.list costs 100 units each; keep runs small and bounded per day.
+    const maxSearchesPerRun = Math.max(1, Math.min(10, Number(ctrl.max_searches_per_run ?? 4)));
+    const maxSearchesPerDay = Math.max(1, Math.min(90, Number(ctrl.max_searches_per_day ?? 20)));
+    const aiEnabled = ctrl.ai_validate_enabled === true; // default off: one AI opinion must not confirm a channel
+    const batch = Math.min(pilot || Number(ctrl.channel_batch || 20), maxSearchesPerRun);
     const rescoutDays = Number(ctrl.rescout_after_days || 30);
     const quotaCap = Number(ctrl.daily_api_quota_units || 9000);
     const autoThr = Number(ctrl.min_channel_score_auto || 0.85);
@@ -141,7 +149,9 @@ Deno.serve(async (req) => {
     const dayKey = new Date().toISOString().slice(0, 10);
     const { data: usageRow } = await admin.from("app_settings").select("value").eq("key", `youtube_api_usage_${dayKey}`).maybeSingle();
     let unitsUsed = Number((usageRow?.value as any)?.units || 0);
+    let searchesToday = Number((usageRow?.value as any)?.searches || 0);
     if (unitsUsed >= quotaCap && !pilot) return json({ ok: true, quota_reached: true, units_used: unitsUsed });
+    if (searchesToday >= maxSearchesPerDay) return json({ ok: true, daily_search_cap_reached: true, searches_today: searchesToday });
 
     // Pick podcasts
     const rescoutBefore = new Date(Date.now() - rescoutDays * 86400_000).toISOString();
@@ -152,6 +162,7 @@ Deno.serve(async (req) => {
       .in("shadow_rank_tier", tiers)
       .neq("youtube_pairing_status", "paired")
       .or(`youtube_last_scouted_at.is.null,youtube_last_scouted_at.lt.${rescoutBefore}`)
+      .order("youtube_last_scouted_at", { ascending: true, nullsFirst: true })
       .order("shadow_rank_tier", { ascending: true })
       .limit(batch);
     if (pErr) throw pErr;
@@ -159,13 +170,16 @@ Deno.serve(async (req) => {
 
     const results: any[] = [];
     let auto = 0, ai_paired = 0, no_match = 0, errors = 0;
+    let quotaError = "";
 
     for (const pod of pods) {
       if (unitsUsed + 101 > quotaCap && !pilot) break;
+      if (searchesToday >= maxSearchesPerDay) break;
       const q = `${pod.title}${pod.title ? " podcast" : ""}`.trim();
       try {
         const searchRes = await ytSearchChannel(q);
         unitsUsed += 100;
+        searchesToday++;
         const ids = (searchRes.items || []).map((it: any) => it.snippet?.channelId || it.id?.channelId).filter(Boolean).slice(0, 3);
         if (!ids.length) {
           no_match++;
@@ -187,7 +201,7 @@ Deno.serve(async (req) => {
 
         if (top && top.score >= autoThr) {
           winner = top;
-        } else if (top && top.score >= aiThr) {
+        } else if (aiEnabled && top && top.score >= aiThr) {
           const ai = await aiValidate(aiModel, pod, scored.map((s: any) => s.ch));
           if (ai.winner_idx !== null) {
             winner = scored[ai.winner_idx];
@@ -249,7 +263,7 @@ Deno.serve(async (req) => {
       } catch (e: any) {
         errors++;
         results.push({ podcast_id: pod.id, title: pod.title, error: e?.message || String(e) });
-        if (String(e?.message).includes("yt_quota")) break;
+        if (String(e?.message).includes("yt_quota")) { quotaError = String(e?.message); break; }
       }
     }
 
@@ -257,7 +271,13 @@ Deno.serve(async (req) => {
     if (!dry) {
       await admin.from("app_settings").upsert({
         key: `youtube_api_usage_${dayKey}`,
-        value: { units: unitsUsed, updated_at: new Date().toISOString() },
+        value: { units: unitsUsed, searches: searchesToday, updated_at: new Date().toISOString() },
+        updated_at: new Date().toISOString(),
+      });
+      await admin.from("app_settings").upsert({
+        key: "youtube_scout_progress",
+        value: { last_run_at: new Date().toISOString(), processed: results.length, auto, ai_paired, no_match, errors,
+          quota_error: quotaError || null, searches_today: searchesToday, units_today: unitsUsed, elapsed_ms: Date.now() - startedAt },
         updated_at: new Date().toISOString(),
       });
     }
