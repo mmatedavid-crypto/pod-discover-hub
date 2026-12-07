@@ -159,10 +159,9 @@ Deno.serve(async (req) => {
       .from("podcasts")
       .select("id, title, description, language, language_decision, shadow_rank_tier, youtube_channel_id, youtube_pairing_status, youtube_last_scouted_at, source")
       .eq("language_decision", "accept_hungarian")
-      .or(ctrl.include_untiered === true ? `shadow_rank_tier.in.(${tiers.join(",")}),shadow_rank_tier.is.null` : `shadow_rank_tier.in.(${tiers.join(",")})`)
       .is("youtube_channel_id", null)
-      .or("youtube_pairing_status.is.null,youtube_pairing_status.neq.paired")
       .or(`youtube_last_scouted_at.is.null,youtube_last_scouted_at.lt.${rescoutBefore}`)
+      .in("shadow_rank_tier", ctrl.include_all_tiers === true ? ["S", "A", "B", "C", "D", "E"] : tiers)
       .order("youtube_last_scouted_at", { ascending: true, nullsFirst: true })
       .order("shadow_rank_tier", { ascending: true })
       .limit(batch);
