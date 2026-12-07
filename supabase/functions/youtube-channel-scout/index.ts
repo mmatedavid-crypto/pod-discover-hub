@@ -1,24 +1,29 @@
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
-// youtube-channel-scout: finds the YouTube channel matching each podcast.
+// youtube-channel-scout: finds the YouTube channel of each Hungarian podcast.
 //
-// Flow:
-//  1) Select HU podcasts (tier-filtered, where youtube_pairing_status != 'paired'
-//     and not scouted recently)
-//  2) For each: YouTube Data API v3 `search.list?type=channel&q=<title> <author>`
-//     (cost: 100 units / query)
-//  3) Take top 3 results -> channels.list (cost: 1 unit) for full metadata
-//  4) Score each (title trigram + author signals + description hints)
-//  5) If best >= auto_pair_threshold -> auto pair (write candidate + winner cache)
-//  6) Else if 2nd-best gap is small -> Gemini validation (cheap)
-//  7) Else mark 'no_match'
+// Two bounded lanes per run, both writing only through
+// apply_youtube_channel_evidence_v1 (row-locked, never overwrites manual or
+// confirmed rows, confirms only while the podcast has no channel):
+//  1) search: search.list (separate Google bucket, ~100 calls/day) for shows
+//     never scouted or past the re-scout window, any tier incl. unranked.
+//  2) first_party: explicit channel / handle / playlist links in the
+//     publisher's own RSS feed or own website, no search quota. Own progress
+//     and backoff in podcast_youtube_first_party_state.
+// A channel is confirmed only when show evidence (channel title, or a
+// first-party link) agrees with precise episode-title matches on the channel.
+// Everything else stays a review candidate. No AI.
 //
-// Quota guard: hard-stop when units consumed >= daily_api_quota_units.
-// Pilot mode: ?pilot=N&dry=1 -> only N podcasts, no DB writes (just logs).
+// ?lane=search|first_party limits a run to one lane; ?pilot=N caps podcasts;
+// ?dry=1 writes nothing.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
-import { titleSim, normHu } from "../_shared/title-similarity.ts";
-import { callLovableAI } from "../_shared/lovable-ai.ts";
+import { titleSim } from "../_shared/title-similarity.ts";
+import { safePublicFetch } from "../_shared/safe-public-fetch.ts";
+import {
+  channelEvidenceDecision, extractYoutubeChannelRefs, isAggregatorHost, isYoutubeHost, pacificDay,
+  preciseEpisodeMatches, uploadsPlaylistId, type ChannelRef, type ShowEvidence,
+} from "../_shared/youtube-channel-evidence.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,90 +34,100 @@ const json = (b: any, s = 200) =>
 
 const YT_KEY = Deno.env.get("YOUTUBE_API_KEY");
 
-async function ytSearchChannel(q: string) {
-  const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&maxResults=3&q=${encodeURIComponent(q)}&key=${YT_KEY}`;
-  const r = await fetch(url);
+type Usage = { units: number; searches: number };
+class QuotaStop extends Error {
+  quota: boolean;
+  constructor(reason: string) { super(`yt_quota_or_forbidden:${reason}`); this.quota = /quota|ratelimit|dailylimit/i.test(reason); }
+}
+
+async function yt(path: string, params: Record<string, string>, usage: Usage): Promise<any> {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key: YT_KEY! })}`);
+  if (path === "search") { usage.units += 100; usage.searches++; } else usage.units += 1;
   if (r.status === 403 || r.status === 429) {
     const t = await r.text().catch(() => "");
-    const reason = (t.match(/"reason":\s*"([^"]+)"/) || [])[1] || "forbidden";
-    throw new Error(`yt_quota_or_forbidden:${reason}`);
+    throw new QuotaStop((t.match(/"reason":\s*"([^"]+)"/) || [])[1] || (r.status === 429 ? "rateLimit" : "forbidden"));
   }
-  if (!r.ok) throw new Error(`yt_search_${r.status}`);
+  if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new Error(`yt_${path}_${r.status}`); }
   return await r.json();
 }
 
-async function ytChannels(ids: string[]) {
-  if (!ids.length) return { items: [] };
-  const url = `https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${ids.join(",")}&key=${YT_KEY}`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`yt_channels_${r.status}`);
-  return await r.json();
+async function listUploads(channelId: string, usage: Usage, pages = 2): Promise<Array<{ title: string; publishedAt: string | null }>> {
+  const out: Array<{ title: string; publishedAt: string | null }> = [];
+  let pageToken = "";
+  for (let i = 0; i < pages; i++) {
+    let j: any;
+    try {
+      j = await yt("playlistItems", { part: "snippet,contentDetails", playlistId: uploadsPlaylistId(channelId), maxResults: "50", ...(pageToken ? { pageToken } : {}) }, usage);
+    } catch (e) {
+      if (e instanceof QuotaStop) throw e;
+      break; // channel without public uploads
+    }
+    for (const it of j.items || []) out.push({ title: it.snippet?.title || "", publishedAt: it.contentDetails?.videoPublishedAt || it.snippet?.publishedAt || null });
+    pageToken = j.nextPageToken || "";
+    if (!pageToken) break;
+  }
+  return out;
 }
 
-async function aiValidate(model: string, podcast: any, candidates: any[]): Promise<{ winner_idx: number | null; reason: string }> {
-  const userPayload = JSON.stringify({
-    podcast: { title: podcast.title, author: podcast.author || podcast.publisher, description: (podcast.description || "").slice(0, 400) },
-    candidates: candidates.map((c) => ({
-      channel_id: c.id,
-      title: c.snippet?.title,
-      description: (c.snippet?.description || "").slice(0, 400),
-      subs: c.statistics?.subscriberCount,
-      videos: c.statistics?.videoCount,
-    })),
+async function loadEpisodes(admin: any, podcastId: string) {
+  const { data } = await admin.from("episodes").select("title, published_at")
+    .eq("podcast_id", podcastId).lte("published_at", new Date().toISOString())
+    .order("published_at", { ascending: false, nullsFirst: false }).limit(60);
+  return (data || []) as Array<{ title: string | null; published_at: string | null }>;
+}
+
+async function fetchPrefix(url: string, maxBytes = 350_000): Promise<string> {
+  const res = await safePublicFetch(url, {
+    headers: { "User-Agent": "PodiverzumBot/1.0 (+https://podiverzum.hu)", Accept: "application/rss+xml, application/xml, text/html;q=0.9, */*;q=0.5" },
+    signal: AbortSignal.timeout(8000),
   });
-  const ai = await callLovableAI({
-    model,
-    job_type: "youtube_channel_scout",
-    target_type: "podcast",
-    target_id: podcast.id,
-    prompt_version: "youtube-channel-scout-v2",
-    input_text: userPayload,
-    min_input_chars: 80,
-    messages: [
-      {
-        role: "system",
-        content:
-          "You decide whether any of the YouTube channel candidates is the official channel of the given Hungarian podcast. Reply ONLY in JSON: {\"winner_idx\": <0-based index or null>, \"confidence\": 0..1, \"reason\":\"...\"}. Be strict: if unsure, return null.",
-      },
-      {
-        role: "user",
-        content: userPayload,
-      },
-    ],
-    response_format: { type: "json_object" },
-    temperature: 0,
-  });
-  if (!ai.ok) return { winner_idx: null, reason: ai.error || `ai_${ai.status}` };
-  const j = ai.data;
-  try {
-    const parsed = JSON.parse(j.choices?.[0]?.message?.content || "{}");
-    const idx = parsed.winner_idx;
-    return {
-      winner_idx: (typeof idx === "number" && idx >= 0 && idx < candidates.length) ? idx : null,
-      reason: parsed.reason || "",
-    };
-  } catch { return { winner_idx: null, reason: "parse_err" }; }
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
+  if (!res.ok || !res.body || /^(audio|video|image)\//.test(ct)) { try { await res.body?.cancel(); } catch { /* ignore */ } return ""; }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (size < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value); size += value.length;
+  }
+  try { await reader.cancel(); } catch { /* ignore */ }
+  const buf = new Uint8Array(Math.min(size, maxBytes));
+  let o = 0;
+  for (const c of chunks) { const part = c.subarray(0, Math.min(c.length, buf.length - o)); buf.set(part, o); o += part.length; if (o >= buf.length) break; }
+  return new TextDecoder("utf-8", { fatal: false }).decode(buf);
 }
 
 function scoreChannel(podcast: any, ch: any): number {
-  const podTitle = podcast.title || "";
-  const author = podcast.author || podcast.publisher || "";
   const chTitle = ch.snippet?.title || "";
-  const chDesc = ch.snippet?.description || "";
-  const titleScore = titleSim(podTitle, chTitle);
-  // author signal: if author tokens appear in channel title/desc
-  const authorTokens = normHu(author).split(" ").filter((t: string) => t.length >= 3);
-  let authorBoost = 0;
-  if (authorTokens.length) {
-    const blob = normHu(`${chTitle} ${chDesc}`);
-    const hits = authorTokens.filter((t: string) => blob.includes(t)).length;
-    authorBoost = Math.min(0.15, (hits / authorTokens.length) * 0.15);
-  }
-  // size signal: tiny channels (<50 videos & <500 subs) get penalty
+  const titleScore = titleSim(podcast.title || "", chTitle);
   const subs = Number(ch.statistics?.subscriberCount || 0);
   const vids = Number(ch.statistics?.videoCount || 0);
   const sizePenalty = (subs < 200 && vids < 20) ? -0.05 : 0;
-  return Math.max(0, Math.min(1, titleScore + authorBoost + sizePenalty));
+  return Math.max(0, Math.min(1, titleScore + sizePenalty));
+}
+
+function candidateRow(ch: any, score: number, reason: Record<string, unknown>) {
+  return {
+    youtube_channel_id: ch.id,
+    channel_title: ch.snippet?.title || null,
+    channel_description: (ch.snippet?.description || "").slice(0, 1000),
+    channel_thumbnail_url: ch.snippet?.thumbnails?.default?.url || null,
+    subscriber_count: Number(ch.statistics?.subscriberCount || 0) || null,
+    video_count: Number(ch.statistics?.videoCount || 0) || null,
+    match_score: Number(score.toFixed(4)),
+    reason,
+  };
+}
+
+async function resolveRef(ref: ChannelRef, usage: Usage): Promise<any | null> {
+  const part = "snippet,statistics";
+  if (ref.kind === "id") return (await yt("channels", { part, id: ref.value }, usage)).items?.[0] || null;
+  if (ref.kind === "handle") return (await yt("channels", { part, forHandle: `@${ref.value}` }, usage)).items?.[0] || null;
+  if (ref.kind === "user") return (await yt("channels", { part, forUsername: ref.value }, usage)).items?.[0] || null;
+  const pl = (await yt("playlists", { part: "snippet", id: ref.value }, usage)).items?.[0];
+  const cid = pl?.snippet?.channelId;
+  return cid ? (await yt("channels", { part, id: cid }, usage)).items?.[0] || null : null;
 }
 
 Deno.serve(async (req) => {
@@ -126,168 +141,204 @@ Deno.serve(async (req) => {
     if (guard.blocked) return json({ ok: true, skipped: true, reason: guard.reason });
 
     const url = new URL(req.url);
-    const pilot = Number(url.searchParams.get("pilot") || 0);
+    const pilot = Math.max(0, Math.min(10, Number(url.searchParams.get("pilot") || 0)));
     const dry = url.searchParams.get("dry") === "1";
+    const laneParam = url.searchParams.get("lane");
 
     const { data: ctrlRow } = await admin.from("app_settings").select("value").eq("key", "youtube_scout_controls").maybeSingle();
     const ctrl = (ctrlRow?.value || {}) as any;
     if (ctrl.enabled === false && !pilot) return json({ ok: true, paused: true });
 
     const tiers: string[] = ctrl.tiers || ["S", "A"];
-    // search.list costs 100 units each; keep runs small and bounded per day.
+    const includeUnranked = ctrl.include_unranked === true;
     const maxSearchesPerRun = Math.max(1, Math.min(10, Number(ctrl.max_searches_per_run ?? 4)));
     const maxSearchesPerDay = Math.max(1, Math.min(90, Number(ctrl.max_searches_per_day ?? 20)));
-    const aiEnabled = ctrl.ai_validate_enabled === true; // default off: one AI opinion must not confirm a channel
-    const batch = Math.min(pilot || Number(ctrl.channel_batch || 20), maxSearchesPerRun);
     const rescoutDays = Number(ctrl.rescout_after_days || 30);
     const quotaCap = Number(ctrl.daily_api_quota_units || 9000);
-    const autoThr = Number(ctrl.min_channel_score_auto || 0.85);
-    const aiThr = Number(ctrl.ai_validate_threshold || 0.5);
-    const aiModel = String(ctrl.ai_validate_model || "google/gemini-2.5-flash-lite");
+    const autoThr = Math.max(0.85, Number(ctrl.min_channel_score_auto || 0.85));
+    const firstPartyBatch = ctrl.first_party_enabled === true ? Math.max(1, Math.min(12, Number(ctrl.first_party_batch || 6))) : 0;
+    const timeBudgetMs = Math.max(20000, Math.min(100000, Number(ctrl.time_budget_ms || 50000)));
 
-    // Check today's quota usage from app_settings
-    const dayKey = new Date().toISOString().slice(0, 10);
-    const { data: usageRow } = await admin.from("app_settings").select("value").eq("key", `youtube_api_usage_${dayKey}`).maybeSingle();
-    let unitsUsed = Number((usageRow?.value as any)?.units || 0);
-    let searchesToday = Number((usageRow?.value as any)?.searches || 0);
-    if (unitsUsed >= quotaCap && !pilot) return json({ ok: true, quota_reached: true, units_used: unitsUsed });
-    if (searchesToday >= maxSearchesPerDay) return json({ ok: true, daily_search_cap_reached: true, searches_today: searchesToday });
-
-    // Pick podcasts
-    const rescoutBefore = new Date(Date.now() - rescoutDays * 86400_000).toISOString();
-    const { data: pods, error: pErr } = await admin
-      .from("podcasts")
-      .select("id, title, description, language, language_decision, shadow_rank_tier, youtube_channel_id, youtube_pairing_status, youtube_last_scouted_at, source")
-      .eq("language_decision", "accept_hungarian")
-      .is("youtube_channel_id", null)
-      .or(`youtube_last_scouted_at.is.null,youtube_last_scouted_at.lt.${rescoutBefore}`)
-      .in("shadow_rank_tier", ctrl.include_all_tiers === true ? ["S", "A", "B", "C", "D", "E"] : tiers)
-      .order("youtube_last_scouted_at", { ascending: true, nullsFirst: true })
-      .order("shadow_rank_tier", { ascending: true })
-      .limit(batch);
-    if (pErr) throw pErr;
-    if (!pods?.length) return json({ ok: true, no_candidates: true });
-
+    // Usage is counted per Pacific day, the day Google resets quota on.
+    const dayKey = pacificDay();
+    const usageKey = `youtube_api_usage_${dayKey}`;
+    const { data: usageRow } = await admin.from("app_settings").select("value").eq("key", usageKey).maybeSingle();
+    const usage: Usage = { units: Number((usageRow?.value as any)?.units || 0), searches: Number((usageRow?.value as any)?.searches || 0) };
+    let blockedReason: string = String((usageRow?.value as any)?.blocked_reason || "");
+    const stats = {
+      search: { processed: 0, confirmed: 0, candidates_only: 0, no_results: 0, errors: 0, skipped: "" },
+      first_party: { processed: 0, confirmed: 0, candidates_only: 0, no_link: 0, errors: 0, skipped: "" },
+      protected_rows: 0,
+    };
     const results: any[] = [];
-    let auto = 0, ai_paired = 0, no_match = 0, errors = 0;
     let quotaError = "";
+    const outOfTime = () => Date.now() - startedAt > timeBudgetMs;
+    const noteQuota = (e: unknown) => {
+      quotaError = String((e as any)?.message || e);
+      if ((e as QuotaStop).quota) blockedReason = quotaError; // stop for the rest of the Pacific day
+    };
+    const apply = async (podId: string, lane: "search" | "first_party", cands: any[], winner: string | null, evidence: any, markScouted: boolean) => {
+      if (dry) return { outcome: winner ? "dry_would_confirm" : "dry_recorded" };
+      const { data, error } = await admin.rpc("apply_youtube_channel_evidence_v1", {
+        p_podcast_id: podId, p_lane: lane, p_candidates: cands, p_winner_channel_id: winner, p_evidence: evidence || {}, p_mark_scouted: markScouted,
+      });
+      if (error) throw new Error(`apply_youtube_channel_evidence_v1: ${error.message}`);
+      stats.protected_rows += Number((data as any)?.protected || 0);
+      return data as any;
+    };
 
-    for (const pod of pods) {
-      if (unitsUsed + 101 > quotaCap && !pilot) break;
-      if (searchesToday >= maxSearchesPerDay) break;
-      const q = `${pod.title}${pod.title ? " podcast" : ""}`.trim();
-      try {
-        const searchRes = await ytSearchChannel(q);
-        unitsUsed += 100;
-        searchesToday++;
-        const ids = (searchRes.items || []).map((it: any) => it.snippet?.channelId || it.id?.channelId).filter(Boolean).slice(0, 3);
-        if (!ids.length) {
-          no_match++;
-          if (!dry) await admin.from("podcasts").update({
-            youtube_pairing_status: "no_match",
-            youtube_last_scouted_at: new Date().toISOString(),
-          }).eq("id", pod.id);
-          results.push({ podcast_id: pod.id, title: pod.title, decision: "no_results" });
-          continue;
-        }
-        const chRes = await ytChannels(ids);
-        unitsUsed += 1;
-        const channels = chRes.items || [];
-        const scored = channels.map((c: any) => ({ ch: c, score: scoreChannel(pod, c) })).sort((a: any, b: any) => b.score - a.score);
-        const top = scored[0];
-        let winner = null as any;
-        let validatedBy = "auto";
-        let aiReason = "";
-
-        if (top && top.score >= autoThr) {
-          winner = top;
-        } else if (aiEnabled && top && top.score >= aiThr) {
-          const ai = await aiValidate(aiModel, pod, scored.map((s: any) => s.ch));
-          if (ai.winner_idx !== null) {
-            winner = scored[ai.winner_idx];
-            validatedBy = "ai";
-            aiReason = ai.reason;
-            ai_paired++;
+    // ---------------- Lane 1: search ----------------
+    if (laneParam && laneParam !== "search") stats.search.skipped = "lane_param";
+    else if (blockedReason) stats.search.skipped = "quota_blocked_today";
+    else if (usage.searches >= maxSearchesPerDay) stats.search.skipped = "daily_search_cap_reached";
+    else if (usage.units + 110 > quotaCap) stats.search.skipped = "daily_unit_cap_reached";
+    else {
+      const limit = Math.min(pilot || maxSearchesPerRun, maxSearchesPerRun, maxSearchesPerDay - usage.searches);
+      const rescoutBefore = new Date(Date.now() - rescoutDays * 86400_000).toISOString();
+      let q = admin.from("podcasts")
+        .select("id, title, shadow_rank_tier, youtube_last_scouted_at")
+        .eq("language_decision", "accept_hungarian")
+        .is("youtube_channel_id", null)
+        .or(`youtube_last_scouted_at.is.null,youtube_last_scouted_at.lt.${rescoutBefore}`);
+      if (!includeUnranked) q = q.in("shadow_rank_tier", tiers);
+      const { data: pods, error: pErr } = await q
+        .order("youtube_last_scouted_at", { ascending: true, nullsFirst: true })
+        .order("shadow_rank_tier", { ascending: true, nullsFirst: false })
+        .order("id", { ascending: true })
+        .limit(limit);
+      if (pErr) throw pErr;
+      if (!pods?.length) stats.search.skipped = "nothing_due";
+      for (const pod of pods || []) {
+        if (outOfTime() || usage.searches >= maxSearchesPerDay || usage.units + 110 > quotaCap) break;
+        try {
+          const searchRes = await yt("search", { part: "snippet", type: "channel", maxResults: "3", q: `${pod.title} podcast`.trim() }, usage);
+          const ids = (searchRes.items || []).map((it: any) => it.snippet?.channelId || it.id?.channelId).filter(Boolean).slice(0, 3);
+          stats.search.processed++;
+          if (!ids.length) {
+            stats.search.no_results++;
+            await apply(pod.id, "search", [], null, null, true);
+            results.push({ lane: "search", podcast_id: pod.id, title: pod.title, decision: "no_results" });
+            continue;
           }
+          const channels = (await yt("channels", { part: "snippet,statistics", id: ids.join(",") }, usage)).items || [];
+          const scored = channels.map((c: any) => ({ ch: c, score: scoreChannel(pod, c) })).sort((a: any, b: any) => b.score - a.score);
+          const top = scored[0];
+          let winner: string | null = null;
+          let evidence: any = null;
+          if (top && top.score >= autoThr) {
+            const [videos, eps] = await Promise.all([listUploads(top.ch.id, usage), loadEpisodes(admin, pod.id)]);
+            const m = preciseEpisodeMatches(eps, videos);
+            const d = channelEvidenceDecision({ showEvidence: "channel_title", titleScore: top.score, autoThreshold: autoThr, episodeMatches: m.matches });
+            evidence = { show_evidence: "channel_title", title_score: Number(top.score.toFixed(4)), episode_matches: m.matches, examples: m.examples, videos_checked: videos.length, episodes_checked: eps.length, decision: d.reason };
+            if (d.confirm) winner = top.ch.id;
+          }
+          const out = await apply(pod.id, "search",
+            scored.map((s: any, idx: number) => candidateRow(s.ch, s.score, { rank: idx, lane: "search", ...(evidence && idx === 0 ? { episode_matches: evidence.episode_matches } : {}) })),
+            winner, evidence, true);
+          if (out.outcome === "confirmed") stats.search.confirmed++; else stats.search.candidates_only++;
+          results.push({ lane: "search", podcast_id: pod.id, title: pod.title, decision: out.outcome, best_score: top?.score, best_title: top?.ch.snippet?.title, episode_matches: evidence?.episode_matches ?? null });
+        } catch (e: any) {
+          stats.search.errors++;
+          results.push({ lane: "search", podcast_id: pod.id, title: pod.title, error: e?.message || String(e) });
+          if (e instanceof QuotaStop) { noteQuota(e); break; }
         }
-
-        // Insert all candidates
-        if (!dry) {
-          await admin.from("podcast_youtube_candidates").upsert(
-            scored.map((s: any, idx: number) => ({
-              podcast_id: pod.id,
-              youtube_channel_id: s.ch.id,
-              channel_title: s.ch.snippet?.title,
-              channel_description: (s.ch.snippet?.description || "").slice(0, 1000),
-              channel_thumbnail_url: s.ch.snippet?.thumbnails?.default?.url,
-              subscriber_count: Number(s.ch.statistics?.subscriberCount || 0) || null,
-              video_count: Number(s.ch.statistics?.videoCount || 0) || null,
-              match_score: s.score,
-              confidence: winner && winner.ch.id === s.ch.id ? validatedBy : "auto",
-              status: winner && winner.ch.id === s.ch.id ? "confirmed" : "candidate",
-              found_by: "youtube-channel-scout",
-              validated_by: winner && winner.ch.id === s.ch.id ? validatedBy : null,
-              validation_reason: { rank: idx, ai_reason: aiReason },
-              updated_at: new Date().toISOString(),
-            })),
-            { onConflict: "podcast_id,youtube_channel_id" },
-          );
-        }
-
-        if (winner) {
-          if (validatedBy === "auto") auto++;
-          if (!dry) await admin.from("podcasts").update({
-            youtube_channel_id: winner.ch.id,
-            youtube_channel_title: winner.ch.snippet?.title,
-            youtube_pairing_status: "paired",
-            youtube_paired_at: new Date().toISOString(),
-            youtube_last_scouted_at: new Date().toISOString(),
-            youtube_episode_count: Number(winner.ch.statistics?.videoCount || 0) || null,
-          }).eq("id", pod.id);
-          results.push({
-            podcast_id: pod.id, title: pod.title, decision: validatedBy,
-            score: winner.score, channel_id: winner.ch.id, channel_title: winner.ch.snippet?.title,
-            ai_reason: aiReason,
-          });
-        } else {
-          no_match++;
-          if (!dry) await admin.from("podcasts").update({
-            youtube_pairing_status: "no_match",
-            youtube_last_scouted_at: new Date().toISOString(),
-          }).eq("id", pod.id);
-          results.push({
-            podcast_id: pod.id, title: pod.title, decision: "no_match",
-            best_score: top?.score, best_title: top?.ch.snippet?.title,
-          });
-        }
-      } catch (e: any) {
-        errors++;
-        results.push({ podcast_id: pod.id, title: pod.title, error: e?.message || String(e) });
-        if (String(e?.message).includes("yt_quota")) { quotaError = String(e?.message); break; }
       }
     }
 
-    // Persist quota usage
+    // ---------------- Lane 2: first-party links ----------------
+    if (laneParam && laneParam !== "first_party") stats.first_party.skipped = "lane_param";
+    else if (!firstPartyBatch) stats.first_party.skipped = "disabled";
+    else if (quotaError || blockedReason) stats.first_party.skipped = "quota_stop";
+    else if (usage.units + 40 > quotaCap) stats.first_party.skipped = "daily_unit_cap_reached";
+    else if (dry) stats.first_party.skipped = "dry_run_has_no_claims";
+    else {
+      const { data: claimed, error: cErr } = await admin.rpc("claim_youtube_first_party_podcasts", { p_limit: pilot || firstPartyBatch, p_lease_minutes: 30 });
+      if (cErr) throw new Error(`claim_youtube_first_party_podcasts: ${cErr.message}`);
+      if (!claimed?.length) stats.first_party.skipped = "nothing_due";
+      const finish = (id: string, outcome: string, days: number | null, detail: any, attempts: number) =>
+        admin.from("podcast_youtube_first_party_state").update({
+          claimed_until: null, last_checked_at: new Date().toISOString(), outcome, detail, attempts,
+          next_check_at: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString(),
+        }).eq("podcast_id", id);
+      const release = (ids: string[]) => ids.length
+        ? admin.from("podcast_youtube_first_party_state").update({ claimed_until: null }).in("podcast_id", ids) : Promise.resolve();
+
+      const list = (claimed || []) as any[];
+      for (let pi = 0; pi < list.length; pi++) {
+        const pod = list[pi];
+        if (outOfTime() || usage.units + 40 > quotaCap) { await release(list.slice(pi).map((p) => p.id)); break; }
+        const attempts = Number(pod.attempts || 0) + 1;
+        try {
+          const refs = new Map<string, { ref: ChannelRef; source: ShowEvidence }>();
+          const addRefs = (text: string, source: ShowEvidence) => {
+            for (const r of extractYoutubeChannelRefs(text, 3)) { const k = `${r.kind}:${r.value.toLowerCase()}`; if (!refs.has(k)) refs.set(k, { ref: r, source }); }
+          };
+          let fetchErrors = 0;
+          try { addRefs(await fetchPrefix(pod.rss_url), "rss_feed_link"); } catch { fetchErrors++; }
+          if (pod.website_url && isYoutubeHost(pod.website_url)) addRefs(String(pod.website_url), "publisher_site_link");
+          else if (pod.website_url && !isAggregatorHost(pod.website_url)) {
+            try { addRefs(await fetchPrefix(pod.website_url), "publisher_site_link"); } catch { fetchErrors++; }
+          }
+          stats.first_party.processed++;
+          const picked = [...refs.values()].slice(0, 3);
+          if (!picked.length) {
+            stats.first_party.no_link++;
+            await finish(pod.id, fetchErrors ? "fetch_failed" : "no_link", fetchErrors ? 7 : 30, { fetch_errors: fetchErrors }, attempts);
+            results.push({ lane: "first_party", podcast_id: pod.id, title: pod.title, decision: fetchErrors ? "fetch_failed" : "no_link" });
+            continue;
+          }
+          const eps = await loadEpisodes(admin, pod.id);
+          const evaluated: any[] = [];
+          const seenChannels = new Set<string>();
+          for (const { ref, source } of picked) {
+            const ch = await resolveRef(ref, usage);
+            if (!ch?.id || seenChannels.has(ch.id)) continue;
+            seenChannels.add(ch.id);
+            const videos = await listUploads(ch.id, usage);
+            const m = preciseEpisodeMatches(eps, videos);
+            const d = channelEvidenceDecision({ showEvidence: source, episodeMatches: m.matches });
+            evaluated.push({ ch, source, m, d, videos: videos.length, title_score: titleSim(pod.title || "", ch.snippet?.title || "") });
+          }
+          const qualifying = evaluated.filter((e) => e.d.confirm);
+          const win = qualifying.length === 1 ? qualifying[0] : null; // two qualifying channels = ambiguous, review only
+          const evidence = win ? { show_evidence: win.source, episode_matches: win.m.matches, examples: win.m.examples, videos_checked: win.videos, episodes_checked: eps.length, title_score: Number(win.title_score.toFixed(4)) } : null;
+          const out = await apply(pod.id, "first_party",
+            evaluated.map((e) => candidateRow(e.ch, e.title_score, { lane: "first_party", link_source: e.source, episode_matches: e.m.matches, decision: e.d.reason })),
+            win?.ch.id || null, evidence, false);
+          const confirmed = out.outcome === "confirmed";
+          if (confirmed) stats.first_party.confirmed++; else stats.first_party.candidates_only++;
+          await finish(pod.id, confirmed ? "confirmed" : (evaluated.length ? `candidate_only:${out.outcome}` : "link_unresolved"), confirmed ? null : 21,
+            { channels: evaluated.map((e) => ({ id: e.ch.id, source: e.source, episode_matches: e.m.matches })) }, attempts);
+          results.push({ lane: "first_party", podcast_id: pod.id, title: pod.title, decision: out.outcome,
+            channels: evaluated.map((e) => ({ title: e.ch.snippet?.title, source: e.source, episode_matches: e.m.matches })) });
+        } catch (e: any) {
+          stats.first_party.errors++;
+          results.push({ lane: "first_party", podcast_id: pod.id, title: pod.title, error: e?.message || String(e) });
+          if (e instanceof QuotaStop) { noteQuota(e); await release(list.slice(pi).map((p) => p.id)); break; }
+          await finish(pod.id, "error", 3, { error: String(e?.message || e).slice(0, 200) }, attempts);
+        }
+      }
+    }
+
     if (!dry) {
+      const now = new Date().toISOString();
       await admin.from("app_settings").upsert({
-        key: `youtube_api_usage_${dayKey}`,
-        value: { units: unitsUsed, searches: searchesToday, updated_at: new Date().toISOString() },
-        updated_at: new Date().toISOString(),
+        key: usageKey,
+        value: { units: usage.units, searches: usage.searches, updated_at: now, quota_day: "pacific", ...(blockedReason ? { blocked_reason: blockedReason } : {}) },
+        updated_at: now,
       });
       await admin.from("app_settings").upsert({
         key: "youtube_scout_progress",
-        value: { last_run_at: new Date().toISOString(), processed: results.length, auto, ai_paired, no_match, errors,
-          quota_error: quotaError || null, searches_today: searchesToday, units_today: unitsUsed, elapsed_ms: Date.now() - startedAt },
-        updated_at: new Date().toISOString(),
+        value: { last_run_at: now, ...stats, quota_error: quotaError || null, searches_today: usage.searches, units_today: usage.units,
+          quota_day: dayKey, elapsed_ms: Date.now() - startedAt },
+        updated_at: now,
       });
     }
 
     return json({
-      ok: true, pilot: !!pilot, dry,
-      processed: pods.length, auto, ai_paired, no_match, errors,
-      units_used_today: unitsUsed, quota_cap: quotaCap,
-      elapsed_ms: Date.now() - startedAt,
-      results,
+      ok: true, pilot: !!pilot, dry, ...stats, quota_error: quotaError || null,
+      searches_today: usage.searches, units_used_today: usage.units, quota_cap: quotaCap, quota_day: dayKey,
+      elapsed_ms: Date.now() - startedAt, results,
     });
   } catch (e: any) {
     console.error("youtube-channel-scout error", e);

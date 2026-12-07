@@ -12287,6 +12287,143 @@ export type Database = {
         }
         Relationships: []
       }
+      podcast_youtube_channel_confirm_log: {
+        Row: {
+          before_state: NonNullable<Json>
+          created_at: string
+          evidence: NonNullable<Json>
+          id: number
+          lane: string
+          podcast_id: string
+          undone_at: string | null
+          youtube_channel_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          before_state: NonNullable<Json>
+          created_at?: string
+          evidence: NonNullable<Json>
+          id?: never
+          lane: string
+          podcast_id: string
+          undone_at?: string | null
+          youtube_channel_id: string
+        }
+        Update: {
+          before_state?: NonNullable<Json>
+          created_at?: string
+          evidence?: NonNullable<Json>
+          id?: never
+          lane?: string
+          podcast_id?: string
+          undone_at?: string | null
+          youtube_channel_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "podcast_youtube_channel_confirm_log_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_channel_confirm_log_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_channel_confirm_log_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_channel_confirm_log_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_channel_confirm_log_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+        ]
+      }
+      podcast_youtube_first_party_state: {
+        Row: {
+          attempts: number
+          claimed_until: string | null
+          detail: Json | null
+          last_checked_at: string | null
+          next_check_at: string | null
+          outcome: string | null
+          podcast_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          claimed_until?: string | null
+          detail?: Json | null
+          last_checked_at?: string | null
+          next_check_at?: string | null
+          outcome?: string | null
+          podcast_id: string
+        }
+        Update: {
+          attempts?: number
+          claimed_until?: string | null
+          detail?: Json | null
+          last_checked_at?: string | null
+          next_check_at?: string | null
+          outcome?: string | null
+          podcast_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "podcast_youtube_first_party_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_first_party_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_first_party_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_first_party_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_first_party_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+        ]
+      }
       podcasts: {
         Row: {
           ai_category_alt: string | null
@@ -16174,6 +16311,17 @@ export type Database = {
         }
         Returns: string
       }
+      apply_youtube_channel_evidence_v1: {
+        Args: {
+          p_candidates: Json
+          p_evidence: Json
+          p_lane: string
+          p_mark_scouted?: boolean
+          p_podcast_id: string
+          p_winner_channel_id: string
+        }
+        Returns: Json
+      }
       autoprewarm_dump_now: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -16499,6 +16647,16 @@ export type Database = {
           shadow_rank_tier: string
           title: string
           youtube_channel_id: string
+        }[]
+      }
+      claim_youtube_first_party_podcasts: {
+        Args: { p_lease_minutes?: number; p_limit: number }
+        Returns: {
+          attempts: number
+          id: string
+          rss_url: string
+          title: string
+          website_url: string
         }[]
       }
       classify_ai_referral_v1: {
@@ -18766,6 +18924,10 @@ export type Database = {
       }
       undo_person_roster_origins_v1: {
         Args: { _limit?: number; _run: string; _token: string }
+        Returns: Json
+      }
+      undo_youtube_channel_evidence_confirm_v1: {
+        Args: { p_podcast_id: string }
         Returns: Json
       }
       update_page_event_dwell: {

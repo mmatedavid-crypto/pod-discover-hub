@@ -38,12 +38,22 @@ function dice<T>(A: Set<T>, B: Set<T>): number {
   return (2 * inter) / (A.size + B.size);
 }
 
+export type TitleFeatures = { empty: boolean; tg: Set<string>; tk: Set<string> };
+
+/** Precomputed parts of a title, so one title can be compared many times cheaply. */
+export function titleFeatures(s: string): TitleFeatures {
+  return { empty: !s, tg: trigrams(s), tk: new Set(tokens(s)) };
+}
+
+/** Same result as titleSim, from precomputed features. */
+export function titleSimFeatures(a: TitleFeatures, b: TitleFeatures): number {
+  if (a.empty || b.empty) return 0;
+  const tg = dice(a.tg, b.tg);
+  const tk = a.tk.size && b.tk.size ? dice(a.tk, b.tk) : tg;
+  return 0.6 * tg + 0.4 * tk;
+}
+
 /** Combined trigram + token Dice. Range 0..1. */
 export function titleSim(a: string, b: string): number {
-  if (!a || !b) return 0;
-  const tg = dice(trigrams(a), trigrams(b));
-  const tA = new Set(tokens(a));
-  const tB = new Set(tokens(b));
-  const tk = tA.size && tB.size ? dice(tA, tB) : tg;
-  return 0.6 * tg + 0.4 * tk;
+  return titleSimFeatures(titleFeatures(a), titleFeatures(b));
 }

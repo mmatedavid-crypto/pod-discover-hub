@@ -14,7 +14,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
-import { titleSim } from "../_shared/title-similarity.ts";
+import { titleFeatures, titleSimFeatures } from "../_shared/title-similarity.ts";
 import { callLovableAI } from "../_shared/lovable-ai.ts";
 
 const cors = {
@@ -493,10 +493,19 @@ Deno.serve(async (req) => {
     const writeStats: Record<string, number> = {};
     const results: any[] = [];
     const processedPodcastIds = new Set<string>();
+    // CPU guard: title comparisons (episodes x videos) are the heavy part; a run
+    // that would exceed the budget hands the remaining podcasts back instead of
+    // dying with WORKER_RESOURCE_LIMIT.
+    const maxComparisons = Math.max(10000, Math.min(200000, Number(ctrl.max_title_comparisons_per_run || 70000)));
+    let comparisons = 0, stopped_for_work_budget = false;
 
     for (const pod of pods) {
       if (Date.now() - startedAt > timeBudgetMs - 15000) {
         stopped_for_time_budget = true;
+        break;
+      }
+      if (comparisons >= maxComparisons) {
+        stopped_for_work_budget = true;
         break;
       }
       try {
@@ -554,6 +563,8 @@ Deno.serve(async (req) => {
         }
 
         let podAuto = 0, podAi = 0, podNo = 0;
+        const itemFeatures = items.map((it: any) => titleFeatures(it.snippet?.title || ""));
+        comparisons += (eps?.length || 0) * items.length;
         const candidatesToInsert: any[] = [];
         const winners: Array<{ episode_id: string; youtube_video_id: string }> = [];
 
@@ -564,10 +575,9 @@ Deno.serve(async (req) => {
           }
           const ep = { ...rawEp, spotify_duration_ms: spotifyDurationByEp.get(rawEp.id) || null };
           // Score every YT video against this episode; take top 3 by score
-          const scored = items.map((it: any) => {
-            const ytTitle = it.snippet?.title || "";
-            return { item: it, score: titleSim(ep.title, ytTitle) };
-          }).sort((a, b) => b.score - a.score).slice(0, 3);
+          const epFeatures = titleFeatures(ep.title || "");
+          const scored = items.map((it: any, i: number) => ({ item: it, score: titleSimFeatures(epFeatures, itemFeatures[i]) }))
+            .sort((a, b) => b.score - a.score).slice(0, 3);
           if (!scored.length) { podNo++; continue; }
           const evaluated = scored.map((_, i) => evaluatePair(ep, scored, i));
           const best = evaluated[0];
@@ -691,8 +701,11 @@ Deno.serve(async (req) => {
         }
       }
     }
-    // No claim columns exist on the podcasts table yet; rely on the
-    // last_episode_pair_at + cutoff window to space repeated work.
+    // Podcasts this run did not reach go back to the queue right away.
+    const unprocessed = pods.map((p: any) => p.id).filter((id: string) => !processedPodcastIds.has(id));
+    if (!dry && claimPath === "rpc_skip_locked" && unprocessed.length) {
+      await admin.from("youtube_episode_pair_claims").delete().in("podcast_id", unprocessed);
+    }
 
     const responseBody = {
       ok: true, pilot: !!pilot, dry, processed_podcasts: pods.length,
@@ -700,7 +713,8 @@ Deno.serve(async (req) => {
       claim_path: claimPath,
       claim_error: claimError || null,
       auto, ai_paired, no_match, errors,
-      ai_calls, skipped_ai_budget, stopped_for_time_budget, ai_reused_prior, ai_skipped_prior_no,
+      ai_calls, skipped_ai_budget, stopped_for_time_budget, stopped_for_work_budget, comparisons, released_claims: unprocessed.length,
+      ai_reused_prior, ai_skipped_prior_no,
       videos_fetched, candidates_written, candidates_evaluated, write_stats: writeStats,
       elapsed_ms: Date.now() - startedAt,
       results,
