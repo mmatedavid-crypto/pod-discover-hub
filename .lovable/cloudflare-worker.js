@@ -329,6 +329,16 @@ async function originFallback(request, url) {
 
 export default {
   async fetch(request, env, ctx) {
+    {
+      // TrendRadar B2B: unlisted direct-link page, never indexed (exact path only).
+      const u = new URL(request.url);
+      if (["podiverzum.hu", "www.podiverzum.hu"].includes(u.hostname) && /^\/intelligence\/trendradar\/?$/.test(u.pathname) && u.hostname === "podiverzum.hu") {
+        const r = await originFallback(request, u);
+        const h = new Headers(r.headers);
+        h.set("X-Robots-Tag", "noindex, nofollow");
+        return new Response(r.body, { status: r.status, headers: h });
+      }
+    }
     const url = new URL(request.url);
     const ua = request.headers.get("user-agent") || "";
 

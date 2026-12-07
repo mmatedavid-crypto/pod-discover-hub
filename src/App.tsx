@@ -123,6 +123,7 @@ const ToplistaPage = lazy(() => import("./pages/ToplistaPage.tsx"));
 const IndexAZPage = lazy(() => import("./pages/IndexAZPage.tsx"));
 const ToplistaAllTimePage = lazy(() => import("./pages/ToplistaAllTimePage.tsx"));
 const IntelligencePage = lazy(() => import("./pages/IntelligencePage.tsx"));
+const TrendRadarPage = lazy(() => import("./pages/TrendRadarPage.tsx"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage.tsx"));
 const TermsPage = lazy(() => import("./pages/TermsPage.tsx"));
 const MoodCollectionPage = lazy(() => import("./pages/MoodCollectionPage.tsx"));
@@ -299,6 +300,7 @@ const App = () => (
           <Route path="/jelentes/magyar-podcast-piac-2026" element={<PodcastReport2026 />} />
           <Route path="/jelentes/haboru-mint-tema-2026" element={<HaboruTemaReport />} />
           <Route path="/intelligence" element={<IntelligencePage />} />
+          <Route path="/intelligence/trendradar" element={<TrendRadarPage />} />
           <Route path="/b2b" element={<Navigate to="/intelligence" replace />} />
           <Route path="/mediafigyeles" element={<Navigate to="/intelligence" replace />} />
           <Route path="/toplista" element={<ToplistaPage />} />

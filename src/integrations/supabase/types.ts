@@ -14361,6 +14361,37 @@ export type Database = {
           },
         ]
       }
+      trendradar_youtube_view_snapshots: {
+        Row: {
+          episode_id: string
+          id: number
+          observed_at: string
+          observed_on: string
+          podcast_id: string
+          view_count: number
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          episode_id: string
+          id?: number
+          observed_at?: string
+          observed_on?: string
+          podcast_id: string
+          view_count: number
+          youtube_video_id: string
+        }
+        Update: {
+          episode_id?: string
+          id?: number
+          observed_at?: string
+          observed_on?: string
+          podcast_id?: string
+          view_count?: number
+          youtube_video_id?: string
+        }
+        Relationships: []
+      }
       user_episode_interactions: {
         Row: {
           created_at: string
@@ -18589,6 +18620,76 @@ export type Database = {
         }[]
       }
       transcript_source_class_v1: { Args: { p_model: string }; Returns: string }
+      trendradar_claim_batch_v1: {
+        Args: { p_lease_seconds?: number; p_limit: number }
+        Returns: {
+          episode_id: string
+          podcast_id: string
+          youtube_video_id: string
+        }[]
+      }
+      trendradar_cleanup_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      trendradar_coverage_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      trendradar_finish_run_v1: { Args: { p_patch: Json }; Returns: Json }
+      trendradar_ranking_v1: {
+        Args: {
+          p_category?: string
+          p_limit?: number
+          p_max_baseline?: number
+          p_min_extra?: number
+          p_min_views?: number
+          p_one_per_podcast?: boolean
+          p_period_days?: number
+          p_search?: string
+          p_window?: number
+        }
+        Returns: {
+          baseline_median: number
+          category: string
+          comparators: number
+          episode_slug: string
+          episode_title: string
+          extra_views: number
+          observed_ratio: number
+          podcast_slug: string
+          podcast_title: string
+          spike_score: number
+          views_at_window: number
+          youtube_published_at: string
+          youtube_title: string
+          youtube_video_id: string
+        }[]
+      }
+      trendradar_raw_recent_v1: {
+        Args: {
+          p_days?: number
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+        }
+        Returns: {
+          category: string
+          episode_slug: string
+          episode_title: string
+          observed_at: string
+          podcast_slug: string
+          podcast_title: string
+          view_count: number
+          youtube_published_at: string
+          youtube_title: string
+          youtube_video_id: string
+        }[]
+      }
+      trendradar_record_snapshots_v1: {
+        Args: { p_rows: Json }
+        Returns: number
+      }
       unaccent: { Args: { "": string }; Returns: string }
       undo_episode_enrichment_item_v1: {
         Args: { p_episode: string; p_token: string }
