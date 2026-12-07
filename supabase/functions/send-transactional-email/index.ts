@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
     const { data: subRow, error: subErr } = await supabase
       .from('podcast_email_subscriptions')
       .select('id')
-      .eq('email', effectiveRecipient.trim().toLowerCase())
+      .ilike('email', effectiveRecipient.trim().replace(/[\\%_]/g, (c) => '\\' + c))
       .is('unsubscribed_at', null)
       .limit(1)
       .maybeSingle()
