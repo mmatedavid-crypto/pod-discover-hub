@@ -98,15 +98,55 @@ export function preciseEpisodeMatches(episodes: Ep[], videos: Vid[]): { matches:
   return { matches, examples };
 }
 
-export type ShowEvidence = "channel_title" | "rss_feed_link" | "publisher_site_link";
-export const MIN_EPISODE_MATCHES: Record<ShowEvidence, number> = { channel_title: 2, rss_feed_link: 2, publisher_site_link: 3 };
+export type ShowEvidence = "channel_title" | "rss_feed_link" | "rss_video_link" | "publisher_site_link" | "publisher_name";
+export const MIN_EPISODE_MATCHES: Record<ShowEvidence, number> = { channel_title: 2, rss_feed_link: 2, rss_video_link: 2, publisher_site_link: 3, publisher_name: 3 };
 
 /** Mirror of the checks in apply_youtube_channel_evidence_v1. */
-export function channelEvidenceDecision(i: { showEvidence: ShowEvidence | null; titleScore?: number; autoThreshold?: number; episodeMatches: number }): { confirm: boolean; reason: string } {
+export function channelEvidenceDecision(i: {
+  showEvidence: ShowEvidence | null; titleScore?: number; autoThreshold?: number; episodeMatches: number;
+  publisherScore?: number; linkedVideoMatches?: number;
+}): { confirm: boolean; reason: string } {
   if (!i.showEvidence) return { confirm: false, reason: "no_show_evidence" };
   if (i.showEvidence === "channel_title" && Number(i.titleScore || 0) < Math.max(0.85, Number(i.autoThreshold || 0.85))) return { confirm: false, reason: "title_too_weak" };
+  if (i.showEvidence === "publisher_name" && Number(i.publisherScore || 0) < 0.9) return { confirm: false, reason: "publisher_name_too_weak" };
+  if (i.showEvidence === "rss_video_link" && Number(i.linkedVideoMatches || 0) < 2) return { confirm: false, reason: "too_few_linked_video_matches" };
   if (i.episodeMatches < MIN_EPISODE_MATCHES[i.showEvidence]) return { confirm: false, reason: "too_few_episode_matches" };
   return { confirm: true, reason: "show_evidence_and_episode_matches" };
+}
+
+/** Distinct YouTube video IDs linked or embedded in publisher text, in order of appearance. */
+export function extractYoutubeVideoIds(text: string, max = 40): string[] {
+  const out: string[] = [];
+  const re = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^"'<>\s]*?(?:&amp;|&))?v=|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/g;
+  for (const m of String(text || "").matchAll(re)) {
+    if (m[1] === "videoseries" || out.includes(m[1])) continue;
+    out.push(m[1]);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** The publisher name a feed declares for the whole show (channel-level itunes:author). */
+export function feedPublisherName(xml: string): string {
+  const t = String(xml || "");
+  const cut = t.search(/<item[\s>]/i);
+  const head = cut >= 0 ? t.slice(0, cut) : t.slice(0, 20000);
+  const m = head.match(/<itunes:author[^>]*>([\s\S]{1,300}?)<\/itunes:author>/i);
+  if (!m) return "";
+  return m[1].replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Google counts search.list in its own daily bucket (calls) and everything
+ * else in the shared unit pool. Older counters stored one combined `units`
+ * figure that charged 100 per search; the non-search part is recovered from it.
+ */
+export function splitYoutubeUsage(v: any): { searches: number; other: number; searchBlocked: string; generalBlocked: string } {
+  const searches = Math.max(0, Number(v?.searches || 0));
+  const other = v?.other_units != null ? Math.max(0, Number(v.other_units) || 0) : Math.max(0, Number(v?.units || 0) - 100 * searches);
+  const legacy = String(v?.blocked_reason || ""); // old format could not tell the buckets apart: stop both
+  return { searches, other, searchBlocked: String(v?.search_blocked_reason || legacy), generalBlocked: String(v?.general_blocked_reason || legacy) };
 }
 
 /** Google resets YouTube quota at midnight Pacific time. */

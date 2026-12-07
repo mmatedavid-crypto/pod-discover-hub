@@ -1352,6 +1352,13 @@
       "when": 1796661125933,
       "tag": "0192_youtube_channel_evidence_cas",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1796662929522,
+      "tag": "0193_youtube_scout_claim_fix_candidate_recheck",
+      "breakpoints": true
     }
   ]
 }

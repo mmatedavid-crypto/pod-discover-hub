@@ -12229,6 +12229,73 @@ export type Database = {
           },
         ]
       }
+      podcast_youtube_candidate_recheck_state: {
+        Row: {
+          attempts: number
+          claimed_until: string | null
+          detail: Json | null
+          last_checked_at: string | null
+          next_check_at: string | null
+          outcome: string | null
+          podcast_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          claimed_until?: string | null
+          detail?: Json | null
+          last_checked_at?: string | null
+          next_check_at?: string | null
+          outcome?: string | null
+          podcast_id: string
+        }
+        Update: {
+          attempts?: number
+          claimed_until?: string | null
+          detail?: Json | null
+          last_checked_at?: string | null
+          next_check_at?: string | null
+          outcome?: string | null
+          podcast_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "podcast_youtube_candidate_recheck_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_candidate_recheck_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_candidate_recheck_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_candidate_recheck_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_candidate_recheck_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+        ]
+      }
       podcast_youtube_candidates: {
         Row: {
           channel_description: string | null
@@ -14851,6 +14918,28 @@ export type Database = {
         }
         Relationships: []
       }
+      youtube_scout_run_lease: {
+        Row: {
+          acquired_at: string | null
+          id: boolean
+          locked_until: string
+          owner: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          acquired_at?: string | null
+          id?: boolean
+          locked_until: string
+          owner?: string | null
+        }
+        Update: {
+          acquired_at?: string | null
+          id?: boolean
+          locked_until?: string
+          owner?: string | null
+        }
+        Relationships: []
+      }
       youtube_transcript_attempts: {
         Row: {
           attempted_at: string
@@ -16093,6 +16182,10 @@ export type Database = {
         Args: { _lane: string; _seconds: number }
         Returns: string
       }
+      acquire_youtube_scout_run_v1: {
+        Args: { p_owner: string; p_seconds: number }
+        Returns: boolean
+      }
       activate_people_with_verified_episodes_v1: {
         Args: { _limit?: number }
         Returns: number
@@ -16634,6 +16727,18 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_youtube_candidate_recheck_podcasts: {
+        Args: { p_lease_minutes?: number; p_limit: number }
+        Returns: {
+          attempts: number
+          candidates: Json
+          id: string
+          rss_url: string
+          spotify_publisher: string
+          title: string
+          website_url: string
+        }[]
+      }
       claim_youtube_episode_pair_podcasts: {
         Args: {
           p_claim_timeout_minutes?: number
@@ -16650,11 +16755,16 @@ export type Database = {
         }[]
       }
       claim_youtube_first_party_podcasts: {
-        Args: { p_lease_minutes?: number; p_limit: number }
+        Args: {
+          p_lease_minutes?: number
+          p_limit: number
+          p_skip_open_candidates?: boolean
+        }
         Returns: {
           attempts: number
           id: string
           rss_url: string
+          spotify_publisher: string
           title: string
           website_url: string
         }[]
@@ -18144,6 +18254,10 @@ export type Database = {
       release_stale_person_mention_claims_v1: {
         Args: { _dry_run?: boolean }
         Returns: Json
+      }
+      release_youtube_scout_run_v1: {
+        Args: { p_owner: string }
+        Returns: undefined
       }
       repair_person_roster_origins_v1: {
         Args: { _dry_run?: boolean; _limit?: number; _token: string }

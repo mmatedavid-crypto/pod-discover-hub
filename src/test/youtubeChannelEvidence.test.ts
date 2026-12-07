@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  channelEvidenceDecision, extractYoutubeChannelRefs, isAggregatorHost, pacificDay, preciseEpisodeMatches,
+  channelEvidenceDecision, extractYoutubeChannelRefs, extractYoutubeVideoIds, feedPublisherName, isAggregatorHost, pacificDay,
+  preciseEpisodeMatches, splitYoutubeUsage,
 } from "../../supabase/functions/_shared/youtube-channel-evidence";
 import { titleFeatures, titleSim, titleSimFeatures } from "../../supabase/functions/_shared/title-similarity";
 
@@ -74,5 +75,37 @@ describe("YouTube channel confirmation rules", () => {
     const pairs = [["Mérce", "Mérce podcast"], ["Friderikusz Podcast", "FRIDERIKUSZ PODCAST 101."], ["", "x"], ["Árvíztűrő tükörfúrógép", "arvizturo tukorfurogep"]];
     for (const [a, b] of pairs) expect(titleSimFeatures(titleFeatures(a), titleFeatures(b))).toBe(titleSim(a, b));
     expect(titleSim("Mérce", "Mérce")).toBeCloseTo(1);
+  });
+});
+
+describe("YouTube candidate re-check rules", () => {
+  it("a publisher-name match needs a strong name score and three episode matches", () => {
+    expect(channelEvidenceDecision({ showEvidence: "publisher_name", publisherScore: 0.89, episodeMatches: 10 }).confirm).toBe(false);
+    expect(channelEvidenceDecision({ showEvidence: "publisher_name", publisherScore: 0.95, episodeMatches: 2 }).confirm).toBe(false);
+    expect(channelEvidenceDecision({ showEvidence: "publisher_name", publisherScore: 0.95, episodeMatches: 3 }).confirm).toBe(true);
+  });
+
+  it("video links in the feed count only when two linked videos match episodes", () => {
+    expect(channelEvidenceDecision({ showEvidence: "rss_video_link", linkedVideoMatches: 1, episodeMatches: 5 }).confirm).toBe(false);
+    expect(channelEvidenceDecision({ showEvidence: "rss_video_link", linkedVideoMatches: 2, episodeMatches: 2 }).confirm).toBe(true);
+  });
+
+  it("extracts distinct video ids from watch, short and embed links", () => {
+    const t = 'a https://www.youtube.com/watch?v=abcdefghijk b https://youtu.be/ABCDEFGHIJK?t=3 <iframe src="https://www.youtube.com/embed/zzzzzzzzzzz"> https://www.youtube.com/watch?feature=x&amp;v=abcdefghijk https://www.youtube.com/@valami';
+    expect(extractYoutubeVideoIds(t)).toEqual(["abcdefghijk", "ABCDEFGHIJK", "zzzzzzzzzzz"]);
+  });
+
+  it("reads the show-level publisher name, not an episode's", () => {
+    const xml = "<rss><channel><title>X</title><itunes:author><![CDATA[Példa Média &amp; Tsa]]></itunes:author><item><itunes:author>Vendég</itunes:author></item></channel></rss>";
+    expect(feedPublisherName(xml)).toBe("Példa Média & Tsa");
+    expect(feedPublisherName("<rss><channel><item><itunes:author>Vendég</itunes:author></item></channel></rss>")).toBe("");
+  });
+
+  it("search calls and other units are counted separately, keeping an old combined counter", () => {
+    expect(splitYoutubeUsage({ units: 1733, searches: 17 })).toMatchObject({ searches: 17, other: 33, searchBlocked: "", generalBlocked: "" });
+    expect(splitYoutubeUsage({ units: 9999, searches: 20, other_units: 120 })).toMatchObject({ searches: 20, other: 120 });
+    expect(splitYoutubeUsage({ units: 50, searches: 3 }).other).toBe(0);
+    expect(splitYoutubeUsage({ searches: 5, search_blocked_reason: "q" })).toMatchObject({ searchBlocked: "q", generalBlocked: "" });
+    expect(splitYoutubeUsage({ searches: 5, blocked_reason: "old" })).toMatchObject({ searchBlocked: "old", generalBlocked: "old" });
   });
 });
