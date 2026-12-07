@@ -14695,6 +14695,25 @@ export type Database = {
         }
         Relationships: []
       }
+      youtube_episode_pair_claims: {
+        Row: {
+          claimed_at: string
+          claimed_until: string
+          podcast_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          claimed_until: string
+          podcast_id: string
+        }
+        Update: {
+          claimed_at?: string
+          claimed_until?: string
+          podcast_id?: string
+        }
+        Relationships: []
+      }
       youtube_transcript_attempts: {
         Row: {
           attempted_at: string
@@ -16466,6 +16485,21 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      claim_youtube_episode_pair_podcasts: {
+        Args: {
+          p_claim_timeout_minutes?: number
+          p_cutoff: string
+          p_limit: number
+          p_tiers: string[]
+        }
+        Returns: {
+          id: string
+          language_decision: string
+          shadow_rank_tier: string
+          title: string
+          youtube_channel_id: string
+        }[]
       }
       classify_ai_referral_v1: {
         Args: { p_referrer: string; p_utm_source: string }

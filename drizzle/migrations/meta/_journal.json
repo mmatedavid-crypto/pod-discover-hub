@@ -1331,6 +1331,20 @@
       "when": 1796640424796,
       "tag": "0189_trendradar_youtube_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1796641262465,
+      "tag": "0190_youtube_pairer_claim_lease",
+      "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1796641359717,
+      "tag": "0191_youtube_pairer_claim_skip_empty",
+      "breakpoints": true
     }
   ]
 }
