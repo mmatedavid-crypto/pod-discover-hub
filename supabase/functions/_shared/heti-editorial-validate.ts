@@ -103,6 +103,9 @@ export function validateHetiDraft(draft: HetiDraft, evidence: HetiEvidence[], ba
   if (contentWords.filter((w) => supported(w, allNorm)).length < 2) {
     fail("a cím nem nevez meg legalább két, az epizódok forrásában szereplő konkrét témát vagy nevet");
   }
+  // Evaluative words are a claim: allowed in the headline only when the sources use them.
+  const loaded = normEvidence(headline).trim().split(" ").filter((w) => /^(valsag|botrany|kaosz|fordulat|drama|sokk|osszeoml|haboru|bukas)/.test(w) && !supported(w, allNorm));
+  if (loaded.length) fail(`a cím minősítő szava nincs a forrásokban: ${loaded.join(", ")}`);
   const hp = unsupportedProperNouns(headline, allNorm);
   if (hp.length) fail(`a cím olyan nevet tartalmaz, amely nincs a forrásokban: ${hp.join(", ")}`);
   const hn = unsupportedNumbers(headline, allRaw);

@@ -58,4 +58,9 @@ describe("Heti article evidence checks", () => {
     expect(r.draft.items[1].teaser).toBe(good.items[1].teaser);
     expect(validateHetiDraft(r.draft, evidence)).toEqual({ ok: true });
   });
+  it("rejects an evaluative headline word the sources do not use", () => {
+    const r = validateHetiDraft({ ...good, headline: "Adópolitikai válság és a nagyhatalmak küzdelme Afrikáért" }, evidence);
+    expect(r.ok).toBe(false);
+    expect((r as { reason?: string }).reason).toContain("valsag");
+  });
 });

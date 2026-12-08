@@ -51,6 +51,7 @@ const BANNED_PHRASES: { pattern: RegExp; reason: string }[] = [
   { pattern: /\baz egyszeri magyar (hallgató|ember)\b/i, reason: `"az egyszeri magyar hallgató" klisé` },
   { pattern: /\bmindannyiunk\b/i, reason: `"mindannyiunk" patetikus` },
   { pattern: /\bmagunkhoz köt\b/i, reason: `"magunkhoz köt" magyartalan` },
+  { pattern: /\b(bemutatjuk|megnézzük|kérdeztük|megkérdeztük|körüljárjuk|beszélgetünk|beszélgettünk)\b/i, reason: `többes szám első személy — az adásokat nem a Podiverzum készíti, írd harmadik személyben` },
   { pattern: /\bmust[-\s]?listen\b/i, reason: `angol "must-listen" tükörfordítás` },
   { pattern: /[\u{1F1E6}-\u{1F1FF}]{2}/u, reason: `országzászló-emoji` },
   { pattern: /\b\d{1,2}:\d{2}(?::\d{2})?\b/, reason: `epizód-timestamp (pl. "1:09:46") — soha ne tedd a szövegbe` },
@@ -356,6 +357,7 @@ FORRÁSFEGYELEM (a legfontosabb szabály)
 
 CÍM (headline)
 - Tényszerű, témavezérelt cím: nevezd meg a válogatás 2–3 legkonkrétabb témáját, szereplőjét vagy intézményét, ahogy a forrásokban szerepelnek.
+- Minősítő szót (válság, botrány, káosz, fordulat, dráma) csak akkor használj, ha maga a forrás is így nevezi.
 - 40–95 karakter. Nincs benne dátum vagy hétmegjelölés (az külön jelenik meg), nincs „A hét a Podiverzumon", nincs kattintásvadász fordulat, nincs kérdő-felkiáltó hatásvadászat.
 - Ha az epizódok témái nem függnek össze, a cím őszinte többtémás felsorolás legyen. NE találj ki közös tézist.
 
