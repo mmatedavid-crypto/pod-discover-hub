@@ -26,7 +26,7 @@ describe("Heti article evidence checks", () => {
     const bad = { ...good, items: [good.items[0], { teaser: "A Szignál adásában Kovács Béla politológus beszél arról, hogyan küzdenek a nagyhatalmak Afrika erőforrásaiért.", quote: "" }] };
     const r = validateHetiDraft(bad, evidence);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toContain("Kovács");
+    expect((r as { reason?: string }).reason).toContain("Kovács");
   });
   it("a name from another episode does not count as evidence for this one", () => {
     expect(unsupportedProperNouns("Az adásban megszólal Nagy Gergő is.", normEvidence(evidence[0].source))).toContain("Gergő");
