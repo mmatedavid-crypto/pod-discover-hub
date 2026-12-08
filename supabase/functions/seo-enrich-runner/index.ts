@@ -5,6 +5,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // - Up to 3 retries (max_attempts).
 // - Writes seo_title/seo_description (and ai_summary for episodes).
 // - Never overwrites title or description.
+import { normalizeSummary } from "../_shared/summary-text.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { SYSTEM_PROMPT, PODCAST_SEO_TOOL, EPISODE_SEO_TOOL, podcastUserPrompt, episodeUserPrompt, filterHosts } from "../_shared/seo-prompt.ts";
@@ -369,7 +370,8 @@ Deno.serve(async (req) => {
         } else {
           const seo_title = trim(String(parsed.seo_title || ""), 70, false);
           const seo_description = trim(String(parsed.seo_description || ""), 160);
-          const ai_summary = trim(String(parsed.ai_summary || ""), 280);
+          // The full generated summary is stored; excerpts are cut at display time only.
+          const ai_summary = normalizeSummary(parsed.ai_summary);
           // Entities: arrays from Gemini tool call. Cap each list to 6, dedupe, drop empties.
           const cleanArr = (a: any, max = 6): string[] => {
             if (!Array.isArray(a)) return [];

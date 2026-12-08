@@ -2069,6 +2069,43 @@ export type Database = {
           },
         ]
       }
+      episode_ai_summary_restore_backup: {
+        Row: {
+          after_summary: string
+          apply_result: string | null
+          before_state: Json | null
+          before_summary: string
+          episode_id: string
+          job_id: string | null
+          restored_at: string
+          tier: string
+          undone_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          after_summary: string
+          apply_result?: string | null
+          before_state?: Json | null
+          before_summary: string
+          episode_id: string
+          job_id?: string | null
+          restored_at?: string
+          tier: string
+          undone_at?: string | null
+        }
+        Update: {
+          after_summary?: string
+          apply_result?: string | null
+          before_state?: Json | null
+          before_summary?: string
+          episode_id?: string
+          job_id?: string | null
+          restored_at?: string
+          tier?: string
+          undone_at?: string | null
+        }
+        Relationships: []
+      }
       episode_answer_pilot: {
         Row: {
           baseline_all_sessions: number
@@ -3647,6 +3684,25 @@ export type Database = {
             referencedColumns: ["episode_id"]
           },
         ]
+      }
+      episode_image_audit: {
+        Row: {
+          checked_at: string
+          checks: NonNullable<Json>
+          episode_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string
+          checks?: NonNullable<Json>
+          episode_id: string
+        }
+        Update: {
+          checked_at?: string
+          checks?: NonNullable<Json>
+          episode_id?: string
+        }
+        Relationships: []
       }
       episode_ingest_exclusions: {
         Row: {
@@ -16242,6 +16298,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      ai_summary_replace_preserving_v1: {
+        Args: {
+          p_episode_id: string
+          p_expected: string
+          p_new: string
+          p_used_hash: string
+        }
+        Returns: string
+      }
       apply_audio_source_repair_v1: {
         Args: {
           p_action: string
@@ -18348,6 +18413,14 @@ export type Database = {
           slug: string
         }[]
       }
+      restore_truncated_ai_summaries_batch_v1: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
+      restore_truncated_ai_summary_v1: {
+        Args: { p_episode_id: string; p_job_id: string }
+        Returns: string
+      }
       retry_failed_seo_derivations_v1: {
         Args: { p_episode_ids: string[] }
         Returns: Json
@@ -18641,6 +18714,7 @@ export type Database = {
           topics: string[]
         }[]
       }
+      seo_legacy_trim_280_v1: { Args: { p: string }; Returns: string }
       set_categorize_runner_schedule: {
         Args: { _schedule: string }
         Returns: string
@@ -18823,6 +18897,10 @@ export type Database = {
         }[]
       }
       take_public_ai_call_v1: { Args: { p_kind: string }; Returns: boolean }
+      text_sentence_excerpt_v1: {
+        Args: { p: string; p_max: number }
+        Returns: string
+      }
       token_idf: {
         Args: { p_tokens: string[] }
         Returns: {
@@ -18997,6 +19075,10 @@ export type Database = {
         Returns: number
       }
       unaccent: { Args: { "": string }; Returns: string }
+      undo_ai_summary_restore_v1: {
+        Args: { p_episode_id: string }
+        Returns: string
+      }
       undo_episode_enrichment_item_v1: {
         Args: { p_episode: string; p_token: string }
         Returns: Json

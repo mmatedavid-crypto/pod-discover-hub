@@ -3,12 +3,13 @@ import { Link, Navigate, useParams, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Apple, Brain, Music, Youtube, ExternalLink, Play, Pause, Globe, CalendarDays, ArrowLeft, Sparkles, Clock } from "lucide-react";
-import { setSeo, ogImageUrl, breadcrumbJsonLd } from "@/lib/seo";
+import { setSeo, breadcrumbJsonLd } from "@/lib/seo";
+import { selectEpisodeEditorialImage } from "../../supabase/functions/_shared/episode-editorial-image";
 import { dailySeriesSeo } from "@/lib/dailySeriesSeo";
 import { PERSON_JSONLD_SELECT, isSafeIndexablePerson, buildPersonJsonLd, personMentionRef } from "@/lib/personSchema";
 import { formatDurationHu, toIsoDuration } from "@/lib/duration";
 import NotFoundState from "@/components/NotFoundState";
-import { pickEpisodeDescription } from "@/lib/episodeText";
+import { pickEpisodeDescription, pickEpisodeFullSummary } from "@/lib/episodeText";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
 import { EpisodeList, EpisodeLite } from "@/components/EpisodeCard";
 import { ENTITY_COLUMN, EntityKind, ENTITY_LABEL, entityHref } from "@/lib/entity";
@@ -52,6 +53,7 @@ export default function EpisodeDetail() {
   const [aliasRedirectTo, setAliasRedirectTo] = useState<string | null>(null);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [coverImage, setCoverImage] = useState<string | null>(null);
   const [moreFromPod, setMoreFromPod] = useState<EpisodeLite[]>([]);
   const [personLinks, setPersonLinks] = useState<{ name: string; slug: string }[]>([]);
   const [cleanDesc, setCleanDesc] = useState<PublicCleanDescription | null>(null);
@@ -106,6 +108,7 @@ export default function EpisodeDetail() {
     if (!podcastSlug || !episodeSlug) return;
     (async () => {
       setLoading(true);
+      setCoverImage(null);
       setAliasRedirectTo(null);
       const { data: redirRows } = await (supabase as any).rpc("resolve_podcast_redirect_v1", {
         p_podcast_slug: podcastSlug,
@@ -152,6 +155,10 @@ export default function EpisodeDetail() {
         imageUrl: e.image_url || p.image_url,
       });
 
+      const { data: imageAudit } = await (supabase as any)
+        .from("episode_image_audit").select("checks").eq("episode_id", e.id).maybeSingle();
+      const editorialImage = selectEpisodeEditorialImage({ episodeImage: e.image_url, podcastImage: p.image_url, checks: imageAudit?.checks });
+      setCoverImage(editorialImage.url);
       const summary = sanitizeHungarianPublicText(e.summary);
       const desc = sanitizeHungarianPublicText(e.description);
       // Unified resolver: ai_summary → clean_text → RSS summary/description
@@ -215,13 +222,11 @@ export default function EpisodeDetail() {
         canonical,
         noindex: !isAcceptedHungarian,
         ogType: "article",
-        image: ogImageUrl({
-          kind: "episode",
-          title: e.display_title || e.title,
-          subtitle: p.display_title || p.title,
-          image: e.image_url || p.image_url,
-          episodeId: e.id,
-        }),
+        // The same real episode image (or honest show fallback) as the crawler HTML,
+        // the schema and the visible cover; original URL, never a thumbnail.
+        image: editorialImage.url || undefined,
+        imageWidth: editorialImage.width,
+        imageHeight: editorialImage.height,
         jsonLd: !isAcceptedHungarian ? undefined : (() => {
           // Podcast catalog episodes are third-party RSS show notes, not original
           // Podiverzum journalism, so they carry PodcastEpisode only (no NewsArticle).
@@ -235,7 +240,7 @@ export default function EpisodeDetail() {
               timeRequired: toIsoDuration(e.duration_seconds) || undefined,
               url: canonical,
               mainEntityOfPage: canonical,
-              image: e.image_url || p.image_url || undefined,
+              image: editorialImage.url || undefined,
               inLanguage: "hu-HU",
               isAccessibleForFree: true,
               partOfSeries: {
@@ -297,7 +302,7 @@ export default function EpisodeDetail() {
   if (loading) return <Layout><EpisodeDetailSkeleton /></Layout>;
   if (!data?.e) return <NotFoundState title="Nincs ilyen epizód" message="Ez az epizód nem létezik vagy eltávolításra került." />;
   const { p, e } = data;
-  const summary = pickEpisodeDescription(e, 420) || sanitizeHungarianPublicText(e.summary);
+  const summary = pickEpisodeFullSummary(e, 420) || sanitizeHungarianPublicText(e.summary);
   const description = sanitizeHungarianPublicText(e.description);
   const understanding = getEpisodeUnderstanding(e);
   const handleSeek = (sec: number) => {
@@ -370,7 +375,7 @@ export default function EpisodeDetail() {
             <div className="mx-auto w-32 sm:mx-0 sm:w-40">
               <PodcastCover
                 title={p.display_title || p.title}
-                src={e.image_url || p.image_url}
+                src={coverImage || e.image_url || p.image_url}
                 size="lg"
                 loading="eager"
                 fetchPriority="high"

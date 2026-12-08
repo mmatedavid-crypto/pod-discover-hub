@@ -9,12 +9,17 @@ type SeoOpts = {
   jsonLd?: Record<string, any> | Record<string, any>[];
   noindex?: boolean;
   image?: string;
+  /** Real measured size of `image`; omit when unknown (never guess). */
+  imageWidth?: number;
+  imageHeight?: number;
   hreflang?: { lang: string; href: string }[];
   ogType?: "website" | "article";
   preserveTitle?: boolean;
   prevHref?: string | null;
   nextHref?: string | null;
 };
+
+const DEFAULT_OG_IMAGE = { url: "https://podiverzum.hu/og-image.jpg", width: 1200, height: 630, type: "image/jpeg" };
 
 function absoluteUrl(url?: string): string {
   if (!url) return "";
@@ -79,11 +84,23 @@ export function setSeo(opts: SeoOpts) {
   upsertMeta('meta[name="citation_publisher"]', { name: "citation_publisher", content: SITE_PUBLISHER.displayName });
   upsertMeta('meta[name="citation_language"]', { name: "citation_language", content: "hu" });
 
-  if (opts.image) {
-    const image = absoluteUrl(opts.image);
+  // Share image: always reset, so the previous page's image or its size tags never
+  // linger after in-app navigation. Without a page image the site default returns
+  // (same fallback as the crawler HTML), with its known real size.
+  {
+    const image = opts.image ? absoluteUrl(opts.image) : DEFAULT_OG_IMAGE.url;
+    const width = opts.image ? opts.imageWidth : DEFAULT_OG_IMAGE.width;
+    const height = opts.image ? opts.imageHeight : DEFAULT_OG_IMAGE.height;
     upsertMeta('meta[property="og:image"]', { property: "og:image", content: image });
     upsertMeta('meta[name="twitter:image"]', { name: "twitter:image", content: image });
     upsertMeta('meta[name="twitter:card"]', { name: "twitter:card", content: "summary_large_image" });
+    const setOrRemove = (prop: string, value?: string | number) => {
+      if (value) upsertMeta(`meta[property="${prop}"]`, { property: prop, content: String(value) });
+      else document.head.querySelector(`meta[property="${prop}"]`)?.remove();
+    };
+    setOrRemove("og:image:width", width && height ? width : undefined);
+    setOrRemove("og:image:height", width && height ? height : undefined);
+    setOrRemove("og:image:type", opts.image ? undefined : DEFAULT_OG_IMAGE.type);
   }
 
   const href = absoluteUrl(opts.canonical) || (typeof window !== "undefined" ? window.location.href.split("?")[0] : "");

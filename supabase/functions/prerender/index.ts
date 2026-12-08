@@ -15,6 +15,8 @@
 //   anything else                  → 404 (Worker will fall back to origin)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
+import { sentenceExcerpt } from "../_shared/summary-text.ts";
+import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
 import { formatPersonPage } from "../_shared/person-page-copy.ts";
 import { categoryHeading, categoryIntro, categoryMetaDescription, categoryTitle } from "../_shared/category-copy.ts";
 import { CATEGORY_HUB_INTRO, DISCOVERY_LINKS, HOME_DESCRIPTION, HOME_INTRO, discoveryCategories } from "../_shared/discovery-navigation.ts";
@@ -353,6 +355,9 @@ function shell(opts: {
   description: string;
   canonical: string;
   ogImage?: string | null;
+  /** Only when really measured (episode_image_audit); never guessed. */
+  ogImageWidth?: number;
+  ogImageHeight?: number;
   jsonLd: unknown[];
   bodyHtml: string;
   noindex?: boolean;
@@ -391,7 +396,7 @@ ${relNavLinks ? `${relNavLinks}\n` : ""}<link rel="alternate" type="text/plain" 
 <meta property="og:title" content="${esc(renderedTitle)}" />
 <meta property="og:description" content="${esc(opts.description)}" />
 <meta property="og:image" content="${esc(ogImg)}" />
-<meta property="og:image:alt" content="${esc(opts.title)}" />
+${opts.ogImage && opts.ogImageWidth && opts.ogImageHeight ? `<meta property="og:image:width" content="${opts.ogImageWidth}" />\n<meta property="og:image:height" content="${opts.ogImageHeight}" />\n` : ""}<meta property="og:image:alt" content="${esc(opts.title)}" />
 <meta property="og:url" content="${esc(opts.canonical)}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${esc(renderedTitle)}" />
@@ -1121,6 +1126,9 @@ async function buildEpisode(
   }));
 
 
+  // One image for og/twitter/schema: original catalogue URL, measured size only when known.
+  const { data: imageAudit } = await supabase.from("episode_image_audit").select("checks").eq("episode_id", ep.id).maybeSingle();
+  const editorialImage = selectEpisodeEditorialImage({ episodeImage: ep.image_url, podcastImage: pod.image_url, checks: imageAudit?.checks });
   const isAcceptedHungarian = isAcceptedHungarianPrerenderPodcast(pod);
   const safeSeoTitle = stripHtml(ep.seo_title || "");
   const title = safeSeoTitle || `${ep.display_title || ep.title} — ${pod.display_title || pod.title} | Podiverzum`;
@@ -1321,7 +1329,7 @@ async function buildEpisode(
     datePublished: ep.published_at || undefined,
     uploadDate: ep.published_at || undefined,
     description: longText || undefined,
-    image: ep.image_url || pod.image_url || undefined,
+    image: editorialImage.url || undefined,
     inLanguage: "hu-HU",
     isAccessibleForFree: true,
     timeRequired: isoDuration,
@@ -1396,7 +1404,7 @@ async function buildEpisode(
     .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`)
     .join("")}</dl></section>`;
 
-  const answerLead = truncate(aiSummaryText || bodyParas.slice(0, 2).join(" ") || longText, 600);
+  const answerLead = sentenceExcerpt(aiSummaryText || bodyParas.slice(0, 2).join(" ") || longText, 600);
   const epFaqs: Array<{ q: string; a: string }> = [];
   if (answerLead) {
     epFaqs.push({
@@ -1467,7 +1475,9 @@ async function buildEpisode(
       title,
       description: desc,
       canonical,
-      ogImage: ep.image_url || pod.image_url,
+      ogImage: editorialImage.url,
+      ogImageWidth: editorialImage.width,
+      ogImageHeight: editorialImage.height,
       ogType: "article",
       jsonLd: jsonLdList,
       noindex: !isAcceptedHungarian,

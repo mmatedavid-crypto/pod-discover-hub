@@ -5,6 +5,7 @@
 
 import { stripHtml } from "@/lib/text";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
+import { sentenceExcerpt } from "../../supabase/functions/_shared/summary-text";
 
 export type EpisodeTextSource = {
   ai_summary?: string | null;
@@ -32,9 +33,19 @@ export function pickEpisodeDescription(e: EpisodeTextSource, maxLen = 320): stri
   ];
   for (const c of candidates) {
     const t = clean(c);
-    if (t.length >= 20) return t.length > maxLen ? t.slice(0, maxLen - 1) + "…" : t;
+    if (t.length >= 20) return sentenceExcerpt(t, maxLen);
   }
   return "";
+}
+
+/**
+ * Episode page summary: the stored AI summary in full (never cut). Without one,
+ * falls back to an excerpt of the other sources, which are not summaries.
+ */
+export function pickEpisodeFullSummary(e: EpisodeTextSource, fallbackLen = 420): string {
+  const full = clean(e.ai_summary);
+  if (full.length >= 20) return full;
+  return pickEpisodeDescription({ ...e, ai_summary: null }, fallbackLen);
 }
 
 /**

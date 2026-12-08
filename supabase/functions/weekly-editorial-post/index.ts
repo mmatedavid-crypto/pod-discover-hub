@@ -12,6 +12,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Always returns the editorial JSON for admin review.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { validateHetiDraft, verifyQuoteStrict, type HetiEvidence } from "../_shared/heti-editorial-validate.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -201,6 +202,7 @@ type Cand = {
   _score: number;
   _source_text: string;
   _text_quality: number;
+  _verified_people?: string[];
 };
 
 async function fetchControls(admin: any): Promise<Controls> {
@@ -225,7 +227,16 @@ async function existingPostForWeek(admin: any, weekStart: string) {
   return data || null;
 }
 
-async function pickEpisodes(admin: any, days: number, limit: number, controls: Controls): Promise<Cand[]> {
+// Episodes already featured in the most recent published articles are not repeated.
+async function recentlyFeaturedEpisodeIds(admin: any): Promise<Set<string>> {
+  const { data } = await admin.from("editorial_posts").select("items").eq("status", "published")
+    .order("published_at", { ascending: false }).limit(4);
+  const out = new Set<string>();
+  for (const row of data || []) for (const it of (Array.isArray(row?.items) ? row.items : [])) if (it?.episode_id) out.add(String(it.episode_id));
+  return out;
+}
+
+async function pickEpisodes(admin: any, days: number, limit: number, controls: Controls, exclude: Set<string> = new Set()): Promise<Cand[]> {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const maxCandidates = Math.max(100, Math.min(1000, Number(controls.max_candidates || 500)));
   const minTextChars = Math.max(80, Math.min(800, Number(controls.min_text_chars || DEFAULT_MIN_TEXT_CHARS)));
@@ -252,20 +263,23 @@ async function pickEpisodes(admin: any, days: number, limit: number, controls: C
   if (ids.length > 0) {
     const { data: cleanRows, error: cleanErr } = await admin
       .from("episode_clean_text")
-      .select("episode_id, cleaned_text, cleaner_method")
+      .select("episode_id, cleaned_text, cleaner_method, source_type")
       .in("episode_id", ids)
       .limit(ids.length);
     if (cleanErr && !String(cleanErr.message || "").includes("episode_clean_text")) {
       console.warn("weekly editorial clean text lookup failed:", cleanErr.message);
     }
     for (const row of cleanRows || []) {
-      if (row?.episode_id && row?.cleaned_text) cleanById.set(row.episode_id, row.cleaned_text);
+      // Only the publisher's own feed text is evidence for a public article (and its quotes).
+      if (row?.episode_id && row?.cleaned_text && row.source_type === "rss") cleanById.set(row.episode_id, row.cleaned_text);
     }
   }
 
-  const scored: Cand[] = (data || []).map((e: any) => {
+  const scored: Cand[] = (data || []).filter((e: any) => !exclude.has(e.id)).map((e: any) => {
     const cleanText = cleanById.get(e.id) || "";
-    const sourceText = (cleanText || e.ai_summary || e.summary || e.description || "").slice(0, 5000);
+    // Evidence is publisher text only; the AI summary is never evidence (a "quote" from it would be invented).
+    const rssText = String(e.description || e.summary || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    const sourceText = (cleanText || rssText).slice(0, 5000);
     const tq = textQuality(sourceText, minTextChars);
     const featuredBonus = e.podcasts?.featured ? 20 : 0;
     const qualityState = (e.podcasts?.shadow_rank_components || {})?.health_state;
@@ -332,84 +346,75 @@ function episodeUrl(ep: Cand): string {
 function buildPrompt(eps: Cand[], weekLabel: string, retryHint?: string): { system: string; user: string } {
   const bannedList = BANNED_PHRASES.map((b) => `  • ${b.reason}`).join("\n");
 
-  const system = `Magyar szerkesztő vagy a Podiverzum.hu-nál. Heti podcastajánlót írsz Instagram/Facebook posztra — NEM publicisztikai vezércikket.
+  const system = `Magyar szerkesztő vagy a Podiverzum.hu-nál. A „Podiverzum Heti" webes cikkét írod: szerkesztett válogatás a hét magyar podcastepizódjaiból. NEM közösségimédia-poszt és NEM vezércikk.
 
-ALAPELVEK
-- Szerkesztett, nyugodt magyar hang. Olyan, mint egy jó újságírós heti ajánló: konkrét, tárgyilagos, nem okoskodó.
-- Heti ajánló a cél: röviden elmondod, MIKRŐL szól a hét válogatása. Nem rángatod össze egy nagy tézisbe, nem mondasz közös tanulságot.
-- Csak a megadott SZÖVEGFORRÁSRA támaszkodj (cím + leírás). NE találj ki tényt, idézetet, következtetést.
-- Attribúciós keret: ne állítsd a Podiverzum hangján a vitás híreket. Használj ilyen fordulatokat: „az adásban szóba kerül", „az epizód arról beszél", „a beszélgetés témája", „a vendég szerint".
-- Minden mondat konkrét: név, intézmény, téma, esemény. Általánosság, hangulati festés, költői kép = hiba.
-- Természetes, rövid mondatok. Nincs körmondat, nincs túlmagyarázás, nincs clickbait, nincs AI-szagú átkötés az epizódok között.
+FORRÁSFEGYELEM (a legfontosabb szabály)
+- Kizárólag az epizódoknál megadott FORRÁS (cím, műsor, szövegforrás, ellenőrzött személyek) alapján írj. Amit a forrás nem mond ki, azt te sem állítod.
+- NE találj ki tényt, számot, nevet, szerepet, idézetet, hallgatottságot vagy előzményt. Minden név és szám, amit leírsz, szerepeljen az adott epizód forrásában.
+- Szerepet (vendég, műsorvezető, szakértő, szerző) csak akkor adj valakinek, ha a szövegforrás kifejezetten így nevezi meg. Az „ELLENŐRZÖTT SZEMÉLYEK" lista csak azt igazolja, hogy a személy kapcsolódik az epizódhoz — szerepet nem.
+- A műsorok és készítőik harmadik felek: a Podiverzum ajánl, nem ő készíti az adásokat. Vitás állítást ne a Podiverzum hangján közölj, hanem attribúcióval („az adásban elhangzik", „az epizód leírása szerint").
 
-TILTOTT FORDULATOK (NE használd, sem az introban, sem a teaserben):
-${bannedList}
-  • országzászló-emoji bárhol (🇭🇺 🇪🇺 stb.)
+CÍM (headline)
+- Tényszerű, témavezérelt cím: nevezd meg a válogatás 2–3 legkonkrétabb témáját, szereplőjét vagy intézményét, ahogy a forrásokban szerepelnek.
+- 40–95 karakter. Nincs benne dátum vagy hétmegjelölés (az külön jelenik meg), nincs „A hét a Podiverzumon", nincs kattintásvadász fordulat, nincs kérdő-felkiáltó hatásvadászat.
+- Ha az epizódok témái nem függnek össze, a cím őszinte többtémás felsorolás legyen. NE találj ki közös tézist.
 
-INTRO szabályai:
-- PONTOSAN 2 rövid mondat. Max 60 szó összesen.
-- Nevezd meg a fő téma-területeket (pl. „kultúrpolitika, egészségügy, futball"). NINCS nagy közös üzenet.
-- TILOS: minden epizódot egy közös metaforába vagy rendszerkritikai állításba összerántani.
-- TILOS: költői kép, publicisztikai okoskodás, „a rendszer", „hatalmi repedés", „nem díszlet", „ára látszik", clickbait.
-- TILOS: bármilyen idő-bélyeg (pl. „1:09:46"). Számot csak akkor írj, ha valódi tény (év, %, Ft).
-- Emoji max 1, semmiképp nem országzászló. Inkább nulla.
+BEVEZETŐ (intro)
+- Rövid szerkesztői lead: mit talál az olvasó a válogatásban, konkrét témákkal és nevekkel a forrásokból. Annyi mondat, amennyit a tartalom indokol (jellemzően 2–4).
+- Közös szálat, összevetést vagy ellentétet CSAK akkor írj, ha azt több epizód forrása ténylegesen alátámasztja. Ha nem, mondd ki egyszerűen, hogy egymástól független témákról van szó.
 
-JÓ PÉLDA introra (másold a stílust, ne a tartalmat — nyugodt felsorolás, nincs közös tézis):
-"${GOOD_INTRO_EXAMPLE}"
+EPIZÓDOK (items, a megadott sorrendben)
+- title: pontosan az epizód címe (ne módosítsd).
+- teaser: 2–4 mondat. Előbb: miről szól az epizód (téma, megnevezett szereplők a forrás szerint). Utána: mit ad hozzá, miért érdemes meghallgatni — milyen kérdést jár körül, milyen nézőpontot vagy összefüggést kínál —, kizárólag abból, amit a forrás tartalmaz. Ha a forrás ehhez kevés, maradj a tárgyszerű leírásnál.
+- quote: OPCIONÁLIS. Csak a SZÖVEGFORRÁSBÓL SZÓ SZERINT kimásolt, önmagában érthető mondat (max 140 karakter, idézőjel nélkül). Ha nincs ilyen, legyen üres string (""). Parafrázis, összefoglalás vagy kitalált idézet tilos. A teaserben se használj idézőjelet, kivéve szó szerinti forrásszöveghez.
 
-ROSSZ PÉLDA — ezt NE csináld:
-"${BAD_INTRO_EXAMPLE}"
-Miért rossz: nagy metafora, erőltetett közös nevező, publicisztikai vezércikk-hang.
-
-ITEMS szabályai (minden epizódra):
-- title: pontosan az adott epizód neve (NE módosítsd).
-- teaser: 2–3 mondat.
-   1. mondat: MIRŐL szól az epizód (ki a vendég, mi a fő téma) — attribúcióval, nem a Podiverzum állításaként.
-   2. mondat: a kulcs-témák felsorolása (név, intézmény, ügy) a szövegforrásból.
-   3. mondat (opcionális): miért érdekes / mi a tét — csak ha a forrás alátámasztja, NE túlfogalmazd.
-   Tilos üres frázis: „interjú", „beszélgetés", „izgalmas". Tilos clickbait és tilos AI-átkötés.
-- quote: OPCIONÁLIS. Csak akkor töltsd ki, ha a SZÖVEGFORRÁSBAN SZÓ SZERINT megtalálható egy erős, önmagában is érthető mondat (max 140 karakter, idézőjel NÉLKÜL a mezőben). Ha nincs ilyen szó szerinti mondat, hagyd ÜRES STRINGként (""). SOHA ne találj ki idézetet, ne parafrazálj, ne foglalj össze idézet-mezőbe. Inkább üres, mint kitalált. NE tegyél idézőjelet a teaserbe sem, ha nem szó szerinti elhangzott mondatról van szó.
-
-Magyarul írj. Ne hashtagelj.${retryHint ? `\n\nFONTOS JAVÍTÁS: ${retryHint}` : ""}`;
+STÍLUS
+- Nyugodt, tárgyszerű, szerkesztett magyar próza. Rövid, természetes mondatok. Nincs hashtag, emoji, időbélyeg, költői kép.
+- TILOS fordulatok:
+${bannedList}${retryHint ? `\n\nJAVÍTANDÓ AZ ELŐZŐ VÁLTOZATHOZ KÉPEST: ${retryHint}. Csak a forrásban szereplő neveket, számokat és állításokat használd.` : ""}`;
 
   const epsBlock = eps.map((e, i) => {
     const podcast = e.podcast.display_title || e.podcast.title;
     const title = e.display_title || e.title;
-    const summary = (e._source_text || e.ai_summary || e.summary || e.description || "").slice(0, SOURCE_TEXT_CHARS);
-    const people = (e.people || []).slice(0, 5).join(", ");
+    const summary = (e._source_text || "").slice(0, SOURCE_TEXT_CHARS);
+    const verified = (e._verified_people || []).slice(0, 6).join(", ");
     const topics = (e.topics || []).slice(0, 6).join(", ");
-    return `[${i + 1}] PODCAST: ${podcast}\nKATEGÓRIA: ${e.podcast.category || "—"}\nEPIZÓD: ${title}\nSZEREPLŐK: ${people || "—"}\nTÉMÁK: ${topics || "—"}\nSZÖVEGFORRÁS: ${summary}`;
+    return `[${i + 1}] MŰSOR: ${podcast}\nKATEGÓRIA: ${e.podcast.category || "—"}\nEPIZÓD: ${title}\nELLENŐRZÖTT SZEMÉLYEK (szerep nélkül): ${verified || "—"}\nTÉMACÍMKÉK (tájékoztató, nem bizonyíték): ${topics || "—"}\nSZÖVEGFORRÁS: ${summary}`;
   }).join("\n\n");
 
-  const user = `Hét: ${weekLabel}\n\nEpizódok (sorrendben):\n\n${epsBlock}\n\nGenerálj editorial-t a megadott JSON sémába. Az items sorrendje legyen ugyanaz.`;
+  const user = `Hét (csak tájékoztatásul, a címbe ne írd bele): ${weekLabel}\n\nEpizódok (sorrendben):\n\n${epsBlock}\n\nÍrd meg a cikket a megadott JSON sémába. Az items sorrendje és darabszáma egyezzen a fentiekkel.`;
 
   return { system, user };
 }
 
-// Validáció: tiltott frázisok + min. 1 konkrét tulajdonnév/szám az introban.
-function validateEditorial(ai: { intro: string; items: { title: string; teaser: string; quote: string }[] }): { ok: true } | { ok: false; reason: string } {
-  const intro = ai.intro || "";
-  for (const b of BANNED_PHRASES) {
-    if (b.pattern.test(intro)) return { ok: false, reason: `intro tartalmaz tiltott fordulatot (${b.reason})` };
-  }
-  for (let i = 0; i < ai.items.length; i++) {
-    const t = ai.items[i].teaser || "";
-    for (const b of BANNED_PHRASES) {
-      if (b.pattern.test(t)) return { ok: false, reason: `${i + 1}. teaser tartalmaz tiltott fordulatot (${b.reason})` };
-    }
-  }
-  // konkrétság: legalább 1 nagybetűs név (mid-sentence) vagy szám az introban
-  // timestampeket NEM számoljuk számnak (azokat amúgy is a BANNED_PHRASES kiszűri)
-  const introNoTs = intro.replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, "");
-  const hasNumber = /\d/.test(introNoTs);
-  const hasProperNoun = /(?<=[.!?]\s|^|„|"|\s)[A-ZÁÉÍÓÖŐÚÜŰ][a-záéíóöőúüű]{2,}/.test(intro);
-  if (!hasNumber && !hasProperNoun) {
-    return { ok: false, reason: "az intro nem tartalmaz egyetlen konkrét nevet vagy valódi számot sem (timestamp nem számít) — írj bele egy konkrét állítást az epizódokból" };
-  }
-  return { ok: true };
+type AiEditorial = { headline: string; intro: string; items: { title: string; teaser: string; quote: string }[] };
+
+function evidenceFor(eps: Cand[]): HetiEvidence[] {
+  return eps.map((e) => ({
+    title: e.display_title || e.title,
+    podcast: e.podcast.display_title || e.podcast.title,
+    source: e._source_text || "",
+    verifiedPeople: e._verified_people || [],
+  }));
 }
 
-async function callAI(system: string, user: string, itemCount: number, model = MODEL): Promise<{ intro: string; items: { title: string; teaser: string; quote: string }[] }> {
+// Identity-verified people only (never raw people[] names); no role is implied.
+async function attachVerifiedPeople(admin: any, eps: Cand[]): Promise<void> {
+  await Promise.all(eps.map(async (e) => {
+    e._verified_people = [];
+    try {
+      const { data: links } = await admin.rpc("get_episode_person_links_v1", { p_episode_id: e.id });
+      const ids = ((links || []) as any[]).filter((r) => r?.verified === true && r.person_id).map((r) => r.person_id).slice(0, 8);
+      if (!ids.length) return;
+      const { data: people } = await admin.from("people").select("name").in("id", ids);
+      e._verified_people = ((people || []) as any[]).map((p) => String(p.name || "").trim()).filter(Boolean);
+    } catch (err) {
+      console.warn("weekly editorial verified people lookup failed:", (err as Error)?.message);
+    }
+  }));
+}
+
+async function callAI(system: string, user: string, itemCount: number, model = MODEL): Promise<AiEditorial> {
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   if (!apiKey) throw new Error("LOVABLE_API_KEY missing");
 
@@ -427,7 +432,8 @@ async function callAI(system: string, user: string, itemCount: number, model = M
         parameters: {
           type: "object",
           properties: {
-            intro: { type: "string", description: "2-3 sentence Hungarian intro" },
+            headline: { type: "string", description: "Factual, topic-led Hungarian web headline naming concrete topics from the episodes; no date" },
+            intro: { type: "string", description: "Source-bounded Hungarian editorial lead" },
             items: {
               type: "array",
               minItems: itemCount,
@@ -444,7 +450,7 @@ async function callAI(system: string, user: string, itemCount: number, model = M
               },
             },
           },
-          required: ["intro", "items"],
+          required: ["headline", "intro", "items"],
           additionalProperties: false,
         },
       },
@@ -603,29 +609,8 @@ async function submitIndexNowForPublishedHeti(admin: any, post: any): Promise<Re
   };
 }
 
-// Csak akkor enged át idézetet, ha az tényleg megtalálható a forrásszövegben.
-// Normalizál: kisbetű, ékezet-tűrés, írásjelek/whitespace ki, majd substring-match.
-// Min. 25 karakter tartalmi hossz (rövidebb idézet túl könnyen véletlenül egyezik / túl gyenge).
-function verifyQuote(rawQuote: string, sourceText: string): string {
-  const q = (rawQuote || "").trim().replace(/^[„"'»«]+|[„"'»«]+$/g, "").trim();
-  if (!q) return "";
-  const norm = (s: string) => s
-    .toLowerCase()
-    .replace(/[„""''»«\-–—.,;:!?()\[\]{}\/\\]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const nq = norm(q);
-  const ns = norm(sourceText || "");
-  if (nq.length < 25) return "";
-  if (!ns) return "";
-  if (ns.includes(nq)) return q;
-  // Fuzzy fallback: az idézet első és utolsó ~30 karakteres ablaka is meglegyen a forrásban
-  // (kis AI-átfogalmazás megengedett, de a magnak ott kell lennie).
-  const head = nq.slice(0, Math.min(40, nq.length));
-  const tail = nq.slice(-Math.min(40, nq.length));
-  if (head.length >= 30 && tail.length >= 30 && ns.includes(head) && ns.includes(tail)) return q;
-  return "";
-}
+// Idézet csak akkor marad, ha a teljes normalizált szövege megtalálható a forrásban (nincs töredék-egyezés).
+const verifyQuote = verifyQuoteStrict;
 
 function buildCaptions(intro: string, items: { title: string; podcast_name: string; url: string; quote: string }[]): { ig: string; fb: string } {
   const fbLines = [
@@ -678,7 +663,8 @@ Deno.serve(async (req) => {
     if (controls.enabled === false) {
       return json({ ok: false, error: "weekly_editorial disabled" }, 503);
     }
-    const publishNow = body?.publish === true || controls.auto_publish === true;
+    // publish:false always forces a draft, even when auto-publish is on.
+    const publishNow = body?.publish !== false && (body?.publish === true || controls.auto_publish === true);
 
     const { start, end, label } = weekRange();
     const weekStart = start.toISOString().slice(0, 10);
@@ -722,58 +708,55 @@ Deno.serve(async (req) => {
       });
     }
 
-    const picked = await pickEpisodes(admin, days, limit, controls);
+    const picked = await pickEpisodes(admin, days, limit, controls, await recentlyFeaturedEpisodeIds(admin));
     if (picked.length < 3) {
       return json({ ok: false, error: `not enough strong episodes (got ${picked.length})` }, 200);
     }
 
+    await attachVerifiedPeople(admin, picked);
+    const evidence = evidenceFor(picked);
+
     const primaryModel = controls.model || MODEL;
     let modelUsed = primaryModel;
     let validationNote: string | null = null;
+    let ai: AiEditorial | null = null;
+    let lastReason: string | null = null;
+    const attempts: string[] = [];
+    const MAX_ATTEMPTS = 3;
 
-    // 1. próba: primary model (gemini-2.5-pro alapból)
-    let ai: Awaited<ReturnType<typeof callAI>>;
-    try {
-      const { system, user } = buildPrompt(picked, label);
-      ai = await callAI(system, user, picked.length, primaryModel);
-    } catch (e: any) {
-      const msg = String(e?.message || "");
-      const shouldFallback =
-        msg === "rate_limited" ||
-        msg === "payment_required" ||
-        msg === "no tool call in AI response" ||
-        msg.startsWith("AI error 5");
-      if (shouldFallback && primaryModel !== FALLBACK_MODEL) {
-        console.warn(`weekly-editorial primary model failed (${msg}), falling back to ${FALLBACK_MODEL}`);
-        modelUsed = FALLBACK_MODEL;
-        const { system, user } = buildPrompt(picked, label);
-        ai = await callAI(system, user, picked.length, FALLBACK_MODEL);
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS && !ai; attempt++) {
+      const { system, user } = buildPrompt(picked, label, lastReason || undefined);
+      let candidate: AiEditorial;
+      try {
+        candidate = await callAI(system, user, picked.length, modelUsed);
+      } catch (e: any) {
+        const msg = String(e?.message || "");
+        const shouldFallback =
+          msg === "rate_limited" || msg === "payment_required" ||
+          msg === "no tool call in AI response" || msg.startsWith("AI error 5");
+        if (shouldFallback && modelUsed !== FALLBACK_MODEL) {
+          console.warn(`weekly-editorial model ${modelUsed} failed (${msg}), falling back to ${FALLBACK_MODEL}`);
+          modelUsed = FALLBACK_MODEL;
+          candidate = await callAI(system, user, picked.length, FALLBACK_MODEL);
+        } else {
+          throw e;
+        }
+      }
+      const check = validateHetiDraft(candidate, evidence, BANNED_PHRASES);
+      if (check.ok) {
+        ai = candidate;
+        validationNote = attempts.length ? `passed_on_attempt_${attempt}_after: ${attempts.join(" | ")}` : null;
       } else {
-        throw e;
+        lastReason = check.reason;
+        attempts.push(check.reason);
+        console.warn(`weekly-editorial validation failed (attempt ${attempt}): ${check.reason}`);
       }
     }
 
-    // Validáció + max 1 javító kör
-    const check = validateEditorial(ai);
-    if (!check.ok) {
-      console.warn(`weekly-editorial validation failed: ${check.reason} — retrying once`);
-      validationNote = check.reason;
-      try {
-        const { system, user } = buildPrompt(picked, label, check.reason);
-        const ai2 = await callAI(system, user, picked.length, modelUsed);
-        const check2 = validateEditorial(ai2);
-        if (check2.ok) {
-          ai = ai2;
-          validationNote = `retry_passed_after: ${check.reason}`;
-        } else {
-          // A jobbat tartjuk meg (kevesebb tiltott találat) — itt az eredetit hagyjuk, hogy ne akadjon el a heti poszt.
-          validationNote = `retry_still_failing: ${check2.reason} (original: ${check.reason})`;
-          console.warn(`weekly-editorial retry still invalid: ${check2.reason}`);
-          ai = ai2; // a retry általában jobb, akkor is ha még nem tökéletes
-        }
-      } catch (e: any) {
-        console.warn(`weekly-editorial retry threw: ${e?.message}`);
-      }
+    // A draft that still fails the evidence checks is never saved or published.
+    if (!ai) {
+      return json({ ok: false, blocked: "validation_failed", published: false, attempts, model: modelUsed,
+        picked: picked.map((p) => ({ episode_id: p.id, title: p.display_title || p.title })) }, 200);
     }
     const model = modelUsed;
 
@@ -797,7 +780,8 @@ Deno.serve(async (req) => {
     });
 
     const captions = buildCaptions(ai.intro, items);
-    const title = `A hét a Podiverzumon — ${label}`;
+    // Factual, evidence-checked web headline; the week range stays in week_start/week_end.
+    const title = ai.headline.replace(/\s+/g, " ").trim();
 
     const payload = {
       week_start: weekStart,
@@ -814,7 +798,10 @@ Deno.serve(async (req) => {
         days,
         scores: picked.map((p) => p._score),
         source_quality: picked.map((p) => p._text_quality),
-        policy: "weekly_editorial_v3_hu_strict_style",
+        policy: "weekly_editorial_v4_web_factual",
+        week_label: label,
+        verified_people: picked.map((p) => p._verified_people || []),
+        validation_attempts: attempts.length + 1,
         auto_published: publishNow,
         primary_model: primaryModel,
         model_used: modelUsed,
