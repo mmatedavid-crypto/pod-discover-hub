@@ -1359,6 +1359,13 @@
       "when": 1796662929522,
       "tag": "0193_youtube_scout_claim_fix_candidate_recheck",
       "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1796719480078,
+      "tag": "0194_youtube_candidate_recheck_claim_fast",
+      "breakpoints": true
     }
   ]
 }

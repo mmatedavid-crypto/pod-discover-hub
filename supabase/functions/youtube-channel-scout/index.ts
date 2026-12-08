@@ -202,6 +202,15 @@ Deno.serve(async (req) => {
       protected_rows: 0,
     };
     const results: any[] = [];
+    // A lane whose claim failed waits (10, 20, 40, then 60 min) instead of re-running the failing SQL every run.
+    const { data: prevProgRow } = await admin.from("app_settings").select("value").eq("key", "youtube_scout_progress").maybeSingle();
+    const claimBackoff: Record<string, { failures: number; until: string; error: string }> = { ...((prevProgRow?.value as any)?.claim_backoff || {}) };
+    const inBackoff = (lane: string) => !!claimBackoff[lane] && Date.parse(claimBackoff[lane].until) > Date.now();
+    const noteClaimFailure = (lane: string, message: string) => {
+      const failures = Number(claimBackoff[lane]?.failures || 0) + 1;
+      const minutes = Math.min(60, 10 * 2 ** (failures - 1));
+      claimBackoff[lane] = { failures, until: new Date(Date.now() + minutes * 60_000).toISOString(), error: message.slice(0, 300) };
+    };
     const laneCount = 1 + (firstPartyBatch ? 1 : 0) + (recheckBatch ? 1 : 0);
     let laneIdx = 0;
     // Each lane gets its own slice of the time budget so none starves the next.
@@ -349,6 +358,7 @@ Deno.serve(async (req) => {
 
     // ---------------- Lane 1: search ----------------
     const searchDeadline = laneDeadline();
+    try {
     if (laneParam && laneParam !== "search") stats.search.skipped = "lane_param";
     else if (searchBlocked || generalBlocked) stats.search.skipped = "quota_blocked_today";
     else if (usage.searches >= maxSearchesPerDay) stats.search.skipped = "daily_search_cap_reached";
@@ -367,7 +377,7 @@ Deno.serve(async (req) => {
         .order("shadow_rank_tier", { ascending: true, nullsFirst: false })
         .order("id", { ascending: true })
         .limit(limit);
-      if (pErr) throw pErr;
+      if (pErr) throw new Error(`select search: ${pErr.message}`);
       if (!pods?.length) stats.search.skipped = "nothing_due";
       for (const pod of pods || []) {
         if (Date.now() > searchDeadline || usage.searches >= maxSearchesPerDay || !otherLeft(10)) break;
@@ -406,6 +416,12 @@ Deno.serve(async (req) => {
       }
       await saveUsage();
     }
+    } catch (e: any) {
+      // A failing search lane must not stop the link lanes or the end-of-run telemetry.
+      stats.search.errors++; (stats.search as any).lane_error = String(e?.message || e).slice(0, 300);
+      console.error("youtube-channel-scout search lane", e);
+      try { await saveUsage(); } catch { /* usage is saved again at the end */ }
+    }
 
     // ---------------- Lanes 2 and 3: publisher links, existing suggestions ----------------
     const runEvidenceLane = async (lane: "first_party" | "candidate_recheck", batch: number, deadline: number) => {
@@ -416,11 +432,21 @@ Deno.serve(async (req) => {
       if (stopAll()) { st.skipped = "quota_stop"; return; }
       if (!otherLeft(40)) { st.skipped = "daily_unit_cap_reached"; return; }
       if (dry) { st.skipped = "dry_run_has_no_claims"; return; }
+      if (inBackoff(lane)) { st.skipped = "claim_backoff"; st.claim_error = claimBackoff[lane].error; return; }
       const limit = Math.min(pilot || batch, batch);
+      // Shows with open suggestions are left to the re-check lane only while that lane can actually claim.
+      const skipOpen = recheckBatch > 0 && !inBackoff("candidate_recheck") && (!laneParam || laneParam === "candidate_recheck");
       const { data: claimed, error: cErr } = lane === "first_party"
-        ? await admin.rpc("claim_youtube_first_party_podcasts", { p_limit: limit, p_lease_minutes: 30, p_skip_open_candidates: recheckBatch > 0 })
+        ? await admin.rpc("claim_youtube_first_party_podcasts", { p_limit: limit, p_lease_minutes: 30, p_skip_open_candidates: skipOpen })
         : await admin.rpc("claim_youtube_candidate_recheck_podcasts", { p_limit: limit, p_lease_minutes: 30 });
-      if (cErr) throw new Error(`claim ${lane}: ${cErr.message}`);
+      if (cErr) {
+        // Recorded per lane; the other lanes and the telemetry write still run.
+        st.errors++; st.claim_error = `claim ${lane}: ${cErr.message}`.slice(0, 300); st.skipped = "claim_failed";
+        noteClaimFailure(lane, st.claim_error);
+        console.error("youtube-channel-scout", st.claim_error);
+        return;
+      }
+      delete claimBackoff[lane];
       const list = (claimed || []) as any[];
       if (!list.length) { st.skipped = "nothing_due"; return; }
       for (let pi = 0; pi < list.length; pi++) {
@@ -464,8 +490,20 @@ Deno.serve(async (req) => {
       }
       await saveUsage();
     };
-    if (firstPartyBatch) await runEvidenceLane("first_party", firstPartyBatch, laneDeadline()); else stats.first_party.skipped = "disabled";
-    if (recheckBatch) await runEvidenceLane("candidate_recheck", recheckBatch, laneDeadline()); else stats.candidate_recheck.skipped = "disabled";
+    const safeLane = async (lane: "first_party" | "candidate_recheck", batch: number) => {
+      const st = stats[lane] as any;
+      if (!batch) { st.skipped = "disabled"; return; }
+      try { await runEvidenceLane(lane, batch, laneDeadline()); } catch (e: any) {
+        st.errors++; st.lane_error = String(e?.message || e).slice(0, 300);
+        console.error(`youtube-channel-scout ${lane} lane`, e);
+        try { await saveUsage(); } catch { /* usage is saved again at the end */ }
+      }
+    };
+    await safeLane("first_party", firstPartyBatch);
+    await safeLane("candidate_recheck", recheckBatch);
+    const laneErrors = (["search", "first_party", "candidate_recheck"] as const)
+      .map((l) => { const st = stats[l] as any; const m = st.claim_error || st.lane_error; return m ? `${l}: ${m}` : ""; })
+      .filter(Boolean);
 
     if (!dry) {
       const now = new Date().toISOString();
@@ -475,18 +513,28 @@ Deno.serve(async (req) => {
         value: { last_run_at: now, ...stats, quota_error: generalBlocked || searchBlocked || fatal || null,
           search_blocked: searchBlocked || null, general_blocked: generalBlocked || null,
           searches_today: usage.searches, other_units_today: usage.other, other_units_cap: otherCap,
-          quota_day: dayKey, elapsed_ms: Date.now() - startedAt },
+          quota_day: dayKey, elapsed_ms: Date.now() - startedAt,
+          lane_errors: laneErrors, claim_backoff: claimBackoff, healthy: laneErrors.length === 0 },
         updated_at: now,
       });
     }
 
     return json({
-      ok: true, pilot: !!pilot, dry, ...stats, quota_error: generalBlocked || searchBlocked || fatal || null,
+      ok: laneErrors.length === 0, partial: laneErrors.length > 0, lane_errors: laneErrors, pilot: !!pilot, dry, ...stats, quota_error: generalBlocked || searchBlocked || fatal || null,
       searches_today: usage.searches, other_units_today: usage.other, other_units_cap: otherCap, quota_day: dayKey,
       elapsed_ms: Date.now() - startedAt, results,
     });
   } catch (e: any) {
     console.error("youtube-channel-scout error", e);
+    // Even a run that fails outright leaves a dated trace, so a stale progress row never looks healthy.
+    if (admin) {
+      try {
+        const { data: prev } = await admin.from("app_settings").select("value").eq("key", "youtube_scout_progress").maybeSingle();
+        const now = new Date().toISOString();
+        await admin.from("app_settings").upsert({ key: "youtube_scout_progress", updated_at: now,
+          value: { ...((prev?.value as any) || {}), healthy: false, last_failed_run_at: now, last_fatal_error: String(e?.message || e).slice(0, 300) } });
+      } catch { /* nothing more to record */ }
+    }
     return json({ error: e?.message || "error" }, 500);
   } finally {
     if (leased && admin) { try { await admin.rpc("release_youtube_scout_run_v1", { p_owner: runOwner }); } catch { /* lease expires on its own */ } }
