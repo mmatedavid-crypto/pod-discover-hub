@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateHetiDraft, verifyQuoteStrict, unsupportedProperNouns, normEvidence } from "../../supabase/functions/_shared/heti-editorial-validate";
+import { validateHetiDraft, verifyQuoteStrict, unsupportedProperNouns, unsupportedNumbers, repairHetiDraft, normEvidence } from "../../supabase/functions/_shared/heti-editorial-validate";
 
 const evidence = [
   { title: "Tavasszal jön az újabb adócsomag?", podcast: "Della", source: "A kormány adópolitikai döntéseiről és a vagyonadóról beszélget a Della. A vendég az EY üzletág-vezetője. Kik számára jelent üzleti lehetőséget a 2027-es adócsomag?", verifiedPeople: [] },
@@ -45,5 +45,17 @@ describe("Heti article evidence checks", () => {
     const fake = "Az első negyven karakter pontosan így szerepel a szövegben, KITALÁLT KÖZÉP, de a vége megint ugyanaz, mint az utolsó negyven karakter";
     expect(verifyQuoteStrict(fake, src)).toBe("");
     expect(verifyQuoteStrict("a közepe viszont egészen másról szól, mint amit az idézet állít", src)).not.toBe("");
+  });
+  it("finds a number that stands next to other numbers in the source", () => {
+    expect(unsupportedNumbers("Az ApCsel 22 részletei.", "343. nap – ApCsel 22, 2 Kor 9–11, Péld 29:5–7")).toEqual([]);
+    expect(unsupportedNumbers("Az ApCsel 23 részletei.", "343. nap – ApCsel 22, 2 Kor 9–11")).toEqual(["23"]);
+  });
+  it("repair only removes unsupported sentences and the rest must still pass", () => {
+    const bad = { ...good, items: [good.items[0], { teaser: good.items[1].teaser + " Kovács Béla szerint a kontinens sorsa már eldőlt.", quote: "" }] };
+    expect(validateHetiDraft(bad, evidence).ok).toBe(false);
+    const r = repairHetiDraft(bad, evidence);
+    expect(r.removed).toBe(1);
+    expect(r.draft.items[1].teaser).toBe(good.items[1].teaser);
+    expect(validateHetiDraft(r.draft, evidence)).toEqual({ ok: true });
   });
 });

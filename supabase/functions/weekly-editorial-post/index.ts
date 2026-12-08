@@ -12,7 +12,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Always returns the editorial JSON for admin review.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { validateHetiDraft, verifyQuoteStrict, type HetiEvidence } from "../_shared/heti-editorial-validate.ts";
+import { repairHetiDraft, validateHetiDraft, verifyQuoteStrict, type HetiEvidence } from "../_shared/heti-editorial-validate.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -747,6 +747,14 @@ Deno.serve(async (req) => {
         ai = candidate;
         validationNote = attempts.length ? `passed_on_attempt_${attempt}_after: ${attempts.join(" | ")}` : null;
       } else {
+        // Removal-only repair: drop unsupported sentences, then the full check must pass.
+        const repaired = repairHetiDraft(candidate, evidence);
+        const recheck = repaired.removed ? validateHetiDraft(repaired.draft, evidence, BANNED_PHRASES) : check;
+        if (recheck.ok) {
+          ai = { ...candidate, intro: repaired.draft.intro, items: candidate.items.map((it, i) => ({ ...it, teaser: repaired.draft.items[i].teaser })) };
+          validationNote = `passed_on_attempt_${attempt}_after_removing_${repaired.removed}_unsupported_sentences: ${check.reason}`;
+          break;
+        }
         lastReason = check.reason;
         attempts.push(check.reason);
         console.warn(`weekly-editorial validation failed (attempt ${attempt}): ${check.reason}`);

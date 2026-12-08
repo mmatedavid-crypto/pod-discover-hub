@@ -49,7 +49,8 @@ export function unsupportedProperNouns(text: string, evidenceNorm: string): stri
 /** Numbers (2+ digits) that do not occur in the evidence. */
 export function unsupportedNumbers(text: string, evidenceRaw: string): string[] {
   const digits = (s: string) => s.replace(/[^\d]/g, "");
-  const have = new Set((String(evidenceRaw || "").match(/\d[\d.,\s]*\d|\d/g) || []).map(digits));
+  const ev = String(evidenceRaw || "");
+  const have = new Set([...(ev.match(/\d+/g) || []), ...(ev.match(/\d[\d.,]*\d/g) || []).map(digits), ...(ev.match(/\d[\d\s]*\d/g) || []).map(digits)]);
   const out: string[] = [];
   for (const tok of String(text || "").match(/\d[\d.,]*\d/g) || []) {
     const d = digits(tok);
@@ -129,4 +130,31 @@ export function validateHetiDraft(draft: HetiDraft, evidence: HetiEvidence[], ba
     if (tq.length) fail(`${n}. ajánló idézőjeles része nem szó szerint a forrásból való`);
   }
   return problems.length ? { ok: false, reason: problems.slice(0, 8).join("; ") } : { ok: true };
+}
+
+/**
+ * Removal-only repair: drops whole sentences from the lead and the item texts that
+ * carry a name, number or quoted span without support in the evidence. It never
+ * rewrites or adds text; the result must still pass validateHetiDraft.
+ */
+export function repairHetiDraft(draft: HetiDraft, evidence: HetiEvidence[]): { draft: HetiDraft; removed: number } {
+  const perItemRaw = evidence.map((e) => [e.title, e.podcast, e.source, ...(e.verifiedPeople || [])].join("\n"));
+  const allRaw = perItemRaw.join("\n");
+  let removed = 0;
+  const clean = (text: string, raw: string) => {
+    const ev = normEvidence(raw);
+    const sentences = String(text || "").trim().split(/(?<=[.!?…])\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ„"])/);
+    const kept = sentences.filter((sn) => {
+      const okSentence = !unsupportedProperNouns(sn, ev).length && !unsupportedNumbers(sn, raw).length && !unsupportedQuotedSpans(sn, raw).length;
+      if (!okSentence) removed++;
+      return okSentence;
+    });
+    return kept.join(" ");
+  };
+  const out: HetiDraft = {
+    headline: draft.headline,
+    intro: clean(draft.intro, allRaw),
+    items: (draft.items || []).map((it, i) => ({ ...it, teaser: clean(it.teaser, perItemRaw[i] || "") })),
+  };
+  return { draft: out, removed };
 }
