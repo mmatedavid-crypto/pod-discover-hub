@@ -722,7 +722,7 @@ Deno.serve(async (req) => {
     let ai: AiEditorial | null = null;
     let lastReason: string | null = null;
     const attempts: string[] = [];
-    const MAX_ATTEMPTS = 3;
+    const MAX_ATTEMPTS = 4;
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !ai; attempt++) {
       const { system, user } = buildPrompt(picked, label, lastReason || undefined);

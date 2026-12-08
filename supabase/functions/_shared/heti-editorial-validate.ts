@@ -79,52 +79,54 @@ export function unsupportedQuotedSpans(text: string, evidenceRaw: string): strin
 }
 
 export function validateHetiDraft(draft: HetiDraft, evidence: HetiEvidence[], banned: Banned[] = []): { ok: true } | { ok: false; reason: string } {
-  const fail = (reason: string) => ({ ok: false as const, reason });
+  // All problems are collected so one retry can fix them together.
+  const problems: string[] = [];
+  const fail = (reason: string) => { problems.push(reason); };
   const headline = String(draft?.headline || "").replace(/\s+/g, " ").trim();
   const intro = String(draft?.intro || "").trim();
   const items = Array.isArray(draft?.items) ? draft.items : [];
-  if (items.length !== evidence.length) return fail(`az items száma (${items.length}) nem egyezik az epizódokéval (${evidence.length})`);
+  if (items.length !== evidence.length) return { ok: false, reason: (`az items száma (${items.length}) nem egyezik az epizódokéval (${evidence.length})`) };
 
   const perItemRaw = evidence.map((e) => [e.title, e.podcast, e.source, ...(e.verifiedPeople || [])].join("\n"));
   const allRaw = perItemRaw.join("\n");
   const allNorm = normEvidence(allRaw);
 
   for (const b of banned) {
-    if (b.pattern.test(headline)) return fail(`a cím tiltott fordulatot tartalmaz (${b.reason})`);
-    if (b.pattern.test(intro)) return fail(`a bevezető tiltott fordulatot tartalmaz (${b.reason})`);
+    if (b.pattern.test(headline)) fail(`a cím tiltott fordulatot tartalmaz (${b.reason})`);
+    if (b.pattern.test(intro)) fail(`a bevezető tiltott fordulatot tartalmaz (${b.reason})`);
   }
-  if (headline.length < 20 || headline.length > 110) return fail("a cím 20–110 karakter legyen");
-  if (/a hét a podiverzumon/i.test(headline) || /…$|\.\.\.$/.test(headline)) return fail("a cím nem lehet sablon vagy csonka");
-  if (/\b\d{1,2}\.\s*[–-]\s*\d{1,2}\./.test(headline)) return fail("a cím nem lehet dátumtartomány; a hét külön jelenik meg");
+  if (headline.length < 20 || headline.length > 110) fail("a cím 20–110 karakter legyen");
+  if (/a hét a podiverzumon/i.test(headline) || /…$|\.\.\.$/.test(headline)) fail("a cím nem lehet sablon vagy csonka");
+  if (/\b\d{1,2}\.\s*[–-]\s*\d{1,2}\./.test(headline)) fail("a cím nem lehet dátumtartomány; a hét külön jelenik meg");
   const contentWords = [...new Set(normEvidence(headline).trim().split(" ").filter((w) => w.length >= 5))];
   if (contentWords.filter((w) => supported(w, allNorm)).length < 2) {
-    return fail("a cím nem nevez meg legalább két, az epizódok forrásában szereplő konkrét témát vagy nevet");
+    fail("a cím nem nevez meg legalább két, az epizódok forrásában szereplő konkrét témát vagy nevet");
   }
   const hp = unsupportedProperNouns(headline, allNorm);
-  if (hp.length) return fail(`a cím olyan nevet tartalmaz, amely nincs a forrásokban: ${hp.join(", ")}`);
+  if (hp.length) fail(`a cím olyan nevet tartalmaz, amely nincs a forrásokban: ${hp.join(", ")}`);
   const hn = unsupportedNumbers(headline, allRaw);
-  if (hn.length) return fail(`a cím olyan számot tartalmaz, amely nincs a forrásokban: ${hn.join(", ")}`);
+  if (hn.length) fail(`a cím olyan számot tartalmaz, amely nincs a forrásokban: ${hn.join(", ")}`);
 
-  if (intro.length < 60) return fail("a bevezető túl rövid");
+  if (intro.length < 60) fail("a bevezető túl rövid");
   const ip = unsupportedProperNouns(intro, allNorm);
-  if (ip.length) return fail(`a bevezető olyan nevet tartalmaz, amely nincs a forrásokban: ${ip.join(", ")}`);
+  if (ip.length) fail(`a bevezető olyan nevet tartalmaz, amely nincs a forrásokban: ${ip.join(", ")}`);
   const inums = unsupportedNumbers(intro, allRaw);
-  if (inums.length) return fail(`a bevezető olyan számot tartalmaz, amely nincs a forrásokban: ${inums.join(", ")}`);
+  if (inums.length) fail(`a bevezető olyan számot tartalmaz, amely nincs a forrásokban: ${inums.join(", ")}`);
   const iq = unsupportedQuotedSpans(intro, allRaw);
-  if (iq.length) return fail("a bevezető idézőjeles része nem szó szerint a forrásból való");
+  if (iq.length) fail("a bevezető idézőjeles része nem szó szerint a forrásból való");
 
   for (let i = 0; i < items.length; i++) {
     const t = String(items[i]?.teaser || "").trim();
     const n = i + 1;
-    if (t.length < 60) return fail(`${n}. ajánló túl rövid vagy üres`);
-    for (const b of banned) if (b.pattern.test(t)) return fail(`${n}. ajánló tiltott fordulatot tartalmaz (${b.reason})`);
+    if (t.length < 60) { fail(`${n}. ajánló túl rövid vagy üres`); continue; }
+    for (const b of banned) if (b.pattern.test(t)) fail(`${n}. ajánló tiltott fordulatot tartalmaz (${b.reason})`);
     const ev = normEvidence(perItemRaw[i]);
     const tp = unsupportedProperNouns(t, ev);
-    if (tp.length) return fail(`${n}. ajánló olyan nevet tartalmaz, amely nincs az epizód forrásában: ${tp.join(", ")}`);
+    if (tp.length) fail(`${n}. ajánló olyan nevet tartalmaz, amely nincs az epizód forrásában: ${tp.join(", ")}`);
     const tn = unsupportedNumbers(t, perItemRaw[i]);
-    if (tn.length) return fail(`${n}. ajánló olyan számot tartalmaz, amely nincs az epizód forrásában: ${tn.join(", ")}`);
+    if (tn.length) fail(`${n}. ajánló olyan számot tartalmaz, amely nincs az epizód forrásában: ${tn.join(", ")}`);
     const tq = unsupportedQuotedSpans(t, perItemRaw[i]);
-    if (tq.length) return fail(`${n}. ajánló idézőjeles része nem szó szerint a forrásból való`);
+    if (tq.length) fail(`${n}. ajánló idézőjeles része nem szó szerint a forrásból való`);
   }
-  return { ok: true };
+  return problems.length ? { ok: false, reason: problems.slice(0, 8).join("; ") } : { ok: true };
 }
