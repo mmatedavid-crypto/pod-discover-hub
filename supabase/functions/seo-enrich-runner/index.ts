@@ -212,6 +212,16 @@ Deno.serve(async (req) => {
             const v4 = inp && inp.method.startsWith("deterministic_v4") ? inp : null;
             (e as any).clean_text = v4?.text || null;
             (job as any).__prov = seoInputProvenance({ transcript, cleanText: v4?.text, cleanHash: v4?.hash, cleanMethod: v4?.method, description: (e as any).description });
+            if (job.result?.summary_repair && ((job as any).__has_transcript || String((e as any).clean_text || "").trim().length < 80)) {
+              // A summary repair never takes a normal-writer fallback and never runs on transcript input:
+              // without the clean-text version it was queued for, it ends without touching the episode.
+              await admin.from("ai_enrichment_jobs").update({
+                status: "done", completed_at: new Date().toISOString(), cost_usd: 0, locked_until: null,
+                last_error: (job as any).__has_transcript ? "summary_repair_skip_transcript_input_no_ai_call" : "summary_repair_skip_no_usable_clean_text_no_ai_call",
+              }).eq("id", job.id);
+              skipped++;
+              return;
+            }
             if (!(job as any).__has_transcript && String((e as any).clean_text || "").trim().length < 80) {
               // No transcript AND no usable text. Waiting forever leaves the episode
               // with NO meta at all (bad for indexing). After a 24h grace period we
@@ -280,7 +290,7 @@ Deno.serve(async (req) => {
           const prov = (job as any).__prov as SeoInputProvenance | null;
           const used = seoUsedCleanHash(prov);
           const independent = seoPrimary(prov) === "transcript" && !used;
-          if (independent && job.result?.summary_repair) {
+          if (job.result?.summary_repair && (independent || seoPrimary(prov) === "transcript" || !used)) {
             // A summary repair is tied to a clean-text version; a transcript-primary run is not.
             await admin.from("ai_enrichment_jobs").update({
               status: "done", completed_at: new Date().toISOString(), cost_usd: 0, locked_until: null,
