@@ -93,3 +93,17 @@ describe("share image tags on in-app navigation", () => {
     expect(get('meta[property="og:image:width"]')).toBe("1200");
   });
 });
+
+import { render, cleanup } from "@testing-library/react";
+import { PodcastCover } from "@/components/PodcastCover";
+
+describe("episode cover original image mode", () => {
+  it("keeps the original URL and omits thumbnail srcSet", () => {
+    const url = "https://i.ytimg.com/vi/abc/maxresdefault.jpg";
+    const { container } = render(<PodcastCover title="Epizód" src={url} originalImage />);
+    const img = container.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe(url);
+    expect(img.getAttribute("srcset")).toBeNull();
+    cleanup();
+  });
+});

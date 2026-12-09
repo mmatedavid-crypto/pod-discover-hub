@@ -376,6 +376,7 @@ export default function EpisodeDetail() {
               <PodcastCover
                 title={p.display_title || p.title}
                 src={coverImage || e.image_url || p.image_url}
+                originalImage
                 size="lg"
                 loading="eager"
                 fetchPriority="high"

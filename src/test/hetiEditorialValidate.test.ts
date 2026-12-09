@@ -64,3 +64,17 @@ describe("Heti article evidence checks", () => {
     expect((r as { reason?: string }).reason).toContain("valsag");
   });
 });
+
+
+describe("review regressions: unsupported facts never pass", () => {
+  it.each([
+    "Zelenszkij az adópolitika és a vagyonadó kérdéseiről beszél az adásban, kitérve a döntésekre.",
+    good.items[0].teaser + " Az adó 9 százalék.",
+    good.items[0].teaser + ' Az adásban elhangzik: „titkos terv”.',
+  ])("rejects unsupported sentence-initial names, single digits and short quotes", (teaser) => {
+    expect(validateHetiDraft({ ...good, items: [{ teaser, quote: "" }, good.items[1]] }, evidence).ok).toBe(false);
+  });
+  it("checks quotations in headlines as well", () => {
+    expect(validateHetiDraft({ ...good, headline: 'Vagyonadó és adócsomag: „titkos terv” Afrikáért' }, evidence).ok).toBe(false);
+  });
+});

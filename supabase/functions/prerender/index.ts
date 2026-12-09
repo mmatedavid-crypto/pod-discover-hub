@@ -1485,6 +1485,7 @@ async function buildEpisode(
 <header>
   <p><a href="${SITE}/podcast/${pod.slug}">${esc(pod.display_title || pod.title)}</a></p>
   <h1>${esc(ep.display_title || ep.title)}</h1>
+  ${editorialImage.url ? `<img src="${esc(editorialImage.url)}" alt="${esc(ep.display_title || ep.title)}"${editorialImage.width && editorialImage.height ? ` width="${editorialImage.width}" height="${editorialImage.height}"` : ""} />` : ""}
   ${ep.published_at ? `<time datetime="${esc(ep.published_at)}">${esc(ep.published_at.slice(0, 10))}</time>` : ""}${isoDuration ? ` <span>· ${esc(isoDuration)}</span>` : ""}
 </header>
 ${aiSummaryText ? `<section><h2>Összefoglaló</h2><p><strong>${esc(aiSummaryText)}</strong></p></section>` : ""}

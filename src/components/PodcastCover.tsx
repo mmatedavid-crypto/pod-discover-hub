@@ -30,6 +30,7 @@ type Props = {
   size?: "sm" | "md" | "lg";
   loading?: "eager" | "lazy";
   fetchPriority?: "high" | "low" | "auto";
+  originalImage?: boolean;
   imageSize?: number;
   imageWidths?: number[];
   sizes?: string;
@@ -43,6 +44,7 @@ export const PodcastCover = forwardRef<HTMLDivElement, Props>(function PodcastCo
     size = "md",
     loading = "lazy",
     fetchPriority = "auto",
+    originalImage = false,
     imageSize,
     imageWidths,
     sizes,
@@ -56,8 +58,8 @@ export const PodcastCover = forwardRef<HTMLDivElement, Props>(function PodcastCo
   const pixelSize = imageSize || (size === "sm" ? 96 : size === "lg" ? 320 : 192);
   const responsiveWidths = imageWidths || (size === "lg" ? [192, 320, 480] : [64, 96, 128]);
   const imageSizes = sizes || (size === "lg" ? "(max-width: 640px) 160px, 320px" : "(max-width: 640px) 64px, 96px");
-  const optimizedSrc = optimizedImageUrl(src, { width: pixelSize, height: pixelSize });
-  const srcSet = imageSrcSet(src, responsiveWidths);
+  const optimizedSrc = originalImage ? src : optimizedImageUrl(src, { width: pixelSize, height: pixelSize });
+  const srcSet = originalImage ? undefined : imageSrcSet(src, responsiveWidths);
   return (
     <div
       ref={ref}

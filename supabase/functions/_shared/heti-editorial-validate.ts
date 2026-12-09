@@ -8,6 +8,9 @@ export type HetiEvidence = { title: string; podcast: string; source: string; ver
 export type Banned = { pattern: RegExp; reason: string };
 
 const ALLOW = new Set(["podiverzum", "heti"]);
+// Sentence-initial grammar words are not names; all other capitalised words
+// still require evidence, including names at the start of a sentence.
+const SENTENCE_OPENERS = new Set(["a", "az", "egy", "ez", "emellett", "ebben", "ennek", "itt", "igy", "mi", "mit", "melyik", "milyen", "hogyan", "miert", "azt", "ezert", "ezzel", "kozben", "ugyanakkor", "szó", "szo", "szerinte"]);
 
 export function normEvidence(s: unknown): string {
   return " " + String(s ?? "")
@@ -32,7 +35,7 @@ function supported(token: string, evidenceNorm: string): boolean {
   return evidenceNorm.includes(" " + s);
 }
 
-/** Capitalised words that are not sentence-initial and have no support in the evidence. */
+/** Capitalised words without evidence, including sentence-initial names. */
 export function unsupportedProperNouns(text: string, evidenceNorm: string): string[] {
   const out: string[] = [];
   const re = /[A-ZÁÉÍÓÖŐÚÜŰ][\p{L}]+/gu;
@@ -40,21 +43,21 @@ export function unsupportedProperNouns(text: string, evidenceNorm: string): stri
   while ((m = re.exec(text || ""))) {
     const before = text.slice(0, m.index);
     const sentenceStart = /(^|[.!?…:]\s+|\n\s*)[„"»(]*$/.test(before);
-    if (sentenceStart) continue;
+    if (sentenceStart && SENTENCE_OPENERS.has(normEvidence(m[0]).trim())) continue;
     if (!supported(m[0], evidenceNorm) && !out.includes(m[0])) out.push(m[0]);
   }
   return out;
 }
 
-/** Numbers (2+ digits) that do not occur in the evidence. */
+/** Numbers of any length that do not occur in the evidence. */
 export function unsupportedNumbers(text: string, evidenceRaw: string): string[] {
   const digits = (s: string) => s.replace(/[^\d]/g, "");
   const ev = String(evidenceRaw || "");
   const have = new Set([...(ev.match(/\d+/g) || []), ...(ev.match(/\d[\d.,]*\d/g) || []).map(digits), ...(ev.match(/\d[\d\s]*\d/g) || []).map(digits)]);
   const out: string[] = [];
-  for (const tok of String(text || "").match(/\d[\d.,]*\d/g) || []) {
+  for (const tok of String(text || "").match(/\d+(?:[.,]\d+)*/g) || []) {
     const d = digits(tok);
-    if (d.length >= 2 && !have.has(d) && !out.includes(tok)) out.push(tok);
+    if (!have.has(d) && !out.includes(tok)) out.push(tok);
   }
   return out;
 }
@@ -72,7 +75,7 @@ export function verifyQuoteStrict(rawQuote: string, sourceText: string): string 
 export function unsupportedQuotedSpans(text: string, evidenceRaw: string): string[] {
   const ev = normEvidence(evidenceRaw);
   const out: string[] = [];
-  for (const m of String(text || "").matchAll(/[„"«»]([^„"”«»]{12,})["”«»]/g)) {
+  for (const m of String(text || "").matchAll(/[„"«»]([^„"”«»]+)["”«»]/g)) {
     const n = normEvidence(m[1]).trim();
     if (n && !ev.includes(" " + n + " ")) out.push(m[1]);
   }
@@ -108,6 +111,7 @@ export function validateHetiDraft(draft: HetiDraft, evidence: HetiEvidence[], ba
   if (loaded.length) fail(`a cím minősítő szava nincs a forrásokban: ${loaded.join(", ")}`);
   const hp = unsupportedProperNouns(headline, allNorm);
   if (hp.length) fail(`a cím olyan nevet tartalmaz, amely nincs a forrásokban: ${hp.join(", ")}`);
+  if (unsupportedQuotedSpans(headline, allRaw).length) fail("a cím idézőjeles része nem szó szerint a forrásból való");
   const hn = unsupportedNumbers(headline, allRaw);
   if (hn.length) fail(`a cím olyan számot tartalmaz, amely nincs a forrásokban: ${hn.join(", ")}`);
 
