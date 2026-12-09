@@ -3372,7 +3372,7 @@ async function buildHetiArticle(supabase: ReturnType<typeof createClient>, slug:
 <p>${String(idx + 1).padStart(2, "0")} · ${esc(it.podcast_name || "")}</p>
 <h2><a href="${itemHref(it)}">${esc(it.title)}</a></h2>
 ${it.teaser ? `<p>${esc(it.teaser)}</p>` : ""}
-${it.quote ? `<blockquote><p>„${esc(it.quote)}"</p></blockquote>` : ""}
+${it.quote ? `<blockquote><p><small>Részlet a kiadó epizódleírásából</small></p><p>„${esc(it.quote)}"</p></blockquote>` : ""}
 <p><a href="${itemHref(it)}">Hallgasd meg</a></p>
 </section>`).join("\n");
   const navHtml = (prev || next) ? `<nav aria-label="Heti anyagok">${prev

@@ -165,3 +165,16 @@ export function repairHetiDraft(draft: HetiDraft, evidence: HetiEvidence[]): { d
   };
   return { draft: out, removed };
 }
+
+/** Shown with every excerpt: it is text from the publisher's episode description, not a verified spoken quote. */
+export const HETI_QUOTE_LABEL = "Részlet a kiadó epizódleírásából";
+
+/**
+ * A released episode with real publisher text only: pre-created placeholders and generated
+ * pre-publication text (ai_summary_source "prefetch_*") are never editorial candidates or evidence,
+ * even after the placeholder flag was cleared.
+ */
+export function hetiEpisodeEligible(e: { is_prefetch_placeholder?: boolean | null; ai_summary_source?: string | null } | null | undefined): boolean {
+  if (!e || e.is_prefetch_placeholder === true) return false;
+  return !/^prefetch_/i.test(String(e.ai_summary_source || "").trim());
+}

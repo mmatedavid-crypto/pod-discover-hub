@@ -78,3 +78,17 @@ describe("review regressions: unsupported facts never pass", () => {
     expect(validateHetiDraft({ ...good, headline: 'Vagyonadó és adócsomag: „titkos terv” Afrikáért' }, evidence).ok).toBe(false);
   });
 });
+
+import { hetiEpisodeEligible } from "../../supabase/functions/_shared/heti-editorial-validate";
+describe("placeholder episodes are never editorial candidates", () => {
+  it("rejects a pre-created placeholder", () => {
+    expect(hetiEpisodeEligible({ is_prefetch_placeholder: true, ai_summary_source: "prefetch_bible_plan_v1" })).toBe(false);
+  });
+  it("rejects generated pre-publication text even after the flag was cleared", () => {
+    expect(hetiEpisodeEligible({ is_prefetch_placeholder: false, ai_summary_source: "prefetch_bible_plan_v1" })).toBe(false);
+  });
+  it("accepts a released episode with publisher text", () => {
+    expect(hetiEpisodeEligible({ is_prefetch_placeholder: null, ai_summary_source: "description" })).toBe(true);
+    expect(hetiEpisodeEligible({})).toBe(true);
+  });
+});

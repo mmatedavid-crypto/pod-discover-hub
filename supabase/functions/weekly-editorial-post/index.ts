@@ -12,7 +12,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Always returns the editorial JSON for admin review.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { repairHetiDraft, validateHetiDraft, verifyQuoteStrict, type HetiEvidence } from "../_shared/heti-editorial-validate.ts";
+import { hetiEpisodeEligible, HETI_QUOTE_LABEL, repairHetiDraft, validateHetiDraft, verifyQuoteStrict, type HetiEvidence } from "../_shared/heti-editorial-validate.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -202,6 +202,7 @@ type Cand = {
   };
   _score: number;
   _source_text: string;
+  _source_type: string;
   _text_quality: number;
   _verified_people?: string[];
 };
@@ -245,10 +246,12 @@ async function pickEpisodes(admin: any, days: number, limit: number, controls: C
     .from("episodes")
     .select(`
       id, title, display_title, slug, published_at, ai_summary, description, summary,
-      people, parties, companies, topics,
+      people, parties, companies, topics, is_prefetch_placeholder, ai_summary_source,
       podcasts!inner(id, title, display_title, slug, language, language_decision, rss_status, category, rank_label, podiverzum_rank, featured, shadow_rank_components)
     `)
     .gte("published_at", since)
+    // A pre-created placeholder is not a released episode: never a candidate.
+    .not("is_prefetch_placeholder", "is", true)
     .eq("podcasts.language_decision", "accept_hungarian")
     // Toplista-szűrő: csak S/A/B/C tier-ből válogatunk, hogy ne ajánljunk
     // olyan csatornát, amit gyakorlatilag senki nem hallgat. Featured podcast
@@ -276,11 +279,14 @@ async function pickEpisodes(admin: any, days: number, limit: number, controls: C
     }
   }
 
-  const scored: Cand[] = (data || []).filter((e: any) => !exclude.has(e.id)).map((e: any) => {
+  // Generated pre-publication text (reading-plan placeholders) is never a factual or quotation source,
+  // even after the placeholder flag was cleared.
+  const scored: Cand[] = (data || []).filter((e: any) => !exclude.has(e.id) && hetiEpisodeEligible(e)).map((e: any) => {
     const cleanText = cleanById.get(e.id) || "";
     // Evidence is publisher text only; the AI summary is never evidence (a "quote" from it would be invented).
     const rssText = String(e.description || e.summary || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
     const sourceText = (cleanText || rssText).slice(0, 5000);
+    const sourceType = cleanText ? "publisher_rss_clean_text" : "publisher_rss_description";
     const tq = textQuality(sourceText, minTextChars);
     const featuredBonus = e.podcasts?.featured ? 20 : 0;
     const qualityState = (e.podcasts?.shadow_rank_components || {})?.health_state;
@@ -301,7 +307,7 @@ async function pickEpisodes(admin: any, days: number, limit: number, controls: C
       Math.min(20, Number(e.podcasts?.podiverzum_rank ?? 0) * 2) -
       bulletinPenalty -
       healthPenalty;
-    return { ...e, podcast: e.podcasts, _score: score, _source_text: sourceText, _text_quality: tq };
+    return { ...e, podcast: e.podcasts, _score: score, _source_text: sourceText, _source_type: sourceType, _text_quality: tq };
   }).filter((e: Cand) => e._score > -40 && e._source_text.trim().length >= minTextChars);
 
   scored.sort((a, b) => b._score - a._score);
@@ -782,12 +788,22 @@ Deno.serve(async (req) => {
         url: episodeUrl(ep),
         teaser: aiItem.teaser,
         quote: verifiedQuote,
+        // An excerpt of the publisher's episode description, not a verified spoken quote.
+        quote_label: verifiedQuote ? HETI_QUOTE_LABEL : null,
         cover_card_url: null as string | null,
         score: ep._score,
         source_quality: ep._text_quality,
         source_text_chars: ep._source_text.length,
       };
     });
+
+    // Per-item provenance: which publisher text the copy was checked against (type + fingerprint).
+    const sha256 = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))))
+      .map((b) => b.toString(16).padStart(2, "0")).join("");
+    const itemSources = await Promise.all(picked.map(async (ep) => ({
+      episode_id: ep.id, source_type: ep._source_type, source_sha256: await sha256(ep._source_text || ""),
+      source_chars: (ep._source_text || "").length, quote_kind: "publisher_description_excerpt",
+    })));
 
     const captions = buildCaptions(ai.intro, items);
     // Factual, evidence-checked web headline; the week range stays in week_start/week_end.
@@ -811,6 +827,7 @@ Deno.serve(async (req) => {
         policy: "weekly_editorial_v4_web_factual",
         week_label: label,
         verified_people: picked.map((p) => p._verified_people || []),
+        item_sources: itemSources,
         validation_attempts: attempts.length + 1,
         auto_published: publishNow,
         primary_model: primaryModel,

@@ -1,3 +1,4 @@
+import { HETI_QUOTE_LABEL } from "../../supabase/functions/_shared/heti-editorial-validate";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -326,7 +327,10 @@ export default function HetiArticlePage() {
                   {it.quote && (
                     <blockquote className="flex gap-2 items-start text-[15px] italic text-foreground/75 border-l border-border pl-3 my-3">
                       <Quote className="h-4 w-4 text-primary/60 shrink-0 mt-1" aria-hidden />
-                      <span>„{it.quote}"</span>
+                      <span>
+                        <span className="block not-italic text-xs uppercase tracking-wide text-muted-foreground mb-1">{HETI_QUOTE_LABEL}</span>
+                        „{it.quote}"
+                      </span>
                     </blockquote>
                   )}
                   <Link
