@@ -221,6 +221,9 @@
 
 ## TrendRadar milestone ledger (2026-12-09)
 - Live, under verification: first manual run stored 2 real measurements; scheduled 21:02 UTC run was a clean no-op. Latest 22:17 UTC scheduled run is a clean no-op with zero API calls. Still to confirm: three consecutive scheduled runs that store real checkpoints (next due 22:51 UTC → 23:02 run), and the 02:41 UTC cleanup run.
+- [x] Owner removed measurement expiry for this non-public test; no historical counts were deleted. Accepted historical tolerances: D1 ±6h, D3/D7 ±12h, D30 ±2d.
+- [x] Twenty-video live vidIQ coverage pilot (100 credits, no ledger writes): 54/80 milestones fillable; D1 20%, D3 85%, D7 70%, D30 95%; one video had no history.
+- [ ] Historical vidIQ import is not built and has only 10 credits left; needs owner credit decision. D1 widening to ±12h is separately asked and not applied.
 
 ## New Hungarian show discovery (2026-12-09)
 - [x] Private evidence/review ledger and bounded Podcast Index, approved-studio, YouTube launch-search and announcement lanes; same ingestion and shared quota gates.
