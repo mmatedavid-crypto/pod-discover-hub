@@ -20,3 +20,9 @@ It never sets a language decision, never creates a show or an episode, never inv
 - `podcast_discovery_runs` – per lane and run: scanned, truly_new, duplicates, language_rejects, eligible_imports, leads_saved, errors, YouTube calls, HTTP statuses.
 - Settings: `app_settings.podcast_discovery_controls`; cursors and backoff: `app_settings.podcast_discovery_state`.
 - Schedule: `podiverzum-podcast-discovery-6h` (00:37, 06:37, 12:37, 18:37 UTC). A lane that fails twice in a row waits 3 h, 6 h … 48 h; a refusal (403/429/402) waits 12 h.
+
+## Bounded rollout and rollback
+Pause only discovery with `podcast_discovery_controls.enabled=false` or pause cron job 290; keep the earlier controls and all other jobs unchanged. Leads and run records remain private for evidence. Discovery never rewrites existing catalogue rows; any import rollback uses the normal catalogue protections, not a mass delete. Each lane is independent and a failed lane cannot stop the others.
+
+## Launch evidence caveat
+Podcast Index's oldest available feed item is evidence for the earliest **available** episode, not proof that an old show never published before that date. `is_new_launch` indicates a recent first available episode, not a fabricated historical launch date. Exact publisher launch dates, where verified, are separate evidence. A recently created playlist of old uploads is not a new launch; video series evidence uses actual public, full-length episode metadata, not a playlist's item count.

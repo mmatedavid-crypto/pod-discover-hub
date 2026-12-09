@@ -126,6 +126,7 @@ describe("keys, windows, backoff", () => {
     expect(isWithinDays("2026-09-10T00:00:00Z", 90, now)).toBe(true);
     expect(isWithinDays("2026-09-09T23:59:59Z", 90, now)).toBe(false);
     expect(isWithinDays(null, 90, now)).toBe(false);
+    expect(isWithinDays("2026-12-09T00:00:01Z", 90, now)).toBe(false);
     expect(isWithinDays("2027-03-01T00:00:00Z", 90, now)).toBe(false);
   });
   it("a lane waits only after two failures in a row, at most two days", () => {
@@ -141,6 +142,8 @@ describe("edge function guards", () => {
   it("checks the caller, the kill switch and reserves every YouTube call before making it", () => {
     expect(src).toContain('denyUntrustedCaller(req, "podcast-discovery")');
     expect(src).toContain("checkBackgroundJobsAllowed");
+    expect(src).toContain("verified_full_episodes: ev.videos.length");
+    expect(src).toContain("first = ev.complete ? dates[0] : null");
     expect(src.indexOf("reserve_youtube_discovery_units_v1")).toBeLessThan(src.indexOf("googleapis.com/youtube/v3"));
     expect(src).not.toMatch(/accept_hungarian|language_decision|from\("podcasts"\)\.(insert|update|upsert)|from\("episodes"\)/);
     expect(src).not.toMatch(/console\.(log|warn|error)\([^)]*(key|url)/i);

@@ -221,3 +221,9 @@
 
 ## TrendRadar milestone ledger (2026-12-09)
 - Live, under verification: first manual run stored 2 real measurements; scheduled 21:02 UTC run was a clean no-op. Still to confirm: three consecutive scheduled runs that store real checkpoints (next due 22:51 UTC → 23:02 run), and the 02:41 UTC cleanup run.
+
+## New Hungarian show discovery (2026-12-09)
+- [x] Private evidence/review ledger and bounded Podcast Index, approved-studio, YouTube launch-search and announcement lanes; same ingestion and shared quota gates.
+- [x] Migrations, deployment, 30 focused regressions and rolled-back SQL access/quota/idempotence tests; real source calls and first 15 normal-pipeline imports verified.
+- [ ] Final verification of hardened episode evidence and idempotent repeated discovery; complete this turn.
+- [ ] Three actual scheduled discovery completions with persistent progress: waits on 00:37 / 06:37 / 12:37 UTC scheduler windows. Status: deployed, under verification.

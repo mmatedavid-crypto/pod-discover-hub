@@ -164,7 +164,7 @@ export function laneBackoffMs(consecutiveFailures: number): number {
 export function isWithinDays(iso: string | number | null | undefined, days: number, now: number = Date.now()): boolean {
   if (iso == null || iso === "") return false;
   const t = typeof iso === "number" ? iso : Date.parse(iso);
-  return Number.isFinite(t) && t <= now + 86_400_000 && now - t <= days * 86_400_000;
+  return Number.isFinite(t) && t <= now && now - t <= days * 86_400_000;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", ndash: "–", mdash: "—", hellip: "…",

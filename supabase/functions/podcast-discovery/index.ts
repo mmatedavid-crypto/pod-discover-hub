@@ -78,7 +78,8 @@ Deno.serve(async (req) => {
   if (guard.blocked) return json({ ok: true, skipped: true, reason: guard.reason });
 
   let raw: unknown = {};
-  if (req.method === "POST") { try { raw = await req.json(); } catch { raw = {}; } }
+  if (req.method === "POST") { try { raw = await req.json(); } catch { return json({ error: "invalid_json" }, 400); } }
+  else if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
   const parsed = Body.safeParse(raw ?? {});
   if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
   const body = parsed.data;
@@ -123,7 +124,7 @@ Deno.serve(async (req) => {
   const takeScoutLease = async () => {
     if (scoutLeaseHeld) return;
     for (let i = 0; i < 4; i++) {
-      const { data, error } = await admin.rpc("acquire_youtube_scout_run_v1", { p_owner: owner, p_seconds: 90 });
+      const { data, error } = await admin.rpc("acquire_youtube_scout_run_v1", { p_owner: owner, p_seconds: 200 });
       if (error) throw new Error("scout_lease_failed");
       if (data) { scoutLeaseHeld = true; return; }
       await new Promise((r) => setTimeout(r, 6000));
@@ -136,6 +137,10 @@ Deno.serve(async (req) => {
     try { await admin.rpc("release_youtube_scout_run_v1", { p_owner: owner }); } catch { /* expires on its own */ }
   };
   const yt = async (path: string, params: Record<string, string>, c: Counters): Promise<any> => {
+    if (Date.now() > deadline - 5000) throw new LaneSkip("time_budget");
+    const { data: liveCtrl, error: liveCtrlErr } = await admin.from("app_settings").select("value").eq("key", "podcast_discovery_controls").maybeSingle();
+    if (liveCtrlErr) throw new LaneSkip("control_read_failed");
+    if ((liveCtrl?.value as any)?.enabled === false || (path === "search" && (liveCtrl?.value as any)?.youtube_search?.enabled !== true)) throw new LaneSkip("discovery_paused");
     const key = Deno.env.get("YOUTUBE_API_KEY");
     if (!key) throw new LaneStop("youtube_not_configured");
     const isSearch = path === "search";
@@ -161,11 +166,6 @@ Deno.serve(async (req) => {
     const j = await yt("playlists", { part: "snippet,contentDetails", channelId, maxResults: "50" }, c);
     return (j.items || []).map((p: any) => ({ id: String(p.id), title: String(p.snippet?.title || ""), itemCount: Number(p.contentDetails?.itemCount || 0), publishedAt: p.snippet?.publishedAt || null }));
   };
-  /** Real membership check: the video must actually be an item of the playlist. */
-  const videoInPlaylist = async (playlistId: string, videoId: string, c: Counters): Promise<boolean> => {
-    const j = await yt("playlistItems", { part: "contentDetails", playlistId, videoId, maxResults: "1" }, c);
-    return (j.items || []).some((it: any) => it?.contentDetails?.videoId === videoId);
-  };
   type Vid = { id: string; title: string; description: string; channelId: string; channelTitle: string; publishedAt: string | null; durationSec: number | null; live: string | null; audioLang: string | null };
   const videoDetails = async (ids: string[], c: Counters): Promise<Vid[]> => {
     if (!ids.length) return [];
@@ -176,21 +176,44 @@ Deno.serve(async (req) => {
       live: v.snippet?.liveBroadcastContent || null, audioLang: v.snippet?.defaultAudioLanguage || v.snippet?.defaultLanguage || null,
     }));
   };
+  const seriesEvidence = new Map<string, { complete: boolean; videos: Vid[] }>();
+  /** Read the actual playlist items, then verify their public episode metadata. Item count alone is not series proof. */
+  const verifiedSeries = async (pl: PlaylistRef, channelId: string, c: Counters) => {
+    if (seriesEvidence.has(pl.id)) return seriesEvidence.get(pl.id)!;
+    const j = await yt("playlistItems", { part: "contentDetails", playlistId: pl.id, maxResults: "50" }, c);
+    const ids = [...new Set<string>((j.items || []).map((it: any) => String(it.contentDetails?.videoId || "")).filter((id: string) => /^[A-Za-z0-9_-]{11}$/.test(id)))];
+    const videos = (await videoDetails(ids, c)).filter((v) => v.channelId === channelId &&
+      !videoRejectReason(v, clamp(ctrl.youtube_search?.min_duration_seconds, 180, 3600, 480)) &&
+      !!v.publishedAt && Date.parse(v.publishedAt) <= Date.now() &&
+      hungarianEvidence(`${v.title} ${v.description.slice(0, 800)}`, v.audioLang).verdict === "hungarian" &&
+      (!v.audioLang || isHungarianTag(v.audioLang)) &&
+      pickSeriesPlaylist(v.title, [pl])?.id === pl.id);
+    const ev = { complete: !j.nextPageToken, videos };
+    seriesEvidence.set(pl.id, ev);
+    return ev;
+  };
   /** A video that provably belongs to a recurring series (playlist) → a series lead, or null. */
   const seriesLeadFor = async (v: Vid, playlists: PlaylistRef[], lane: Lane, sources: any[], c: Counters): Promise<any | null> => {
     const pl = pickSeriesPlaylist(v.title, playlists);
     if (!pl) return null;
-    if (!(await videoInPlaylist(pl.id, v.id, c))) return null;
-    const m = (await match([{ k: "s", title: pl.title, youtube_channel_id: v.channelId, youtube_video_ids: [v.id] }])).get("s");
+    const ev = await verifiedSeries(pl, v.channelId, c);
+    if (!ev.videos.some((it) => it.id === v.id)) return null;
+    const ids = ev.videos.map((it) => it.id);
+    const m = (await match([{ k: "s", title: pl.title, youtube_channel_id: v.channelId, youtube_video_ids: ids }])).get("s");
     if (m?.podcast_id) { c.duplicates++; return { known: true, podcast_id: m.podcast_id, how: m.how, playlist: pl }; }
-    const isNew = isWithinDays(pl.publishedAt, newDays);
-    const d = seriesDecision({ itemCount: pl.itemCount, isNewLaunch: isNew, channelKnownShows: (m?.channel_podcast_ids || []).length });
+    const dates = ev.videos.map((it) => it.publishedAt!).sort();
+    const first = ev.complete ? dates[0] : null;
+    const latest = dates[dates.length - 1];
+    // A newly made playlist can contain old episodes. Only actual episode dates establish a recent launch.
+    const isNew = isWithinDays(first, newDays) && isWithinDays(pl.publishedAt, newDays);
+    const d = seriesDecision({ itemCount: ev.videos.length, isNewLaunch: isNew, channelKnownShows: (m?.channel_podcast_ids || []).length });
     return {
-      lead_key: `ytpl:${pl.id}`, lane, title: pl.title, publisher: v.channelTitle, youtube_channel_id: v.channelId, youtube_playlist_id: pl.id, youtube_video_ids: [v.id],
+      lead_key: `ytpl:${pl.id}`, lane, title: pl.title, publisher: v.channelTitle, youtube_channel_id: v.channelId, youtube_playlist_id: pl.id, youtube_video_ids: ids,
       website_url: `https://www.youtube.com/playlist?list=${pl.id}`,
-      source_urls: [...sources, { url: `https://www.youtube.com/watch?v=${v.id}`, kind: "youtube_full_episode" }, { url: `https://www.youtube.com/playlist?list=${pl.id}`, kind: "youtube_series_playlist" }],
-      language_evidence: { ...hungarianEvidence(`${v.title} ${v.description.slice(0, 800)}`, v.audioLang), playlist_items: pl.itemCount, video_seconds: v.durationSec },
-      launch_at: pl.publishedAt, first_episode_at: v.publishedAt, latest_episode_at: v.publishedAt, episode_count: pl.itemCount, is_new_launch: isNew && d.decision === "new",
+      source_urls: [...sources, ...ids.map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, kind: "youtube_full_episode" })), { url: `https://www.youtube.com/playlist?list=${pl.id}`, kind: "youtube_series_playlist" }],
+      language_evidence: { ...hungarianEvidence(`${v.title} ${v.description.slice(0, 800)}`, v.audioLang), playlist_items: pl.itemCount, verified_full_episodes: ev.videos.length,
+        playlist_complete: ev.complete, episode_metadata: ev.videos.map((it) => ({ id: it.id, published_at: it.publishedAt, duration_seconds: it.durationSec })) },
+      launch_at: first, first_episode_at: first, latest_episode_at: latest, episode_count: ev.videos.length, is_new_launch: isNew && d.decision === "new",
       decision: d.decision, decision_reason: d.reason,
     };
   };
@@ -251,7 +274,7 @@ Deno.serve(async (req) => {
     c.detail.known_in_catalogue = known; c.detail.same_name_as_catalogue_show = sameName; c.detail.previously_decided_by_import = prev; c.detail.blocklisted = blocked;
     c.detail.unknown_feeds = leads.length; c.detail.unknown_but_older_show = olderUnknown;
     await saveLeads(leads, c);
-    return { since_ts: nowS };
+    return recentFeeds.length >= 1000 ? {} : { since_ts: nowS };
   };
 
   // ---------- lane: approved source page ----------
@@ -401,6 +424,7 @@ Deno.serve(async (req) => {
         const ok: Vid[] = [];
         for (const v of vids) {
           const rej = videoRejectReason(v, minSec);
+          if (!v.publishedAt || Date.parse(v.publishedAt) > Date.now()) { c.detail.rejected_future_or_missing_date = (c.detail.rejected_future_or_missing_date || 0) + 1; continue; }
           if (rej) { c.detail[`rejected_${rej}`] = (c.detail[`rejected_${rej}`] || 0) + 1; continue; }
           const ev = hungarianEvidence(`${v.title} ${v.description.slice(0, 800)}`, v.audioLang);
           if (ev.verdict !== "hungarian" || (v.audioLang && !isHungarianTag(v.audioLang))) { c.language_rejects++; continue; }
@@ -578,7 +602,12 @@ Deno.serve(async (req) => {
       const c = newCounters();
       let outcome: "ok" | "skipped" | "error" = "ok"; let error: string | null = null; let patch: Record<string, unknown> = {};
       const scheduled = !body.lanes?.length && !body.leads?.length;
-      if (!enabled[lane]) { outcome = "skipped"; error = "lane_disabled"; }
+      const { data: liveControls, error: controlsError } = await admin.from("app_settings").select("value").eq("key", "podcast_discovery_controls").maybeSingle();
+      const live = (liveControls?.value || {}) as any;
+      const liveEnabled = live.enabled !== false && (lane === "source_page" ? live.source_pages?.enabled !== false : lane === "youtube_search" ? live.youtube_search?.enabled === true : lane === "podcast_index" ? live.podcast_index?.enabled !== false : true);
+      const liveGuard = await checkBackgroundJobsAllowed(admin, "podcast-discovery");
+      if (controlsError || liveGuard.blocked) { outcome = "skipped"; error = "control_or_incident_guard"; }
+      else if (!enabled[lane] || !liveEnabled) { outcome = "skipped"; error = "lane_disabled"; }
       else if (Date.now() > deadline - 15000) { outcome = "skipped"; error = "time_budget"; }
       else if (scheduled && state.backoff_until && Date.parse(state.backoff_until) > Date.now()) { outcome = "skipped"; error = `backoff_until:${state.backoff_until}`; }
       let runId: string | null = null;
@@ -587,7 +616,7 @@ Deno.serve(async (req) => {
         runId = run?.id ?? null;
       }
       if (outcome === "ok") {
-        try { patch = await runners[lane](c, state); await log.beat(lane); }
+        try { patch = await runners[lane](c, state); await log.beat(lane); if (c.errors > 0) { outcome = "error"; error = "partial_lane_errors"; anyError = true; } }
         catch (e) {
           if (e instanceof LaneSkip) { outcome = "skipped"; error = errText(e); }
           else { outcome = "error"; error = errText(e); c.errors++; anyError = true; if (e instanceof LaneStop) c.detail.stop_condition = true; }
@@ -602,6 +631,13 @@ Deno.serve(async (req) => {
         else if (error !== "lane_disabled") await admin.from("podcast_discovery_runs").insert({ lane, ...row });
         const failures = outcome === "error" ? Number(state.failures || 0) + 1 : outcome === "ok" ? 0 : Number(state.failures || 0);
         const wait = outcome === "error" ? (c.detail.stop_condition ? 12 * 3_600_000 : laneBackoffMs(failures)) : 0;
+        if (outcome === "error" && failures >= 2) {
+          const runner = `podcast-discovery:${lane}`;
+          const { data: alerts } = await admin.from("queue_health_events").select("id").eq("runner", runner).eq("action", "discovery_backoff")
+            .gte("created_at", new Date(Date.now() - 86400000).toISOString()).limit(1);
+          if (!alerts?.length) await admin.from("queue_health_events").insert({ runner, action: "discovery_backoff", reason: error,
+            detail: { consecutive_failures: failures, retry_after: wait ? new Date(Date.now() + wait).toISOString() : null } });
+        }
         await admin.rpc("podcast_discovery_patch_state_v1", { p_lane: lane, p_patch: {
           ...patch, last_run_at: now, last_outcome: outcome, failures,
           ...(outcome === "ok" ? { last_success_at: now, last_error: null, backoff_until: null } : {}),
