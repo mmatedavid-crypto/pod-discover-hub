@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  DISCOVERY_SOURCES, exactTitleFeeds, extractPageLeads, hungarianEvidence, isHungarianTag, isWithinDays, laneBackoffMs, launchMarker,
+  DISCOVERY_SOURCES, exactTitleFeeds, extractPageLeads, htmlToLinkList, hungarianEvidence, isHungarianTag, isWithinDays, laneBackoffMs, launchMarker,
   normTitle, parseIsoDuration, pickSeriesPlaylist, rssDecision, rssKey, seriesDecision, videoRejectReason,
 } from "../../supabase/functions/_shared/podcast-discovery";
 
@@ -87,6 +87,17 @@ describe("source pages", () => {
     expect(ex.spotifyIds.sort()).toEqual(["6okGwmAsruNcqcsSijyVx7", "7AWr485v5yP2puwEDpD88i"]);
     expect(ex.appleIds).toEqual(["1888096167"]);
     expect(JSON.stringify(ex)).not.toContain("evil.example");
+  });
+  it("reads server-rendered HTML links, resolves relative ones and drops scripts and non-web links", () => {
+    const html = `<script>var a = '<a href="https://evil.example/x">x</a>';</script>
+      <a class="showc" href="/podcast/autobutik/"><img src="a.jpg"><strong>Aut&oacute;butik &amp; t&#225;rsai</strong></a>
+      <a href="javascript:alert(1)">bad</a><a href="mailto:a@b.hu">mail</a>
+      <a class="showc" href="https://betone.hu/podcast/logo-only/"><span>Original</span></a>`;
+    const p = htmlToLinkList(html, "https://betone.hu/podcast/");
+    expect(p.links).toEqual(["https://betone.hu/podcast/autobutik/", "https://betone.hu/podcast/logo-only/"]);
+    const ex = extractPageLeads(p.markdown, p.links, betone);
+    expect(ex.shows.map((s) => s.slug)).toEqual(["autobutik"]);
+    expect(ex.shows[0].title).toBe("Autóbutik & társai");
   });
   it("only the four approved pages exist, all https", () => {
     expect(DISCOVERY_SOURCES.map((s) => s.url)).toEqual(["https://betone.hu/podcast/", "https://betonenetwork.hu/", "https://vxp.hu/podcast.html", "https://studio.betone.hu/"]);

@@ -116,7 +116,7 @@ export function extractPageLeads(markdown: string, links: string[], source: Disc
       const slug = sm[1];
       if ((source.excludeSlugs || []).includes(slug)) continue;
       const title = cleanLinkText(m[1]);
-      if (title.length < 2 || title.length > 120 || shows.has(slug)) continue;
+      if (title.length < 2 || title.length > 120 || /^original$/i.test(title) || shows.has(slug)) continue;
       shows.set(slug, { title, url: m[2], slug });
     }
   }
@@ -165,4 +165,31 @@ export function isWithinDays(iso: string | number | null | undefined, days: numb
   if (iso == null || iso === "") return false;
   const t = typeof iso === "number" ? iso : Date.parse(iso);
   return Number.isFinite(t) && t <= now + 86_400_000 && now - t <= days * 86_400_000;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ", ndash: "–", mdash: "—", hellip: "…",
+  aacute: "á", eacute: "é", iacute: "í", oacute: "ó", ouml: "ö", odblac: "ő", uacute: "ú", uuml: "ü", udblac: "ű",
+  Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Ouml: "Ö", Odblac: "Ő", Uacute: "Ú", Uuml: "Ü", Udblac: "Ű" };
+function decodeEntities(t: string): string {
+  return t.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 31 && n < 0x10ffff ? String.fromCodePoint(n) : " "; }
+    return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/** Server-rendered HTML of an approved page → the same link list the extractor reads. Only http(s) links survive. */
+export function htmlToLinkList(html: string, baseUrl: string): { markdown: string; links: string[] } {
+  const body = String(html || "").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/gi, " ");
+  const re = /<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const lines: string[] = []; const links: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(body)) !== null && links.length < 3000) {
+    let url: URL;
+    try { url = new URL(decodeEntities(m[1].trim()), baseUrl); } catch { continue; }
+    if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+    const text = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/[\[\]()]/g, " ").replace(/\s+/g, " ").trim();
+    links.push(url.toString());
+    lines.push(`[${text}](${url.toString()})`);
+  }
+  return { markdown: lines.join("\n"), links };
 }

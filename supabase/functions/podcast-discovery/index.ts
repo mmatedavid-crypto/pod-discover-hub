@@ -1,7 +1,7 @@
 // Private discovery of NEW Hungarian shows (not YouTube pairing of known shows).
 // Lanes, each bounded and independently measured in podcast_discovery_runs:
 //   podcast_index  – Podcast Index recent Hungarian feeds + newly added feeds (incremental cursor)
-//   source_page    – one approved studio/network portfolio page per run (deterministic link parsing, no AI)
+//   source_page    – one approved studio/network portfolio page per run (direct fetch, deterministic link parsing, no AI)
 //   youtube_search – a few launch-term searches per day, counted in the scout's own daily counter and cap
 //   announcement   – owner-supplied launch announcements, verified against the real pages / videos
 //   ingest         – hands RSS leads to the existing staging pipeline and reads back its decision
@@ -15,7 +15,7 @@ import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { runLog } from "../_shared/runner-run-log.ts";
 import { assertPublicHttpUrl, safePublicFetch } from "../_shared/safe-public-fetch.ts";
 import {
-  DEFAULT_LAUNCH_TERMS, DISCOVERY_SOURCES, exactTitleFeeds, extractPageLeads, hungarianEvidence, isHungarianTag, isWithinDays,
+  DEFAULT_LAUNCH_TERMS, DISCOVERY_SOURCES, exactTitleFeeds, extractPageLeads, htmlToLinkList, hungarianEvidence, isHungarianTag, isWithinDays,
   laneBackoffMs, launchMarker, normTitle, parseIsoDuration, pickSeriesPlaylist, rssDecision, rssKey, seriesDecision, videoRejectReason,
   type PlaylistRef,
 } from "../_shared/podcast-discovery.ts";
@@ -336,24 +336,21 @@ Deno.serve(async (req) => {
     const idx = clamp(state.idx, 0, 1_000_000, 0);
     const src = body.source_id ? DISCOVERY_SOURCES.find((s) => s.id === body.source_id) : DISCOVERY_SOURCES[idx % DISCOVERY_SOURCES.length];
     if (!src) throw new Error("unapproved_source");
-    const key = Deno.env.get("FIRECRAWL_API_KEY");
-    if (!key) throw new LaneStop("firecrawl_not_configured");
-    await assertPublicHttpUrl(src.url);
+    // The approved pages are server-rendered: they are read directly (no paid scraper, no AI), only from the fixed list above.
     let r: Response;
     try {
-      r = await fetch("https://api.firecrawl.dev/v2/scrape", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ url: src.url, formats: ["markdown", "links"], onlyMainContent: false }), signal: AbortSignal.timeout(45000) });
-    } catch { c.detail.http.firecrawl = "network_error"; throw new Error("firecrawl_network_error"); }
-    c.detail.http.firecrawl = r.status; c.detail.source = src.id;
-    if (r.status === 401 || r.status === 402 || r.status === 429) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new LaneStop(`firecrawl_http_${r.status}`); }
-    if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new Error(`firecrawl_http_${r.status}`); }
-    const j = await r.json();
+      r = await safePublicFetch(src.url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; PodiverzumBot/1.0; +https://podiverzum.hu)", Accept: "text/html" }, signal: AbortSignal.timeout(25000) }, 3);
+    } catch (e) { c.detail.http.page = "network_error"; throw new Error(`source_page_fetch_failed:${errText(e)}`); }
+    c.detail.http.page = r.status; c.detail.source = src.id;
+    if (r.status === 403 || r.status === 429) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new LaneStop(`source_page_http_${r.status}`); }
+    if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new Error(`source_page_http_${r.status}`); }
+    const html = (await r.text()).slice(0, 1_500_000);
     c.pages_fetched = 1;
-    c.detail.page_http = j?.data?.metadata?.statusCode ?? null;
-    const md = String(j?.data?.markdown || "").slice(0, 400_000);
-    const ex = extractPageLeads(md, Array.isArray(j?.data?.links) ? j.data.links.slice(0, 2000).map(String) : [], src);
+    const page = htmlToLinkList(html, src.url);
+    const md = page.markdown;
+    const ex = extractPageLeads(md, page.links, src);
     c.scanned = ex.shows.length + ex.spotifyIds.length + ex.appleIds.length;
-    c.detail.page_chars = md.length; c.detail.shows_listed = ex.shows.length; c.detail.spotify_shows = ex.spotifyIds.length; c.detail.apple_shows = ex.appleIds.length;
+    c.detail.page_bytes = html.length; c.detail.links_on_page = page.links.length; c.detail.shows_listed = ex.shows.length; c.detail.spotify_shows = ex.spotifyIds.length; c.detail.apple_shows = ex.appleIds.length;
     const host = new URL(src.url).hostname.replace(/^www\./, "");
     const cands = [
       ...ex.shows.map((s) => ({ k: `web:${host}:${s.slug}`, title: s.title, _lead: { title: s.title, website_url: s.url } })),
