@@ -11832,6 +11832,272 @@ export type Database = {
           },
         ]
       }
+      podcast_discovery_leads: {
+        Row: {
+          apple_id: number | null
+          attempts: number
+          created_at: string
+          decided_at: string
+          decision: string
+          decision_reason: string | null
+          episode_count: number | null
+          first_episode_at: string | null
+          first_seen_at: string
+          id: string
+          is_new_launch: boolean
+          known_podcast_id: string | null
+          lane: string
+          language_evidence: NonNullable<Json>
+          last_error: string | null
+          last_seen_at: string
+          latest_episode_at: string | null
+          launch_at: string | null
+          lead_key: string
+          next_attempt_at: string | null
+          pi_id: number | null
+          publisher: string | null
+          rss_url: string | null
+          rss_url_norm: string | null
+          source_urls: NonNullable<Json>
+          spotify_id: string | null
+          staging_id: string | null
+          title: string
+          title_norm: string
+          updated_at: string
+          website_url: string | null
+          youtube_channel_id: string | null
+          youtube_playlist_id: string | null
+          youtube_video_ids: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          apple_id?: number | null
+          attempts?: number
+          created_at?: string
+          decided_at?: string
+          decision: string
+          decision_reason?: string | null
+          episode_count?: number | null
+          first_episode_at?: string | null
+          first_seen_at?: string
+          id?: string
+          is_new_launch?: boolean
+          known_podcast_id?: string | null
+          lane: string
+          language_evidence?: NonNullable<Json>
+          last_error?: string | null
+          last_seen_at?: string
+          latest_episode_at?: string | null
+          launch_at?: string | null
+          lead_key: string
+          next_attempt_at?: string | null
+          pi_id?: number | null
+          publisher?: string | null
+          rss_url?: string | null
+          rss_url_norm?: string | null
+          source_urls?: NonNullable<Json>
+          spotify_id?: string | null
+          staging_id?: string | null
+          title: string
+          title_norm?: string
+          updated_at?: string
+          website_url?: string | null
+          youtube_channel_id?: string | null
+          youtube_playlist_id?: string | null
+          youtube_video_ids?: string[]
+        }
+        Update: {
+          apple_id?: number | null
+          attempts?: number
+          created_at?: string
+          decided_at?: string
+          decision?: string
+          decision_reason?: string | null
+          episode_count?: number | null
+          first_episode_at?: string | null
+          first_seen_at?: string
+          id?: string
+          is_new_launch?: boolean
+          known_podcast_id?: string | null
+          lane?: string
+          language_evidence?: NonNullable<Json>
+          last_error?: string | null
+          last_seen_at?: string
+          latest_episode_at?: string | null
+          launch_at?: string | null
+          lead_key?: string
+          next_attempt_at?: string | null
+          pi_id?: number | null
+          publisher?: string | null
+          rss_url?: string | null
+          rss_url_norm?: string | null
+          source_urls?: NonNullable<Json>
+          spotify_id?: string | null
+          staging_id?: string | null
+          title?: string
+          title_norm?: string
+          updated_at?: string
+          website_url?: string | null
+          youtube_channel_id?: string | null
+          youtube_playlist_id?: string | null
+          youtube_video_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "podcast_discovery_leads_known_podcast_id_fkey"
+            columns: ["known_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_discovery_leads_known_podcast_id_fkey"
+            columns: ["known_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_discovery_leads_known_podcast_id_fkey"
+            columns: ["known_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_discovery_leads_known_podcast_id_fkey"
+            columns: ["known_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_discovery_leads_known_podcast_id_fkey"
+            columns: ["known_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_discovery_leads_known_podcast_id_fkey"
+            columns: ["known_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+        ]
+      }
+      podcast_discovery_lease: {
+        Row: {
+          acquired_at: string
+          id: boolean
+          locked_until: string
+          owner: string
+        }
+        ComputedFields: never
+        Insert: {
+          acquired_at?: string
+          id?: boolean
+          locked_until: string
+          owner: string
+        }
+        Update: {
+          acquired_at?: string
+          id?: boolean
+          locked_until?: string
+          owner?: string
+        }
+        Relationships: []
+      }
+      podcast_discovery_runs: {
+        Row: {
+          detail: NonNullable<Json>
+          duplicates: number
+          eligible_imports: number
+          error: string | null
+          errors: number
+          finished_at: string | null
+          id: string
+          lane: string
+          language_rejects: number
+          leads_saved: number
+          outcome: string
+          pages_fetched: number
+          scanned: number
+          started_at: string
+          truly_new: number
+          youtube_other_units: number
+          youtube_searches: number
+        }
+        ComputedFields: never
+        Insert: {
+          detail?: NonNullable<Json>
+          duplicates?: number
+          eligible_imports?: number
+          error?: string | null
+          errors?: number
+          finished_at?: string | null
+          id?: string
+          lane: string
+          language_rejects?: number
+          leads_saved?: number
+          outcome?: string
+          pages_fetched?: number
+          scanned?: number
+          started_at?: string
+          truly_new?: number
+          youtube_other_units?: number
+          youtube_searches?: number
+        }
+        Update: {
+          detail?: NonNullable<Json>
+          duplicates?: number
+          eligible_imports?: number
+          error?: string | null
+          errors?: number
+          finished_at?: string | null
+          id?: string
+          lane?: string
+          language_rejects?: number
+          leads_saved?: number
+          outcome?: string
+          pages_fetched?: number
+          scanned?: number
+          started_at?: string
+          truly_new?: number
+          youtube_other_units?: number
+          youtube_searches?: number
+        }
+        Relationships: []
+      }
+      podcast_discovery_youtube_reservations: {
+        Row: {
+          id: number
+          other_units: number
+          owner: string
+          quota_day: string
+          reserved_at: string
+          searches: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: never
+          other_units?: number
+          owner: string
+          quota_day: string
+          reserved_at?: string
+          searches?: number
+        }
+        Update: {
+          id?: never
+          other_units?: number
+          owner?: string
+          quota_day?: string
+          reserved_at?: string
+          searches?: number
+        }
+        Relationships: []
+      }
       podcast_email_subscriptions: {
         Row: {
           created_at: string
@@ -16647,6 +16913,10 @@ export type Database = {
         Args: { _lane: string; _seconds: number }
         Returns: string
       }
+      acquire_podcast_discovery_run_v1: {
+        Args: { p_owner: string; p_seconds: number }
+        Returns: boolean
+      }
       acquire_youtube_scout_run_v1: {
         Args: { p_owner: string; p_seconds: number }
         Returns: boolean
@@ -18231,6 +18501,10 @@ export type Database = {
       normalize_entity_alias: { Args: { input: string }; Returns: string }
       normalize_podcast_title: { Args: { s: string }; Returns: string }
       normalize_rss_url: { Args: { _url: string }; Returns: string }
+      note_youtube_discovery_search_block_v1: {
+        Args: { p_owner: string; p_reason: string }
+        Returns: boolean
+      }
       org_brand_key_v1: { Args: { _normalized: string }; Returns: string }
       org_name_key_v1: { Args: { _s: string }; Returns: string }
       org_quality_hold_verdict_v1: {
@@ -18513,6 +18787,22 @@ export type Database = {
         }
         Returns: Json
       }
+      podcast_discovery_match_known_v1: {
+        Args: { p_candidates: Json }
+        Returns: Json
+      }
+      podcast_discovery_patch_state_v1: {
+        Args: { p_lane: string; p_patch: Json }
+        Returns: Json
+      }
+      podcast_discovery_sync_staged_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      podcast_discovery_upsert_leads_v1: {
+        Args: { p_leads: Json }
+        Returns: Json
+      }
       podcast_embed_due_v2: {
         Args: { _refresh_days?: number; _version?: number }
         Returns: {
@@ -18744,6 +19034,10 @@ export type Database = {
         Args: { _lane: string; _token: string }
         Returns: undefined
       }
+      release_podcast_discovery_run_v1: {
+        Args: { p_owner: string }
+        Returns: undefined
+      }
       release_stale_person_mention_claims_v1: {
         Args: { _dry_run?: boolean }
         Returns: Json
@@ -18784,6 +19078,10 @@ export type Database = {
       reserve_search_quality_cost_v1: {
         Args: { p_amount: number; p_run_id: string }
         Returns: boolean
+      }
+      reserve_youtube_discovery_units_v1: {
+        Args: { p_other: number; p_owner: string; p_searches: number }
+        Returns: Json
       }
       resolve_canonical_entity_alias: {
         Args: { p_alias: string; p_entity_kind: string }
