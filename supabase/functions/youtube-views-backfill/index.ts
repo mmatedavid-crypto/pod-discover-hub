@@ -1,12 +1,14 @@
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // youtube-views-backfill — refreshes youtube_view_count on confirmed episode_youtube_links
-// Batches 50 video IDs per YouTube Data API videos.list call (very cheap on quota: 1 unit/call).
+// Batches ≤50 video IDs per videos.batchGetStats call (statistics-only quota, 1 unit/call).
+// No videos.list fallback; a video the API omits keeps its stored count.
+import { fetchVideoViewCounts } from "../_shared/youtube-batch-stats.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const YT_KEY = Deno.env.get("YOUTUBE_API_KEY")!;
+const YT_KEY = Deno.env.get("YOUTUBE_API_KEY");
 
 Deno.serve(async (req) => {
   { const denied = await denyUntrustedCaller(req, "youtube-views-backfill"); if (denied) return denied; }
@@ -43,49 +45,39 @@ Deno.serve(async (req) => {
 
     let updated = 0;
     let notFound = 0;
+    let invalid = 0;
+    let apiCalls = 0;
+    let lastError = "";
 
     for (let i = 0; i < videoIds.length; i += 50) {
       const chunk = videoIds.slice(i, i + 50);
-      const url = `https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${chunk.join(",")}&key=${YT_KEY}`;
-      const r = await fetch(url);
-      if (!r.ok) {
-        const txt = await r.text();
-        console.error("yt videos.list failed", r.status, txt.slice(0, 300));
-        if (r.status === 403) {
-          return json({ ok: false, error: "youtube_quota_or_auth", status: 403, body: txt.slice(0, 300) }, 500);
+      const res = await fetchVideoViewCounts(chunk, YT_KEY);
+      apiCalls++;
+      if (!res.ok) {
+        lastError = res.error; // sanitized: status + reason only, never the key or URL
+        console.error("yt batchGetStats failed", res.error);
+        if (res.stop) {
+          return json({ ok: false, error: "youtube_quota_or_auth", status: res.status, detail: res.error, processed: i, updated, api_calls: apiCalls, mode }, 500);
         }
         continue;
       }
-      const j = await r.json();
-      const items: any[] = j?.items || [];
-      const seen = new Set<string>();
-      const updates: Array<{ id: string; views: number }> = [];
-      for (const it of items) {
-        seen.add(it.id);
-        const views = Number(it.statistics?.viewCount || 0);
-        updates.push({ id: byVid.get(it.id)!, views });
-      }
-      // batch update
-      for (const u of updates) {
+      // Real counts only (0 is a real count). The link must still be the same confirmed pair.
+      for (const [vid, views] of res.views) {
         const { error: upErr } = await sb
           .from("episode_youtube_links")
-          .update({ youtube_view_count: u.views, metadata_refreshed_at: new Date().toISOString() })
-          .eq("id", u.id);
+          .update({ youtube_view_count: views, metadata_refreshed_at: new Date().toISOString() })
+          .eq("id", byVid.get(vid)!)
+          .eq("status", "confirmed")
+          .eq("youtube_video_id", vid);
         if (!upErr) updated++;
       }
-      // Mark not-found videos (deleted/private) so we don't refetch forever
-      for (const vid of chunk) {
-        if (!seen.has(vid)) {
-          notFound++;
-          await sb
-            .from("episode_youtube_links")
-            .update({ youtube_view_count: 0, metadata_refreshed_at: new Date().toISOString() })
-            .eq("id", byVid.get(vid)!);
-        }
-      }
+      // Omitted (deleted/private) or unusable counts: nothing is written — no made-up
+      // zero, the stored count stays, and the row is not marked as freshly measured.
+      notFound += res.missing.length;
+      invalid += res.invalid.length;
     }
 
-    return json({ ok: true, processed: videoIds.length, updated, not_found: notFound, mode });
+    return json({ ok: true, processed: videoIds.length, updated, not_found: notFound, invalid, api_calls: apiCalls, last_error: lastError, mode });
   } catch (e: any) {
     console.error("youtube-views-backfill error", e);
     return json({ ok: false, error: String(e?.message || e) }, 500);
