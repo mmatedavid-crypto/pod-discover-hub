@@ -785,6 +785,15 @@ const Index = () => {
           </section>
         )}
 
+        <section className="rounded-xl border border-border bg-card/60 px-5 py-4 sm:px-6" aria-labelledby="hirekx-home-heading">
+          <h2 id="hirekx-home-heading" className="text-lg font-semibold">A hírektől a mélyebb beszélgetésekig</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Az aktuális eseményekről a partnerünk, a{" "}
+            <a href="https://hirekx.hu/" className="font-medium text-primary underline-offset-4 hover:underline">HIREKX.hu</a>{" "}
+            több forrásból összegyűjtött hírei tájékoztatnak. A Podiverzumon pedig megtalálod a kapcsolódó podcastbeszélgetéseket.
+          </p>
+        </section>
+
         {lightEps.length > 0 && (
           <section>
             <div className="flex items-end justify-between mb-4">

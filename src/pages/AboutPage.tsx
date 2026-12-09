@@ -200,6 +200,13 @@ export default function AboutPage() {
           melyeket részletesen feldolgozunk és összekapcsolunk.
         </p>
 
+        <h2 id="partnerek" className="mt-10 text-xl font-semibold scroll-mt-24">Partnereink</h2>
+        <p>
+          Partnerünk a{" "}
+          <a href="https://hirekx.hu/" className="text-primary hover:underline">HIREKX.hu</a>, amely több hírforrásból gyűjti össze az aktuális eseményeket.
+          A két szolgáltatás kiegészíti egymást: a HIREKX-en követheted a friss híreket, a Podiverzumon pedig podcastokban mélyülhetsz el a témákban.
+        </p>
+
         <h2 className="mt-10 text-xl font-semibold">Sajtó</h2>
         <p>
           A magyar podcastpiac alakulásáról és a Podiverzumról az MTI is beszámolt.

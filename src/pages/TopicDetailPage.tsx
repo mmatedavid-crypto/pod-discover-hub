@@ -298,6 +298,16 @@ export default function TopicDetailPage() {
       </section>
 
       <div className="container mx-auto py-10 max-w-5xl space-y-12">
+        {topic.slug === "mesterseges-intelligencia" && topic.is_indexable !== false && (
+          <section className="rounded-xl border border-border bg-card/60 px-5 py-4">
+            <h2 className="text-lg font-semibold">Aktuális hírek a témában</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              A mesterséges intelligenciával kapcsolatos friss fejleményeket partnerünk{" "}
+              <a href="https://hirekx.hu/tag/mesterseges-intelligencia" className="font-medium text-primary hover:underline">HIREKX.hu</a>{" "}
+              tematikus hírgyűjtő oldalán követheted.
+            </p>
+          </section>
+        )}
         {newest.length > 0 && (
           <section>
             <h2 className="text-xl font-semibold mb-3">Friss epizódok</h2>
