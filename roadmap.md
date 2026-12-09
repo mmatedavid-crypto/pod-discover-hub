@@ -208,3 +208,10 @@
 - [x] Paginated annual archives (no 200 cap, 100/page, `/podcast/:slug/epizodok/:year/oldal/:page`, strict 404 on invalid/out-of-range, sitemap indexed archives via scheduled `refresh-sitemap`)
 - [x] 10-show active title + latest episode trial with React/prerender/JSON-LD parity and real player CTA (controls & Öt excluded)
 - [ ] Web bundle publish and production Cloudflare Worker release (handled by owner)
+
+## Summary, episode image and Heti (2026-12-08; review follow-up 2026-12-09)
+- [x] Store summaries without the 280-character cut; one-time restore drain completed and unscheduled itself. 41,940 backups, of which 16,224 recorded generating-job hashes were verified. 180 later successful SEO jobs read back, zero ellipsis endings.
+- [x] Review fixes: sentence-initial names, single-digit numbers, short and headline quotations; original-image mode in episode cover and same cover in crawler HTML. 26 targeted tests pass; browser and deployed prerender match; both affected functions deployed.
+- [ ] Legacy restoration provenance: 25,590 exact-output-only and 126 state-only restorations lack a recorded generating-job source hash; these are NOT hash-verified. Requires source reconciliation or guarded rollback, not a claim that the full provenance requirement is complete.
+- [ ] Heti pilot final publication: the previously published pilot currently reads back as draft (2026-12-09). Do not overwrite a subsequent publication decision without checking it.
+- [ ] Website publication: original-image mode is verified in preview, not published to the website. Waiting on normal website publication.
