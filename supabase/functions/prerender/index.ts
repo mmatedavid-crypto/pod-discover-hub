@@ -713,6 +713,7 @@ async function buildHome(supabase: ReturnType<typeof createClient>) {
 <nav aria-label="Böngészés a podcastok között"><ul>${discoveryLinks}</ul></nav>
 ${categoryLinks ? `<nav aria-label="Válassz podcast kategóriát"><ul>${categoryLinks}</ul></nav>` : ""}
 ${trendingItems.length ? `<section><h2>Most érdemes meghallgatni</h2><ul>${renderItems(trendingItems)}</ul></section>` : ""}
+<section><h2>A hírektől a mélyebb beszélgetésekig</h2><p>Az aktuális eseményekről a partnerünk, a <a href="https://hirekx.hu/">HIREKX.hu</a> több forrásból összegyűjtött hírei tájékoztatnak. A Podiverzumon pedig megtalálod a kapcsolódó podcastbeszélgetéseket.</p></section>
 ${evergreenItems.length ? `<section><h2>Időtálló epizódok</h2><ul>${renderItems(evergreenItems)}</ul></section>` : ""}
 </main>`,
     })),
@@ -1853,7 +1854,7 @@ async function buildPerson(
       // Empty page: still reachable, indexed only with a profile or existing Google visits.
       noindex: noindex || emptyThin,
       bodyHtml: `<header><h1>${esc(person.name)}</h1>${person.disambiguation_label ? `<p>${esc(person.disambiguation_label)}</p>` : ""}<p>${esc(copy.intro)}</p>${bio ? `<p>${esc(truncate(bio, 600))}</p>` : ""}</header>
-<main>${eps.length
+<main>${person.id === "67e078d8-a704-4236-bfac-201923b15ae8" && person.is_indexable !== false ? `<section><h2>Kapcsolódó aktuális hírek</h2><p>Ruff Bálinttal kapcsolatos hírek partnerünk, a <a href="https://hirekx.hu/tag/ruff-balint">HIREKX.hu</a> hírgyűjtő oldalán.</p></section>` : ""}${eps.length
   ? `<h2>Epizódok, amelyekben ${esc(person.name)} ${esc(relation)}</h2><p>${totalEpisodes} ellenőrzött vagy megbízható epizód${totalEpisodes > eps.length ? `, ebből a ${eps.length} legrelevánsabb` : ""}.</p><ul>${html}</ul>`
   : `<h2>Még nincs ellenőrzött epizód</h2><p>${esc(person.name)} nevét a katalógus ismeri, de egyetlen epizódnál sem igazolt még, hogy róla van szó — azonos nevű emberek miatt csak ellenőrzött kapcsolatot mutatunk.</p><p><a href="${SITE}/kereses?q=${encodeURIComponent(`"${person.name}"`)}" rel="nofollow">Keresés pontos névre</a></p>`}
 ${showsHtml}
@@ -1980,7 +1981,7 @@ async function buildTopic(
       noindex: topic.is_indexable === false,
       bodyHtml: `<header><h1>${esc(topic.name)}</h1>${topicIntroHtml}</header>
 ${topicFaqList.length ? `<section><h2>Gyakori kérdések</h2>${topicFaqList.map((f: any) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join("")}</section>` : ""}
-<main><h2>Epizódok</h2><ul>${html}</ul>
+<main>${topic.slug === "mesterseges-intelligencia" && topic.is_indexable !== false ? `<section><h2>Aktuális hírek a témában</h2><p>A mesterséges intelligenciával kapcsolatos friss fejleményeket partnerünk <a href="https://hirekx.hu/tag/mesterseges-intelligencia">HIREKX.hu</a> tematikus hírgyűjtő oldalán követheted.</p></section>` : ""}<h2>Epizódok</h2><ul>${html}</ul>
 ${showsHtml}
 ${siblingsHtml}
 <nav><a href="${SITE}/temak">Összes téma</a> · <a href="${SITE}/temak/abc">Téma A–Z</a> · <a href="${SITE}/podcastok">Magyar podcastok</a></nav></main>`,
@@ -3511,6 +3512,8 @@ function buildAboutPage() {
 <h2>Státusz</h2>
 <p>A Podiverzum jelenleg <strong>nyilvános bétában</strong> működik — bárki szabadon használhatja, de még aktív fejlesztés alatt áll.</p>
 <p>A katalógus napról napra bővül. A kereső, a rangsorolás és a tematikus oldalak folyamatosan javulnak, ahogy egyre több podcast epizód kerül az indexünkbe, melyeket részletesen feldolgozunk és összekapcsolunk.</p>
+<h2 id="partnerek">Partnereink</h2>
+<p>Partnerünk a <a href="https://hirekx.hu/">HIREKX.hu</a>, amely több hírforrásból gyűjti össze az aktuális eseményeket. A két szolgáltatás kiegészíti egymást: a HIREKX-en követheted a friss híreket, a Podiverzumon pedig podcastokban mélyülhetsz el a témákban.</p>
 <h2>Sajtó</h2>
 <p>A magyar podcastpiac alakulásáról és a Podiverzumról az MTI is beszámolt.</p>
 <p><a href="${SITE}/sajto">Megnézem a sajtómegjelenéseket →</a></p>
