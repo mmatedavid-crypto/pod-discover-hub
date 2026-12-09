@@ -280,12 +280,42 @@ Deno.serve(async (req) => {
           const prov = (job as any).__prov as SeoInputProvenance | null;
           const used = seoUsedCleanHash(prov);
           const independent = seoPrimary(prov) === "transcript" && !used;
+          if (independent && job.result?.summary_repair) {
+            // A summary repair is tied to a clean-text version; a transcript-primary run is not.
+            await admin.from("ai_enrichment_jobs").update({
+              status: "done", completed_at: new Date().toISOString(), cost_usd: 0, locked_until: null,
+              last_error: "summary_repair_skip_no_clean_provenance_no_ai_call",
+            }).eq("id", job.id);
+            skipped++;
+            return;
+          }
           if (!independent) {
             const { data: ds } = await admin.from("episode_derivation_state").select("seo_status, seo_hash, clean_hash").eq("episode_id", job.target_id).maybeSingle();
+            // Summary repair (one shortened summary, queued by enqueue_ai_summary_repair_v1): the only job
+            // allowed past the same-version guard, and only while the shortened text, the clean-text
+            // version and an unprotected state still hold. Checked again under lock at write time.
+            const repairExpected = typeof job.result?.summary_repair?.expected_summary === "string" ? job.result.summary_repair.expected_summary as string : null;
+            if (repairExpected !== null) {
+              const { data: cur } = await admin.from("episodes").select("ai_summary").eq("id", job.target_id).maybeSingle();
+              const why = !used ? "no_clean_provenance"
+                : (cur as any)?.ai_summary !== repairExpected ? "summary_changed"
+                : ds && !["current", "awaiting_initial"].includes(String(ds.seo_status)) ? "protected_state"
+                : ds && ds.clean_hash !== used ? "source_changed"
+                : null;
+              if (why) {
+                await admin.from("ai_enrichment_jobs").update({
+                  status: "done", completed_at: new Date().toISOString(), cost_usd: 0, locked_until: null,
+                  last_error: `summary_repair_skip_${why}_no_ai_call`,
+                }).eq("id", job.id);
+                skipped++;
+                return;
+              }
+              (job as any).__repair_expected = repairExpected;
+            }
             const settled = ds && ["current", "not_applicable", "blocked"].includes(String(ds.seo_status)) && ds.seo_hash && ds.seo_hash === ds.clean_hash;
             // Same version already current (and this is not a transcript upgrade) → a second run is a no-op.
             const sameVersionDone = settled && used === ds.clean_hash && ds.seo_status === "current" && seoPrimary(prov) !== "transcript";
-            if (settled && (used !== ds.clean_hash || sameVersionDone)) {
+            if (settled && (used !== ds.clean_hash || sameVersionDone) && (job as any).__repair_expected == null) {
               await admin.from("ai_enrichment_jobs").update({
                 status: "done", completed_at: new Date().toISOString(), cost_usd: 0, locked_until: null,
                 last_error: sameVersionDone ? "already_current_same_version_no_ai_call" : "superseded_by_current_version_no_ai_call",
@@ -418,7 +448,14 @@ Deno.serve(async (req) => {
           // failed write throws (job retried), it is never marked done. Entity arrays are
           // written only to episodes without entity extraction (evidence entities kept).
           const prov = (job as any).__prov as SeoInputProvenance | null;
-          const { data: applied, error: applyErr } = await admin.rpc("apply_episode_seo_result_v1", {
+          const repairExpected = (job as any).__repair_expected as string | undefined;
+          const { data: applied, error: applyErr } = repairExpected != null
+            // Summary repair writes the summary only (expected-text + clean-text version CAS, backup kept).
+            ? await admin.rpc("apply_episode_summary_repair_v1", {
+              p_episode_id: job.target_id, p_job_id: job.id, p_used_hash: seoUsedCleanHash(prov),
+              p_expected: repairExpected, p_new: ai_summary,
+            })
+            : await admin.rpc("apply_episode_seo_result_v1", {
             p_episode_id: job.target_id,
             p_used_hash: seoUsedCleanHash(prov),
             p_primary: seoPrimary(prov),
@@ -433,7 +470,7 @@ Deno.serve(async (req) => {
           (job as any).__applied = applied;
           // If a real (non-mul) language is detected for the episode and it disagrees with
           // the parent podcast's tag, fix the parent. Handles both wrong-EN→other AND wrong-HU→EN.
-          if (detectedLang && detectedLang !== "mul" && !isAcceptedHungarian(epPodcastMeta)) {
+          if (repairExpected == null && detectedLang && detectedLang !== "mul" && !isAcceptedHungarian(epPodcastMeta)) {
             const { data: ep } = await admin.from("episodes").select("podcast_id").eq("id", job.target_id).maybeSingle();
             if (ep?.podcast_id) {
               const { data: parent } = await admin.from("podcasts").select("language").eq("id", ep.podcast_id).maybeSingle();
@@ -450,7 +487,8 @@ Deno.serve(async (req) => {
           completed_at: new Date().toISOString(),
           model, cost_usd: cost, input_tokens: inTok, output_tokens: outTok,
           result: { ...job.result, parsed, input_provenance: (job as any).__prov ?? job.result?.input_provenance ?? null, applied: (job as any).__applied ?? null },
-          last_error: (job as any).__applied === "superseded" ? "superseded_by_newer_version" : null,
+          last_error: (job as any).__applied === "superseded" ? "superseded_by_newer_version"
+            : (job as any).__repair_expected != null && String((job as any).__applied).startsWith("skip") ? `summary_repair_${(job as any).__applied}` : null,
         }).eq("id", job.id);
 
         succeeded++;

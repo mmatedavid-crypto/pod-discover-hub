@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { normalizeSummary, sentenceExcerpt } from "../../supabase/functions/_shared/summary-text";
+import { legacyTrim280, normalizeSummary, sentenceExcerpt } from "../../supabase/functions/_shared/summary-text";
 import { selectEpisodeEditorialImage } from "../../supabase/functions/_shared/episode-editorial-image";
 import { readImageDimensions } from "../../supabase/functions/_shared/image-dimensions";
 import { pickEpisodeDescription, pickEpisodeFullSummary } from "@/lib/episodeText";
@@ -105,5 +105,28 @@ describe("episode cover original image mode", () => {
     expect(img.getAttribute("src")).toBe(url);
     expect(img.getAttribute("srcset")).toBeNull();
     cleanup();
+  });
+});
+
+// Mirrors public.seo_legacy_trim_280_v2 (same vectors asserted in supabase/tests/ai_summary_repair.sql).
+describe("retired 280 cut is reproduced in UTF-16 units", () => {
+  const W = "Ez egy hosszabb magyar mondat, amely az epizód tartalmát foglalja össze részletesen. ";
+  it("counts emoji as two units, so the cut lands earlier than a character count would", () => {
+    const out = legacyTrim280(("🎧 műsor ").repeat(20) + W.repeat(3));
+    expect(out.length).toBe(272);
+    expect([...out].length).toBe(252);
+    expect(out.endsWith("…")).toBe(true);
+  });
+  it("matches the plain and leading-emoji reference lengths", () => {
+    expect(legacyTrim280(W.repeat(5)).length).toBe(278);
+    expect([...legacyTrim280("🎧🎙️ " + W.repeat(5))].length).toBe(275);
+    expect(legacyTrim280("Első\u00a0rész\u2003második " + W.repeat(5)).startsWith("Első rész második ")).toBe(true);
+  });
+  it("a cut through an emoji leaves an unpaired half that can never be a stored summary", () => {
+    const out = legacyTrim280("x".repeat(279) + "😀 folytatás következik még");
+    expect(/[\ud800-\udbff](?![\udc00-\udfff])/.test(out)).toBe(true);
+  });
+  it("leaves short text untouched", () => {
+    expect(legacyTrim280("  Rövid   szöveg. ")).toBe("Rövid szöveg.");
   });
 });

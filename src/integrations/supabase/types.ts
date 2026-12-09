@@ -2106,6 +2106,46 @@ export type Database = {
         }
         Relationships: []
       }
+      episode_ai_summary_restore_failures: {
+        Row: {
+          attempts: number
+          episode_id: string
+          error: string | null
+          first_failed_at: string
+          job_id: string | null
+          last_failed_at: string
+          resolution: string | null
+          resolved_at: string | null
+          sqlstate: string | null
+          transient: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          episode_id: string
+          error?: string | null
+          first_failed_at?: string
+          job_id?: string | null
+          last_failed_at?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          sqlstate?: string | null
+          transient?: boolean
+        }
+        Update: {
+          attempts?: number
+          episode_id?: string
+          error?: string | null
+          first_failed_at?: string
+          job_id?: string | null
+          last_failed_at?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          sqlstate?: string | null
+          transient?: boolean
+        }
+        Relationships: []
+      }
       episode_answer_pilot: {
         Row: {
           baseline_all_sessions: number
@@ -16307,6 +16347,10 @@ export type Database = {
         }
         Returns: string
       }
+      ai_summary_restore_reconcile_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       apply_audio_source_repair_v1: {
         Args: {
           p_action: string
@@ -16366,6 +16410,16 @@ export type Database = {
           p_episode_id: string
           p_fields: Json
           p_primary: string
+          p_used_hash: string
+        }
+        Returns: string
+      }
+      apply_episode_summary_repair_v1: {
+        Args: {
+          p_episode_id: string
+          p_expected: string
+          p_job_id: string
+          p_new: string
           p_used_hash: string
         }
         Returns: string
@@ -17021,6 +17075,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      enqueue_ai_summary_repair_v1: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
       enqueue_email: {
         Args: { payload: Json; queue_name: string }
         Returns: number
@@ -17569,6 +17627,7 @@ export type Database = {
         Args: { p_id: string }
         Returns: boolean
       }
+      js_normalize_ws_v1: { Args: { p: string }; Returns: string }
       lexical_phrase_tsquery_v1: {
         Args: { p_prefix_last?: boolean; p_text: string }
         Returns: unknown
@@ -18715,6 +18774,7 @@ export type Database = {
         }[]
       }
       seo_legacy_trim_280_v1: { Args: { p: string }; Returns: string }
+      seo_legacy_trim_280_v2: { Args: { p: string }; Returns: string }
       set_categorize_runner_schedule: {
         Args: { _schedule: string }
         Returns: string
@@ -19143,6 +19203,7 @@ export type Database = {
         }
         Returns: Json
       }
+      utf16_length_v1: { Args: { p: string }; Returns: number }
       verified_episode_person_ids_v1: {
         Args: { p_episode_id: string }
         Returns: string[]

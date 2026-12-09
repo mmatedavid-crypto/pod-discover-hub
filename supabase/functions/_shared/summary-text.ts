@@ -18,3 +18,18 @@ export function sentenceExcerpt(text: unknown, max: number): string {
   if (m && m[1].length >= max * 0.4) return m[1];
   return t.slice(0, max - 1).replace(/\s+\S*$/, "") + "…";
 }
+
+/**
+ * The retired runner cut (trim(s, 280)), kept byte-for-byte so repair code and tests can prove
+ * which stored summaries it produced. Lengths are UTF-16 code units, as in the original.
+ * Mirrors public.seo_legacy_trim_280_v2. Never use it to shorten new summaries.
+ */
+export function legacyTrim280(input: unknown): string {
+  const max = 280;
+  const s = String(input || "").replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const sp = cut.lastIndexOf(" ");
+  const base = (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[,;:\-–—\s]+$/, "");
+  return base + "…";
+}

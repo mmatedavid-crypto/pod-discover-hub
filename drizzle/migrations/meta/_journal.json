@@ -1380,6 +1380,20 @@
       "when": 1796767428875,
       "tag": "0196_episode_image_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1796799542705,
+      "tag": "0197_ai_summary_repair_lock_order_utf16_failures",
+      "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1796799572462,
+      "tag": "0198_ai_summary_restore_batch_fix",
+      "breakpoints": true
     }
   ]
 }
