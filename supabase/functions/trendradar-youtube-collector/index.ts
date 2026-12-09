@@ -1,5 +1,7 @@
-// trendradar-youtube-collector — daily raw public YouTube view snapshots for every
-// confirmed Hungarian episode↔YouTube link. No AI. videos.batchGetStats: 1 unit per
+// trendradar-youtube-collector — raw public YouTube view counts. No AI.
+// mode "milestones" (scheduled, default): measures only videos whose age checkpoint (D1/D3/D7/D30…)
+//   is due right now, into the private ledger trendradar_milestones (rules live in the database).
+// mode "collect" (legacy, explicit only): one batch of the old daily all-video snapshot. videos.batchGetStats: 1 unit per
 // call of ≤50 videos (statistics-only quota). No videos.list fallback.
 // Writes only trendradar_youtube_view_snapshots (via RPC); never touches
 // episode_youtube_links (so no content-source trigger / updated_at change).
@@ -9,9 +11,10 @@ import { z } from "npm:zod@3.23.8";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { fetchVideoViewCounts } from "../_shared/youtube-batch-stats.ts";
+import { buildMilestoneResults, type ClaimedMilestone } from "../_shared/trendradar-milestones.ts";
 
 const JOB = "trendradar-youtube-collector";
-const Body = z.object({ mode: z.enum(["collect", "cleanup"]).default("collect"), limit: z.number().int().min(1).max(1500).optional() });
+const Body = z.object({ mode: z.enum(["milestones", "collect", "cleanup"]).default("milestones"), limit: z.number().int().min(1).max(1500).optional() });
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -38,6 +41,44 @@ Deno.serve(async (req) => {
   const usedToday = q.day === today ? Number(q.units) || 0 : 0;
   const quotaCap = Math.min(Number(c.daily_quota_units) || 2000, 9000);
   if (usedToday >= quotaCap) return json({ ok: false, skipped: "daily_quota_budget_reached", usedToday });
+
+  if (parsed.data.mode === "milestones") {
+    const { data: mctl } = await sb.from("app_settings").select("value").eq("key", "trendradar_milestone_controls").maybeSingle();
+    const mc: any = mctl?.value ?? {};
+    if (mc.enabled === false) return json({ ok: false, skipped: "milestones_disabled" });
+    const perRun = Math.min(Math.max(Number(mc.max_ids_per_run) || 500, 1), 1500);
+    const lim = Math.min(parsed.data.limit ?? perRun, perRun, (quotaCap - usedToday) * 50);
+    const { data: claimed, error: mErr } = await sb.rpc("trendradar_milestone_claim_v1", { p_limit: lim, p_lease_seconds: 300 });
+    if (mErr) return json({ ok: false, error: mErr.message }, 500);
+    const due = ((claimed ?? []) as ClaimedMilestone[]).sort((a, b) => a.due_at.localeCompare(b.due_at) || a.id - b.id); // earliest deadline first
+    const key = Deno.env.get("YOUTUBE_API_KEY");
+    const tally = { valid: 0, retry: 0, closed: 0, late: 0, skipped: 0 };
+    let apiCalls = 0, lastError = "";
+    const ids = [...new Set(due.map((d) => d.youtube_video_id))];
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      const res = await fetchVideoViewCounts(chunk, key);
+      const observedAt = new Date(); // the real observation time, right after the answer
+      if (res.ok || res.error !== "youtube_api_key_missing") apiCalls++;
+      if (!res.ok) {
+        lastError = res.error; // sanitized; untouched checkpoints stay pending for the next run inside their window
+        if (res.stop) break;
+        continue;
+      }
+      const inChunk = new Set(chunk);
+      const rows = buildMilestoneResults(due.filter((d) => inChunk.has(d.youtube_video_id)), res, observedAt);
+      const { data: rec, error } = await sb.rpc("trendradar_milestone_record_v1", { p_rows: rows });
+      if (error) { lastError = `record_failed: ${error.message.slice(0, 120)}`; break; }
+      for (const k of Object.keys(tally) as (keyof typeof tally)[]) tally[k] += Number((rec as any)?.[k]) || 0;
+    }
+    // Always ends the run (also with nothing due): releases the lease and refreshes the state.
+    const { data: state, error: fErr } = await sb.rpc("trendradar_milestone_finish_run_v1", {
+      p_patch: { api_calls: apiCalls, last_error: lastError, last_claimed: due.length, last_recorded: tally.valid, last_not_found: tally.retry + tally.closed },
+    });
+    if (fErr && !lastError) lastError = `finish_failed: ${fErr.message.slice(0, 120)}`;
+    return json({ ok: !lastError, mode: "milestones", claimed: due.length, videos: ids.length, ...tally, apiCalls, lastError,
+      dueNow: (state as any)?.milestone_due_now, nextDueAt: (state as any)?.milestone_next_due_at });
+  }
 
   const maxBatch = Math.min(Number(c.max_batch_videos) || 1500, 1500);
   let limit = Math.min(parsed.data.limit ?? (Number(c.batch_videos) || 1000), maxBatch);

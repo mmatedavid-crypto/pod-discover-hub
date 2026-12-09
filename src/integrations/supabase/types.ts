@@ -467,6 +467,13 @@ export type Database = {
             foreignKeyName: "audio_source_repair_queue_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "audio_source_repair_queue_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -2460,6 +2467,13 @@ export type Database = {
             foreignKeyName: "episode_article_candidates_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "episode_article_candidates_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -2639,6 +2653,13 @@ export type Database = {
             foreignKeyName: "episode_best_text_source_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "episode_best_text_source_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -2756,6 +2777,13 @@ export type Database = {
             foreignKeyName: "episode_canonical_mappings_alias_podcast_id_fkey"
             columns: ["alias_podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "episode_canonical_mappings_alias_podcast_id_fkey"
+            columns: ["alias_podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -2821,6 +2849,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "episode_canonical_mappings_canonical_podcast_id_fkey"
+            columns: ["canonical_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "episode_canonical_mappings_canonical_podcast_id_fkey"
@@ -3796,6 +3831,13 @@ export type Database = {
             foreignKeyName: "episode_ingest_exclusions_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "episode_ingest_exclusions_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -3958,6 +4000,13 @@ export type Database = {
             foreignKeyName: "episode_podcast_reassignments_from_podcast_id_fkey"
             columns: ["from_podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "episode_podcast_reassignments_from_podcast_id_fkey"
+            columns: ["from_podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -3988,6 +4037,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "episode_podcast_reassignments_to_podcast_id_fkey"
+            columns: ["to_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "episode_podcast_reassignments_to_podcast_id_fkey"
@@ -4936,6 +4992,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "episodes_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "episodes_podcast_id_fkey"
@@ -8162,6 +8225,13 @@ export type Database = {
             foreignKeyName: "person_episode_mentions_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "person_episode_mentions_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -8663,6 +8733,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "person_external_sources_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "person_external_sources_podcast_id_fkey"
@@ -9282,6 +9359,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "person_host_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "person_host_rules_podcast_id_fkey"
@@ -10352,6 +10436,13 @@ export type Database = {
             foreignKeyName: "person_podcast_map_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "person_podcast_map_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -10972,6 +11063,13 @@ export type Database = {
             foreignKeyName: "person_show_credits_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "person_show_credits_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -11396,6 +11494,13 @@ export type Database = {
             foreignKeyName: "podcast_aliases_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_aliases_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -11500,6 +11605,13 @@ export type Database = {
             foreignKeyName: "podcast_canonical_mappings_alias_podcast_id_fkey"
             columns: ["alias_podcast_id"]
             isOneToOne: true
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_canonical_mappings_alias_podcast_id_fkey"
+            columns: ["alias_podcast_id"]
+            isOneToOne: true
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -11530,6 +11642,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_canonical_mappings_canonical_podcast_id_fkey"
+            columns: ["canonical_podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "podcast_canonical_mappings_canonical_podcast_id_fkey"
@@ -11597,6 +11716,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_channel_meta_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "podcast_channel_meta_podcast_id_fkey"
@@ -11687,6 +11813,13 @@ export type Database = {
             foreignKeyName: "podcast_charts_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_charts_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -11752,6 +11885,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_email_subscriptions_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "podcast_email_subscriptions_podcast_id_fkey"
@@ -12033,6 +12173,13 @@ export type Database = {
             foreignKeyName: "podcast_outreach_contacts_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: true
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_outreach_contacts_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -12110,6 +12257,13 @@ export type Database = {
             foreignKeyName: "podcast_publishers_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_publishers_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -12163,6 +12317,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_shadow_ranks_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "podcast_shadow_ranks_podcast_id_fkey"
@@ -12238,6 +12399,13 @@ export type Database = {
             foreignKeyName: "podcast_spotify_snapshots_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_spotify_snapshots_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -12294,6 +12462,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_topic_map_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "podcast_topic_map_podcast_id_fkey"
@@ -12375,6 +12550,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_candidate_recheck_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "podcast_youtube_candidate_recheck_state_podcast_id_fkey"
@@ -12508,6 +12690,13 @@ export type Database = {
             foreignKeyName: "podcast_youtube_channel_confirm_log_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_channel_confirm_log_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -12570,6 +12759,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "podcast_youtube_first_party_state_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "podcast_youtube_first_party_state_podcast_id_fkey"
@@ -13055,6 +13251,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prefetch_targets_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: true
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "prefetch_targets_podcast_id_fkey"
@@ -14661,6 +14864,70 @@ export type Database = {
           },
         ]
       }
+      trendradar_milestones: {
+        Row: {
+          attempts: number
+          claimed_until: string | null
+          created_at: string
+          due_at: string
+          episode_id: string
+          id: number
+          last_attempt_at: string | null
+          last_reason: string | null
+          milestone_hours: number
+          observed_at: string | null
+          podcast_id: string
+          provenance: string | null
+          published_at: string
+          status: string
+          updated_at: string
+          view_count: number | null
+          youtube_channel_id: string
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          claimed_until?: string | null
+          created_at?: string
+          due_at: string
+          episode_id: string
+          id?: number
+          last_attempt_at?: string | null
+          last_reason?: string | null
+          milestone_hours: number
+          observed_at?: string | null
+          podcast_id: string
+          provenance?: string | null
+          published_at: string
+          status?: string
+          updated_at?: string
+          view_count?: number | null
+          youtube_channel_id: string
+          youtube_video_id: string
+        }
+        Update: {
+          attempts?: number
+          claimed_until?: string | null
+          created_at?: string
+          due_at?: string
+          episode_id?: string
+          id?: number
+          last_attempt_at?: string | null
+          last_reason?: string | null
+          milestone_hours?: number
+          observed_at?: string | null
+          podcast_id?: string
+          provenance?: string | null
+          published_at?: string
+          status?: string
+          updated_at?: string
+          view_count?: number | null
+          youtube_channel_id?: string
+          youtube_video_id?: string
+        }
+        Relationships: []
+      }
       trendradar_youtube_view_snapshots: {
         Row: {
           episode_id: string
@@ -15133,6 +15400,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "youtube_transcript_attempts_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "youtube_transcript_attempts_podcast_id_fkey"
@@ -15752,6 +16026,13 @@ export type Database = {
             foreignKeyName: "person_host_rules_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "person_host_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -15812,6 +16093,80 @@ export type Database = {
           share_id?: string | null
           tags?: string[] | null
         }
+        Relationships: []
+      }
+      trendradar_milestone_channels_v1: {
+        Row: {
+          confirmed_video_rows: number | null
+          last_video_published_at_utc: string | null
+          next_due_at: string | null
+          pending_checkpoints: number | null
+          podcast_id: string | null
+          podcast_title: string | null
+          valid_measurements: number | null
+          videos_published_30d: number | null
+          youtube_channel_id: string | null
+          youtube_channel_name: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      trendradar_milestone_eligible_v1: {
+        Row: {
+          episode_duration_seconds: number | null
+          episode_id: string | null
+          episode_title: string | null
+          link_id: string | null
+          podcast_id: string | null
+          podcast_title: string | null
+          published_at: string | null
+          youtube_channel_id: string | null
+          youtube_channel_title: string | null
+          youtube_duration_seconds: number | null
+          youtube_title: string | null
+          youtube_video_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      trendradar_milestone_wide_v1: {
+        Row: {
+          d1_observed_at: string | null
+          d1_status: string | null
+          d1_views: number | null
+          d120_observed_at: string | null
+          d120_status: string | null
+          d120_views: number | null
+          d3_observed_at: string | null
+          d3_status: string | null
+          d3_views: number | null
+          d30_observed_at: string | null
+          d30_status: string | null
+          d30_views: number | null
+          d60_observed_at: string | null
+          d60_status: string | null
+          d60_views: number | null
+          d7_observed_at: string | null
+          d7_status: string | null
+          d7_views: number | null
+          d90_observed_at: string | null
+          d90_status: string | null
+          d90_views: number | null
+          duration_seconds: number | null
+          episode_duration_seconds: number | null
+          episode_id: string | null
+          episode_title: string | null
+          milestones: Json | null
+          podcast_id: string | null
+          podcast_title: string | null
+          published_at_utc: string | null
+          video_title: string | null
+          video_url: string | null
+          youtube_channel_id: string | null
+          youtube_channel_name: string | null
+          youtube_video_id: string | null
+        }
+        ComputedFields: never
         Relationships: []
       }
       v_canonical_topic_aliases: {
@@ -15924,6 +16279,13 @@ export type Database = {
             foreignKeyName: "episodes_podcast_id_fkey"
             columns: ["podcast_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "episodes_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
             referencedRelation: "v_hu_archive_completeness"
             referencedColumns: ["podcast_id"]
           },
@@ -15982,6 +16344,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "podcasts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "episodes_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
           },
           {
             foreignKeyName: "episodes_podcast_id_fkey"
@@ -19081,6 +19450,37 @@ export type Database = {
         Returns: Json
       }
       trendradar_finish_run_v1: { Args: { p_patch: Json }; Returns: Json }
+      trendradar_milestone_claim_v1: {
+        Args: { p_lease_seconds?: number; p_limit: number }
+        Returns: {
+          attempts: number
+          due_at: string
+          id: number
+          milestone_hours: number
+          youtube_video_id: string
+        }[]
+      }
+      trendradar_milestone_enroll_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      trendradar_milestone_finish_run_v1: {
+        Args: { p_patch: Json }
+        Returns: Json
+      }
+      trendradar_milestone_grace_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      trendradar_milestone_hours_v1: {
+        Args: { p_kind: string }
+        Returns: number[]
+      }
+      trendradar_milestone_record_v1: { Args: { p_rows: Json }; Returns: Json }
+      trendradar_milestone_seed_from_snapshots_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       trendradar_ranking_v1: {
         Args: {
           p_category?: string
@@ -19132,6 +19532,10 @@ export type Database = {
       }
       trendradar_record_snapshots_v1: {
         Args: { p_rows: Json }
+        Returns: number
+      }
+      trendradar_retention_days_v1: {
+        Args: Record<PropertyKey, never>
         Returns: number
       }
       unaccent: { Args: { "": string }; Returns: string }
