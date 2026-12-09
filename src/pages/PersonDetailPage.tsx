@@ -491,6 +491,16 @@ export default function PersonDetailPage() {
       </section>
 
       <div className="container mx-auto py-10 max-w-5xl space-y-12">
+        {person.id === "67e078d8-a704-4236-bfac-201923b15ae8" && person.is_indexable !== false && (
+          <section className="rounded-xl border border-border bg-card/60 px-5 py-4">
+            <h2 className="text-lg font-semibold">Kapcsolódó aktuális hírek</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ruff Bálinttal kapcsolatos hírek partnerünk, a{" "}
+              <a href="https://hirekx.hu/tag/ruff-balint" className="font-medium text-primary hover:underline">HIREKX.hu</a>{" "}
+              hírgyűjtő oldalán.
+            </p>
+          </section>
+        )}
         {(() => {
           const aiBioSafe = person.ai_bio_status === "published" && Number(person.ai_bio_confidence || 0) >= 0.75 ? person.ai_bio : null;
           const verifiedBioText = person.overview_text || aiBioSafe || person.short_bio || person.wikipedia_extract || person.page_summary_hu;
