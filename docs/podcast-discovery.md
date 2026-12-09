@@ -1,0 +1,22 @@
+# New-show discovery (private)
+
+Finds Hungarian shows that are not in the catalogue yet. It is separate from YouTube pairing of known shows.
+
+## What it does
+- **Podcast Index lane** – reads the Hungarian feeds updated since the last run (`recent/feeds?lang=hu`, the response carries each feed's oldest and newest episode time) and the feeds newly added to the index (`recent/newfeeds`; that endpoint ignores `since` and `lang`, returns at most the newest 1000 feeds of the last 24 h, so the language is taken from each row). Unknown feeds become leads; a feed whose first episode is within `new_launch_days` counts as a new launch.
+- **Approved studio pages** – one page per run from the fixed list in `_shared/podcast-discovery.ts`. The page is fetched directly and only its links are read (show links, Spotify and Apple show ids). No AI, no crawl. A named show gets a feed only by an exact, alive, Hungarian Podcast Index title match (or its Apple feed).
+- **YouTube launch search** – at most `max_searches_per_day` (hard limit 4) searches per Pacific day with rotating launch terms. A hit is kept only when it is a full-length Hungarian video that really is an item of a channel playlist named in its title (a recurring series). A series with no feed stays a private lead.
+- **Announcements** – owner-supplied launch pages are fetched and must contain the show name; a named video is verified the same way.
+- **Ingest** – ready RSS leads (new launches first, at most `max_stage_per_run`) are written to `pi_feed_staging`; the existing import job decides. The ledger then reads back `imported` / `rejected_by_pipeline`.
+
+## What it never does
+It never sets a language decision, never creates a show or an episode, never invents a feed, and never re-opens a feed the import pipeline already decided.
+
+## Shared YouTube quota
+`youtube-channel-scout` is the only writer of the daily counter `youtube_api_usage_<pacific day>`. Discovery takes the scout's run lease, then reserves every call with `reserve_youtube_discovery_units_v1`, which increments that same counter and refuses when the scout's own caps (`max_searches_per_day`, `max_other_units_per_day`) would be exceeded. A quota refusal from Google is recorded in the same counter and stops both workers' searches for the day.
+
+## Data
+- `podcast_discovery_leads` – one row per candidate; `decision` is one of `new`, `known`, `needs_review`, `ready_for_existing_ingest`, `staged`, `imported`, `rejected_by_pipeline`, `rejected_language`, `rejected_not_show`, `duplicate_lead`.
+- `podcast_discovery_runs` – per lane and run: scanned, truly_new, duplicates, language_rejects, eligible_imports, leads_saved, errors, YouTube calls, HTTP statuses.
+- Settings: `app_settings.podcast_discovery_controls`; cursors and backoff: `app_settings.podcast_discovery_state`.
+- Schedule: `podiverzum-podcast-discovery-6h` (00:37, 06:37, 12:37, 18:37 UTC). A lane that fails twice in a row waits 3 h, 6 h … 48 h; a refusal (403/429/402) waits 12 h.
