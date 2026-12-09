@@ -48,9 +48,12 @@ Deno.serve(async (req) => {
     if (mc.enabled === false) return json({ ok: false, skipped: "milestones_disabled" });
     const perRun = Math.min(Math.max(Number(mc.max_ids_per_run) || 500, 1), 1500);
     const lim = Math.min(parsed.data.limit ?? perRun, perRun, (quotaCap - usedToday) * 50);
-    const { data: claimed, error: mErr } = await sb.rpc("trendradar_milestone_claim_v1", { p_limit: lim, p_lease_seconds: 300 });
+    const { data: claim, error: mErr } = await sb.rpc("trendradar_milestone_claim_v2", { p_limit: lim, p_lease_seconds: 300 });
     if (mErr) return json({ ok: false, error: mErr.message }, 500);
-    const due = ((claimed ?? []) as ClaimedMilestone[]).sort((a, b) => a.due_at.localeCompare(b.due_at) || a.id - b.id); // earliest deadline first
+    // Another run holds the lease: step aside and leave its lease, claims and state alone.
+    if ((claim as any)?.acquired !== true) return json({ ok: true, mode: "milestones", skipped: "lease_held" });
+    const runToken = String((claim as any).token);
+    const due = (((claim as any).rows ?? []) as ClaimedMilestone[]).sort((a, b) => a.due_at.localeCompare(b.due_at) || a.id - b.id); // earliest deadline first
     const key = Deno.env.get("YOUTUBE_API_KEY");
     const tally = { valid: 0, retry: 0, closed: 0, late: 0, skipped: 0 };
     let apiCalls = 0, lastError = "";
@@ -71,9 +74,9 @@ Deno.serve(async (req) => {
       if (error) { lastError = `record_failed: ${error.message.slice(0, 120)}`; break; }
       for (const k of Object.keys(tally) as (keyof typeof tally)[]) tally[k] += Number((rec as any)?.[k]) || 0;
     }
-    // Always ends the run (also with nothing due): releases the lease and refreshes the state.
+    // Ends the run it owns (also with nothing due): releases its own lease and refreshes the state.
     const { data: state, error: fErr } = await sb.rpc("trendradar_milestone_finish_run_v1", {
-      p_patch: { api_calls: apiCalls, last_error: lastError, last_claimed: due.length, last_recorded: tally.valid, last_not_found: tally.retry + tally.closed },
+      p_patch: { run_token: runToken, api_calls: apiCalls, last_error: lastError, last_claimed: due.length, last_recorded: tally.valid, last_not_found: tally.retry + tally.closed },
     });
     if (fErr && !lastError) lastError = `finish_failed: ${fErr.message.slice(0, 120)}`;
     return json({ ok: !lastError, mode: "milestones", claimed: due.length, videos: ids.length, ...tally, apiCalls, lastError,

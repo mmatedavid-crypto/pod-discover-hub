@@ -50,7 +50,10 @@ describe("collector wiring", () => {
   const mig = readFileSync("drizzle/migrations/0200_trendradar_milestone_ledger.sql", "utf8");
   it("scheduled mode measures only claimed due checkpoints through the batch helper, with auth, guard and stop on refusal", () => {
     expect(src).toContain('.default("milestones")');
-    expect(src).toContain('rpc("trendradar_milestone_claim_v1"');
+    expect(src).toContain('rpc("trendradar_milestone_claim_v2"');
+    // a blocked run returns before any API call or finish, and a finish always carries its own run token
+    expect(src.indexOf('skipped: "lease_held"')).toBeLessThan(src.indexOf("fetchVideoViewCounts(chunk, key);\n      const observedAt"));
+    expect(src).toContain("p_patch: { run_token: runToken,");
     expect(src).toContain('rpc("trendradar_milestone_record_v1"');
     expect(src).toContain('rpc("trendradar_milestone_finish_run_v1"');
     expect(src).toContain("denyUntrustedCaller(req, JOB)");

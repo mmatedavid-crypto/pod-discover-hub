@@ -70,6 +70,12 @@ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM tclaim WHERE youtube_video_id IN (vK, vG, vC, vH) OR milestone_hours <> 24 AND youtube_video_id LIKE 'tst_%'), 'T4 nothing outside its window';
   ASSERT (SELECT count(*) FROM trendradar_milestone_claim_v1(1500, 300)) = 0, 'T4 second run blocked by the lease';
   ASSERT (SELECT bool_and(claimed_until > T) FROM trendradar_milestones WHERE youtube_video_id IN (vA, vB)), 'T4 claim marks rows';
+  -- a blocked run gets no lease and cannot release the running one's lease or claims
+  ASSERT (trendradar_milestone_claim_v2(1500, 300)->>'acquired') = 'false', 'T4 blocked run is told so';
+  res := trendradar_milestone_finish_run_v1('{"api_calls": 0, "last_error": ""}'::jsonb);
+  ASSERT res->>'released' = 'false' AND res->>'lease_until' IS NOT NULL, 'T4 finish without the run token releases nothing';
+  res := trendradar_milestone_finish_run_v1('{"api_calls": 0, "run_token": "someone-else"}'::jsonb);
+  ASSERT res->>'released' = 'false' AND (SELECT bool_and(claimed_until > T) FROM trendradar_milestones WHERE youtube_video_id IN (vA, vB)), 'T4 foreign token keeps lease and claims';
 
   -- 5) recording: boundaries inclusive, real zero kept, repeat/overwrite impossible
   SELECT id INTO mid FROM trendradar_milestones WHERE youtube_video_id = vA AND milestone_hours = 24;
@@ -117,8 +123,8 @@ BEGIN
 
   -- 7) finishing the run releases lease and claims; counter grows by the calls only
   SELECT COALESCE((value->'quota'->>'units')::int, 0) INTO n FROM app_settings WHERE key = 'trendradar_collector_state' AND value->'quota'->>'day' = (T AT TIME ZONE 'UTC')::date::text;
-  res := trendradar_milestone_finish_run_v1('{"api_calls": 1, "last_error": ""}'::jsonb);
-  ASSERT res->>'lease_until' IS NULL AND res->>'mode' = 'milestones' AND (res->'quota'->>'units')::int = COALESCE(n, 0) + 1, 'T7 finish state: ' || res::text;
+  res := trendradar_milestone_finish_run_v1(jsonb_build_object('api_calls', 1, 'last_error', '', 'run_token', (SELECT value->>'lease_token' FROM app_settings WHERE key = 'trendradar_collector_state')));
+  ASSERT res->>'released' = 'true' AND res->>'lease_until' IS NULL AND res->>'lease_token' IS NULL AND res->>'mode' = 'milestones' AND (res->'quota'->>'units')::int = COALESCE(n, 0) + 1, 'T7 finish state: ' || res::text;
   ASSERT NOT EXISTS (SELECT 1 FROM trendradar_milestones WHERE status = 'pending' AND claimed_until IS NOT NULL), 'T7 claims released';
 
   -- 8) a window that passed without a measurement is closed as missed, never filled later

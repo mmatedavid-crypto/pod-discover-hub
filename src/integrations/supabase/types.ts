@@ -19460,6 +19460,10 @@ export type Database = {
           youtube_video_id: string
         }[]
       }
+      trendradar_milestone_claim_v2: {
+        Args: { p_lease_seconds?: number; p_limit: number }
+        Returns: Json
+      }
       trendradar_milestone_enroll_v1: {
         Args: Record<PropertyKey, never>
         Returns: Json
