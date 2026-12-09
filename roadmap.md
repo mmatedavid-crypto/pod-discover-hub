@@ -218,3 +218,6 @@
 - [ ] Legacy restoration provenance: 25,590 exact-output-only and 126 state-only restorations lack a recorded generating-job source hash; these are NOT hash-verified. Requires source reconciliation or guarded rollback, not a claim that the full provenance requirement is complete.
 - [ ] Heti pilot final publication: the previously published pilot currently reads back as draft (2026-12-09). Do not overwrite a subsequent publication decision without checking it.
 - [ ] Website publication: original-image mode is verified in preview, not published to the website. Waiting on normal website publication.
+
+## TrendRadar milestone ledger (2026-12-09)
+- Live, under verification: first manual run stored 2 real measurements; scheduled 21:02 UTC run was a clean no-op. Still to confirm: three consecutive scheduled runs that store real checkpoints (next due 22:51 UTC → 23:02 run), and the 02:41 UTC cleanup run.
