@@ -100,6 +100,18 @@ BEGIN
     RAISE EXCEPTION 'FAIL unknown decision stored';
   EXCEPTION WHEN check_violation THEN NULL; END;
 
+  -- 5. normalized RSS keys and refreshed mutable evidence
+  res := podcast_discovery_upsert_leads_v1('[{"lead_key":"rss:tst-discovery.invalid/variants?utm_source=a", "lane":"podcast_index", "title":"Tst Variant", "rss_url":"http://www.tst-discovery.invalid/variants/?utm_source=a", "decision":"needs_review", "language_evidence":{"verified_full_episodes":1}}]'::jsonb);
+  IF (res ->> 'inserted')::int <> 1 THEN RAISE EXCEPTION 'FAIL normalized first insert'; END IF;
+  res := podcast_discovery_upsert_leads_v1('[{"lead_key":"rss:tst-discovery.invalid/variants", "lane":"podcast_index", "title":"Tst Variant", "rss_url":"https://tst-discovery.invalid/variants", "decision":"new", "language_evidence":{"verified_full_episodes":2}}]'::jsonb);
+  IF (res ->> 'inserted')::int <> 0 THEN RAISE EXCEPTION 'FAIL feed variant duplicated'; END IF;
+  SELECT * INTO lead FROM podcast_discovery_leads WHERE lead_key='rss:tst-discovery.invalid/variants';
+  IF lead.decision <> 'new' OR (lead.language_evidence ->> 'verified_full_episodes')::int <> 2 THEN RAISE EXCEPTION 'FAIL evidence does not justify new decision'; END IF;
+  UPDATE podcast_discovery_leads SET decision='imported' WHERE id=lead.id;
+  PERFORM podcast_discovery_upsert_leads_v1('[{"lead_key":"rss:tst-discovery.invalid/variants", "lane":"podcast_index", "title":"Tst Variant", "rss_url":"https://tst-discovery.invalid/variants", "decision":"rejected_language", "language_evidence":{"verified_full_episodes":0}}]'::jsonb);
+  SELECT * INTO lead FROM podcast_discovery_leads WHERE lead_key='rss:tst-discovery.invalid/variants';
+  IF lead.decision <> 'imported' OR (lead.language_evidence ->> 'verified_full_episodes')::int <> 2 THEN RAISE EXCEPTION 'FAIL protected evidence overwritten'; END IF;
+
   -- 5. lane state: one lane never overwrites another
   PERFORM podcast_discovery_patch_state_v1('tst_a', '{"since_ts": 5}'::jsonb);
   PERFORM podcast_discovery_patch_state_v1('tst_b', '{"idx": 2}'::jsonb);

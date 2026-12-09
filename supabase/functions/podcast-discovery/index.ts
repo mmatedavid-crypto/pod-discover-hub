@@ -17,7 +17,7 @@ import { assertPublicHttpUrl, safePublicFetch } from "../_shared/safe-public-fet
 import {
   DEFAULT_LAUNCH_TERMS, DISCOVERY_SOURCES, exactTitleFeeds, extractPageLeads, htmlToLinkList, hungarianEvidence, isHungarianTag, isWithinDays,
   laneBackoffMs, launchMarker, normTitle, parseIsoDuration, pickSeriesPlaylist, rssDecision, rssKey, seriesDecision, videoRejectReason,
-  type PlaylistRef,
+  announcementKnownIdentity, withDurableDiscoveryProgress, type PlaylistRef,
 } from "../_shared/podcast-discovery.ts";
 
 const LANES = ["podcast_index", "source_page", "youtube_search", "announcement", "ingest"] as const;
@@ -413,6 +413,7 @@ Deno.serve(async (req) => {
     const leads: any[] = [];
     const usedTerms: string[] = [];
     let patch: Record<string, unknown> = {};
+    return await withDurableDiscoveryProgress(async () => {
     try {
       for (let i = 0; i < perRun; i++) {
         const term = terms[idx % terms.length];
@@ -460,8 +461,14 @@ Deno.serve(async (req) => {
       await dropScoutLease();
       c.detail.terms = usedTerms;
     }
-    await saveLeads(leads, c);
     return patch;
+    }, async () => {
+      await saveLeads(leads, c);
+      if (!dry && usedTerms.length) {
+        const { error } = await admin.rpc("podcast_discovery_patch_state_v1", { p_lane: "youtube_search", p_patch: patch });
+        if (error) throw new Error("search_cursor_save_failed");
+      }
+    });
   };
 
   // ---------- lane: owner-supplied launch announcements ----------
@@ -470,6 +477,7 @@ Deno.serve(async (req) => {
     if (!items.length) throw new LaneSkip("no_leads_given");
     const leads: any[] = [];
     const results: any[] = [];
+    await withDurableDiscoveryProgress(async () => {
     try {
       for (const it of items) {
         c.scanned++;
@@ -498,6 +506,8 @@ Deno.serve(async (req) => {
         let lead: any;
         if (series && !series.known) {
           lead = { ...series, publisher: it.publisher || series.publisher, launch_at: launch || series.launch_at };
+          const known = announcementKnownIdentity(m);
+          if (known) { lead = { ...lead, decision: "known", decision_reason: known.reason, known_podcast_id: known.id, is_new_launch: false }; c.duplicates++; }
           if (!verified && lead.decision === "new") { lead.decision = "needs_review"; lead.decision_reason = "announcement_not_verified"; lead.is_new_launch = false; }
         } else {
           const base = {
@@ -515,8 +525,10 @@ Deno.serve(async (req) => {
         results.push({ title: it.title, decision: lead.decision, reason: lead.decision_reason, lead_key: lead.lead_key, sources: sources.map((s) => ({ http: s.http, title_found: s.title_found ?? null })), video_found: v ? true : it.youtube_video_id ? false : null });
       }
     } finally { await dropScoutLease(); }
-    c.detail.results = results;
-    await saveLeads(leads, c);
+    }, async () => {
+      c.detail.results = results;
+      await saveLeads(leads, c);
+    });
     await resolveLeads(c, 5);
     return {};
   };

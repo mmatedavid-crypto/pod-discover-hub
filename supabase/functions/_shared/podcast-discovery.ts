@@ -193,3 +193,15 @@ export function htmlToLinkList(html: string, baseUrl: string): { markdown: strin
   }
   return { markdown: lines.join("\n"), links };
 }
+
+/** Completed discoveries are durable even when a later API call refuses quota or fails. */
+export async function withDurableDiscoveryProgress<T>(work: () => Promise<T>, persist: () => Promise<void>): Promise<T> {
+  try { return await work(); } finally { await persist(); }
+}
+
+/** A positive catalogue identity always beats a differently named YouTube playlist. */
+export function announcementKnownIdentity(match: { podcast_id?: string | null; umbrella_podcast_id?: string | null; how?: string; umbrella_episodes?: number }) {
+  if (match.podcast_id) return { id: match.podcast_id, reason: `known_by_${match.how || "catalogue"}` };
+  if (match.umbrella_podcast_id) return { id: match.umbrella_podcast_id, reason: `series_inside_known_feed:${match.umbrella_episodes || 0}_episodes` };
+  return null;
+}

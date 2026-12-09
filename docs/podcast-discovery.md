@@ -5,7 +5,7 @@ Finds Hungarian shows that are not in the catalogue yet. It is separate from You
 ## What it does
 - **Podcast Index lane** – reads the Hungarian feeds updated since the last run (`recent/feeds?lang=hu`, the response carries each feed's oldest and newest episode time) and the feeds newly added to the index (`recent/newfeeds`; that endpoint ignores `since` and `lang`, returns at most the newest 1000 feeds of the last 24 h, so the language is taken from each row). Unknown feeds become leads; a feed whose first episode is within `new_launch_days` counts as a new launch.
 - **Approved studio pages** – one page per run from the fixed list in `_shared/podcast-discovery.ts`. The page is fetched directly and only its links are read (show links, Spotify and Apple show ids). No AI, no crawl. A named show gets a feed only by an exact, alive, Hungarian Podcast Index title match (or its Apple feed).
-- **YouTube launch search** – at most `max_searches_per_day` (hard limit 4) searches per Pacific day with rotating launch terms. A hit is kept only when it is a full-length Hungarian video that really is an item of a channel playlist named in its title (a recurring series). A series with no feed stays a private lead.
+- **YouTube launch search** – at most `max_searches_per_day` (hard limit 4) searches per Pacific day with rotating launch terms. A series is verified against actual public, full-length Hungarian videos in its playlist, not the item count. At least two verified episodes and a recent first episode are needed for a new-series decision; incomplete or ambiguous series remain review-only. A series with no feed stays a private lead.
 - **Announcements** – owner-supplied launch pages are fetched and must contain the show name; a named video is verified the same way.
 - **Ingest** – ready RSS leads (new launches first, at most `max_stage_per_run`) are written to `pi_feed_staging`; the existing import job decides. The ledger then reads back `imported` / `rejected_by_pipeline`.
 
@@ -26,3 +26,5 @@ Pause only discovery with `podcast_discovery_controls.enabled=false` or pause cr
 
 ## Launch evidence caveat
 Podcast Index's oldest available feed item is evidence for the earliest **available** episode, not proof that an old show never published before that date. `is_new_launch` indicates a recent first available episode, not a fabricated historical launch date. Exact publisher launch dates, where verified, are separate evidence. A recently created playlist of old uploads is not a new launch; video series evidence uses actual public, full-length episode metadata, not a playlist's item count.
+
+Completed leads are saved even when a later API call exhausts quota; completed search cursors survive graceful stops. Two consecutive errors create a deduplicated event in the existing queue-health records and apply bounded backoff.

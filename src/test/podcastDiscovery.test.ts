@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   DISCOVERY_SOURCES, exactTitleFeeds, extractPageLeads, htmlToLinkList, hungarianEvidence, isHungarianTag, isWithinDays, laneBackoffMs, launchMarker,
-  normTitle, parseIsoDuration, pickSeriesPlaylist, rssDecision, rssKey, seriesDecision, videoRejectReason,
+  announcementKnownIdentity, withDurableDiscoveryProgress, normTitle, parseIsoDuration, pickSeriesPlaylist, rssDecision, rssKey, seriesDecision, videoRejectReason,
 } from "../../supabase/functions/_shared/podcast-discovery";
 
 const HU = "Új műsor indul: őszinte beszélgetés a vendéggel arról, hogy mi történt velük azóta, és miért nem találkoztak már régen.";
@@ -147,5 +147,24 @@ describe("edge function guards", () => {
     expect(src.indexOf("reserve_youtube_discovery_units_v1")).toBeLessThan(src.indexOf("googleapis.com/youtube/v3"));
     expect(src).not.toMatch(/accept_hungarian|language_decision|from\("podcasts"\)\.(insert|update|upsert)|from\("episodes"\)/);
     expect(src).not.toMatch(/console\.(log|warn|error)\([^)]*(key|url)/i);
+  });
+});
+
+describe("durable discovery progress", () => {
+  it("saves verified leads and cursor even if the next API call refuses quota", async () => {
+    const leads: string[] = []; const saved: string[] = []; let cursor = 0; let storedCursor = 0;
+    await expect(withDurableDiscoveryProgress(async () => { leads.push("verified-series"); cursor = 1; throw new Error("shared_search_cap"); },
+      async () => { saved.push(...leads); storedCursor = cursor; })).rejects.toThrow("shared_search_cap");
+    expect(saved).toEqual(["verified-series"]); expect(storedCursor).toBe(1);
+  });
+  it("saves once on a normal completion and does not invent a lead on failure before any result", async () => {
+    let saves = 0; const saved: string[] = []; const leads: string[] = [];
+    expect(await withDurableDiscoveryProgress(async () => 42, async () => { saves++; saved.push(...leads); })).toBe(42);
+    expect(saves).toBe(1); expect(saved).toEqual([]);
+  });
+  it("known catalogue or umbrella matches take precedence over an unlinked new playlist", () => {
+    expect(announcementKnownIdentity({ podcast_id: "known-show", how: "title", umbrella_podcast_id: "umbrella" })).toEqual({ id: "known-show", reason: "known_by_title" });
+    expect(announcementKnownIdentity({ umbrella_podcast_id: "umbrella", umbrella_episodes: 4 })).toEqual({ id: "umbrella", reason: "series_inside_known_feed:4_episodes" });
+    expect(announcementKnownIdentity({})).toBeNull();
   });
 });
