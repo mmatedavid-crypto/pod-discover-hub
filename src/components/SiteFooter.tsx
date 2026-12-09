@@ -42,6 +42,9 @@ export function SiteFooter() {
             <p className="text-xs leading-relaxed text-muted-foreground">
               Epizódok. Témák. Gondolatok.
             </p>
+            <a href="/rolunk#partnerek" className="inline-block text-xs hover:text-foreground transition-colors">
+              Partnereink
+            </a>
           </div>
 
 
