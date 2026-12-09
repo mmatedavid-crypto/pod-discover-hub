@@ -441,7 +441,8 @@ Deno.serve(async (req) => {
             epPublishedAt = (ep2 as any)?.published_at || null;
           }
           (job as any).__candidate = { seo_title, seo_description, ai_summary };
-          assertHungarianPublicFields({ seo_title, seo_description, ai_summary });
+          // A summary repair writes only the summary, so only the summary is language-checked.
+          assertHungarianPublicFields(job.result?.summary_repair ? { ai_summary } : { seo_title, seo_description, ai_summary });
           const people = filterHosts(cleanArr(parsed.people), epHosts);
           const mentioned = filterHosts(cleanArr(parsed.mentioned), epHosts);
           const companies = cleanArr(parsed.companies);
@@ -529,7 +530,8 @@ Deno.serve(async (req) => {
           locked_until: null,
           last_error: msg,
           ...(Object.keys(rejected).length ? { result: { ...(job.result || {}), ...rejected } } : {}),
-        }, giveUp ? terminalSeoFailureMark(job, (job as any).__prov ?? job.result?.input_provenance ?? null, msg) : null);
+          // A failed summary repair leaves the episode's freshness state exactly as it was.
+        }, giveUp && !job.result?.summary_repair ? terminalSeoFailureMark(job, (job as any).__prov ?? job.result?.input_provenance ?? null, msg) : null);
         if (!outcome.ok) {
           failure_bookkeeping_errors++;
           console.error("seo job failure bookkeeping failed", job.id, outcome.step, outcome.error);
