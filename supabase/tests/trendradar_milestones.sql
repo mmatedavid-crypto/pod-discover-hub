@@ -156,10 +156,16 @@ BEGIN
   UPDATE app_settings SET value = value || '{"grace_minutes": 600}'::jsonb WHERE key = 'trendradar_milestone_controls';
   ASSERT trendradar_milestone_grace_v1() = interval '60 minutes', 'T9 grace can never exceed 60 minutes';
 
-  -- 10) retention with approval off: hidden on read before cleanup, cleared by cleanup, metadata kept
+  -- 10) retention: kept by default; with an explicit owner limit hidden on read, cleared by cleanup, metadata kept
   INSERT INTO trendradar_milestones (youtube_video_id, milestone_hours, episode_id, podcast_id, youtube_channel_id, published_at, due_at, status, view_count, observed_at, provenance)
     VALUES (vJ, 24, eA, pod, ch, T - interval '32 days', T - interval '31 days', 'valid', 5000, T - interval '31 days' + interval '5 minutes', 'youtube_batch_get_stats_v1') RETURNING id INTO mid;
-  ASSERT trendradar_retention_days_v1() = 30, 'T10 30 days while not approved';
+  ASSERT trendradar_retention_days_v1() = 36500, 'T10 owner default: nothing is deleted by age';
+  ASSERT (SELECT d1_status = 'valid' AND d1_views = 5000 FROM trendradar_milestone_wide_v1 WHERE youtube_video_id = vJ), 'T10 old value stays readable by default';
+  PERFORM trendradar_cleanup_v1();
+  ASSERT (SELECT status = 'valid' AND view_count = 5000 FROM trendradar_milestones WHERE id = mid), 'T10 default cleanup deletes nothing';
+  -- only an explicit owner retention setting deletes
+  INSERT INTO app_settings (key, value) VALUES ('trendradar_retention_policy', '{"delete_after_days": 30}'::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+  ASSERT trendradar_retention_days_v1() = 30, 'T10 explicit retention honoured';
   ASSERT (SELECT d1_status = 'expired' AND d1_views IS NULL AND milestones->'24'->>'views' IS NULL FROM trendradar_milestone_wide_v1 WHERE youtube_video_id = vJ), 'T10 strict read filter before cleanup';
   PERFORM trendradar_cleanup_v1();
   ASSERT (SELECT status = 'expired' AND view_count IS NULL AND observed_at = T - interval '31 days' + interval '5 minutes' FROM trendradar_milestones WHERE id = mid), 'T10 cleanup clears the number, keeps status/time';

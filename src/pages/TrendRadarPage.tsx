@@ -115,7 +115,7 @@ export default function TrendRadarPage() {
             <Stat label="Mérési napok" value={nf.format(c.history_days)} hint={`első: ${fmtDay(c.first_observed_on)}`} />
             <Stat label="Utolsó gyűjtés" value={fmtDate(c.last_run_at)} hint={c.last_run_had_error ? "az utolsó futás hibát jelzett, a következő folytatja" : "óránkénti gyűjtés"} />
             <Stat label="Utolsó teljes napi kör" value={fmtDay(c.last_complete_cycle)} />
-            <Stat label="Adatmegőrzés" value={`${c.retention_days} nap`} hint="régebbi pillanatképek automatikusan törlődnek" />
+            <Stat label="Adatmegőrzés" value={c.retention_days >= 36500 ? "Korlátlan" : `${c.retention_days} nap`} hint={c.retention_days >= 36500 ? "a mérések nem törlődnek" : "régebbi pillanatképek automatikusan törlődnek"} />
           </>}
         </div>
 
@@ -125,8 +125,8 @@ export default function TrendRadarPage() {
             <div>
               <div className="font-medium">A kiugrás-rangsor jóváhagyásra vár</div>
               <p className="mt-1 text-muted-foreground">
-                A YouTube szabályai szerint saját, csatornák közötti származtatott mutatót (pontszámot, rangsort) csak a Google külön auditált jóváhagyása után közölhetünk,
-                és addig a nyers adatot legfeljebb 30 napig tárolhatjuk. Ezért most csak nyers, a YouTube által mutatott nézetszámokat és a lefedettséget látod, megjelenés szerint rendezve – nem nézettség szerint.
+                A YouTube szabályai szerint saját, csatornák közötti származtatott mutatót (pontszámot, rangsort) csak a Google külön auditált jóváhagyása után közölhetünk.
+                Ezért most csak nyers, a YouTube által mutatott nézetszámokat és a lefedettséget látod, megjelenés szerint rendezve – nem nézettség szerint.
                 A jóváhagyás után itt jelenik meg a relatív kiugrás-rangsor.
               </p>
             </div>
