@@ -14,6 +14,13 @@ describe("language evidence", () => {
     expect(hungarianEvidence(EN).verdict).toBe("not_hungarian");
     expect(hungarianEvidence("Tandem").verdict).toBe("uncertain");
   });
+  it("another script or a long text without Hungarian words is refused even when the feed claims Hungarian", () => {
+    const zh = "微信公众号套餐与推文矩阵排期指南入口地址 weixin8.cc 提前排好推文节奏与栏目分工";
+    expect(hungarianEvidence(zh, "hu").verdict).toBe("not_hungarian");
+    expect(rssDecision("hu", hungarianEvidence(zh, "hu")).decision).toBe("rejected_language");
+    const long = Array.from({ length: 40 }, (_, i) => `slovo${i}`).join(" ");
+    expect(hungarianEvidence(long, "hu").verdict).toBe("not_hungarian");
+  });
   it("a declared tag alone never rejects Hungarian text, and never accepts foreign text", () => {
     expect(rssDecision("hu", hungarianEvidence(EN)).decision).toBe("rejected_language");
     expect(rssDecision("en", hungarianEvidence(HU)).decision).toBe("ready_for_existing_ingest");

@@ -38,9 +38,14 @@ export function hungarianEvidence(text: string, declared?: unknown): LanguageEvi
   const hu = new Set<string>(); const fo = new Set<string>();
   for (const w of words) { if (HU_WORDS.has(w)) hu.add(w); else if (FOREIGN_WORDS.has(w)) fo.add(w); }
   const huLetters = (t.match(/[őű]/g) || []).length;
+  const letters = (t.match(/\p{L}/gu) || []).length;
+  const nonLatin = (t.match(/[^\p{Script=Latin}\P{L}]/gu) || []).length;
   let verdict: LanguageEvidence["verdict"] = "uncertain";
-  if ((hu.size >= 3 || (huLetters >= 1 && hu.size >= 1)) && hu.size > fo.size) verdict = "hungarian";
+  // Another script (Chinese, Cyrillic, Arabic…) or a long text without a single Hungarian function word is not Hungarian.
+  if (letters >= 6 && nonLatin / letters > 0.3) verdict = "not_hungarian";
+  else if ((hu.size >= 3 || (huLetters >= 1 && hu.size >= 1)) && hu.size > fo.size) verdict = "hungarian";
   else if (fo.size >= 3 && hu.size <= 1 && huLetters === 0) verdict = "not_hungarian";
+  else if (words.length >= 30 && hu.size <= 1 && huLetters === 0) verdict = "not_hungarian";
   return { declared: declared ? String(declared).slice(0, 12) : null, hu_words: hu.size, foreign_words: fo.size, hu_letters: huLetters, verdict };
 }
 
