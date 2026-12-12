@@ -55,9 +55,13 @@ export async function fetchVideoViewCounts(
   if (!batch.length) return { ok: true, status: 200, views: new Map(), missing: [], invalid: [] };
   if (batch.length > YT_BATCH_STATS_MAX_IDS) return { ok: false, status: 0, stop: true, error: "youtube_batch_too_large" };
   let r: Response;
+  // finite wait: a hanging call must not outlive the run's lease
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Math.min(Math.max(timeoutMs, 1000), 30000));
   try {
-    r = await fetchImpl(buildBatchStatsUrl(batch, key), { signal: AbortSignal.timeout(Math.min(Math.max(timeoutMs, 1000), 30000)) });
+    r = await fetchImpl(buildBatchStatsUrl(batch, key), { signal: ctl.signal });
   } catch {
+    clearTimeout(timer);
     return { ok: false, status: 0, stop: false, error: "youtube_network_error" }; // also a timeout; the message may hold the URL
   }
   if (!r.ok) {
@@ -66,11 +70,14 @@ export async function fetchVideoViewCounts(
       const j = await r.json();
       reason = String(j?.error?.errors?.[0]?.reason ?? j?.error?.status ?? "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 60);
     } catch { /* no usable body */ }
+    clearTimeout(timer);
     return { ok: false, status: r.status, stop: r.status === 403 || r.status === 429, error: `youtube_http_${r.status}${reason ? `_${reason}` : ""}` };
   }
   let payload: unknown;
   try { payload = await r.json(); } catch {
+    clearTimeout(timer);
     return { ok: false, status: r.status, stop: false, error: "youtube_bad_response" };
   }
+  clearTimeout(timer);
   return { ok: true, status: r.status, ...readBatchStats(batch, payload) };
 }

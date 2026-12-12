@@ -54,7 +54,9 @@ describe("collector wiring", () => {
     // a blocked run returns before any API call or finish, and a finish always carries its own run token
     expect(src.indexOf('skipped: "lease_held"')).toBeLessThan(src.indexOf("fetchVideoViewCounts(chunk, key);\n      const observedAt"));
     expect(src).toContain("p_patch: { run_token: runToken,");
-    expect(src).toContain('rpc("trendradar_milestone_record_v1"');
+    expect(src).toContain('rpc("trendradar_milestone_record_v2", { p_token: runToken');
+    expect(src).toContain('rpc("trendradar_video_obs_record_v2", { p_token: runToken');
+    expect(src).not.toContain("trendradar_video_obs_record_v1");
     expect(src).toContain('rpc("trendradar_milestone_finish_run_v1"');
     expect(src).toContain("denyUntrustedCaller(req, JOB)");
     expect(src).toContain("checkBackgroundJobsAllowed(sb, JOB)");
