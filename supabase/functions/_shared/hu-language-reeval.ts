@@ -141,7 +141,10 @@ export function planLanguageReevaluation(stored: StoredLanguageState, feed: Feed
     categories: stored.category ? [stored.category] : [],
     spotify_languages: spotifyLangs,
   };
-  const input = fingerprint([rssLang, spotifyLangs, candidate.title, description.slice(0, 600), epTitles, stored.website_url || "", stored.rss_url || ""]);
+  // Everything the classifier reads, descriptions included: newly available episode text
+  // under unchanged titles must re-open a review / metadata-only decision.
+  const fpDescs = epDescs.map((d) => d.replace(/\s+/g, " ").slice(0, 600));
+  const input = fingerprint([rssLang, spotifyLangs, candidate.title, description.slice(0, 600), epTitles, stored.website_url || "", stored.rss_url || "", fpDescs]);
 
   const provenLike = prior === "proven" || prior === "ai_verified";
   if (provenLike && !labelChanged) return langOnly(stored.language_decision);

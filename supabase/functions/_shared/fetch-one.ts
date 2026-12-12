@@ -50,6 +50,17 @@ async function markFailure(supabase: any, podcast: any, msg: string, isDeadCode 
   await supabase.from("podcasts").update(upd).eq("id", podcast.id);
 }
 
+/** Language sample: the latest released, non-excluded episodes (ingestion's own ordering policy). */
+export function languageEpisodeSample<T extends { title: string; description?: string | null; published?: string | null }>(
+  items: T[], exclusions: Parameters<typeof releasedFeedItems>[1], podcastId: string, now = Date.now(),
+): { episode_titles: string[]; episode_descriptions: string[] } {
+  const sample = releasedFeedItems(items as any[], exclusions, podcastId, now).slice(0, REEVAL_EPISODE_SAMPLE) as T[];
+  return {
+    episode_titles: sample.map((it) => it.title),
+    episode_descriptions: sample.map((it) => String(it.description || "").replace(/<[^>]+>/g, " ").slice(0, 600)),
+  };
+}
+
 export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?: number; fetchTimeoutMs?: number; upsertDuplicates?: boolean } = {}) {
   const episodeCap = Math.max(1, Math.min(500, opts.episodeCap ?? 30));
   const fetchTimeoutMs = Math.max(3_000, Math.min(20_000, opts.fetchTimeoutMs ?? 20_000));
@@ -182,13 +193,18 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   // included) plus channel text and a bounded sample of raw primary-feed episodes.
   // Only reached on a full successful parse; 304s and failures never get here, so
   // they cannot change a stored decision. Human corrections are left untouched.
+  // Removed-item rules are read once here; ingestion below uses the same rows.
+  const { data: exclusions, error: exclusionError } = await supabase.from("episode_ingest_exclusions")
+    .select("podcast_id,guid,asset_id,old_slug").eq("podcast_id", podcast.id);
+  if (exclusionError) return { ok: false, error: "exclusion lookup failed", new: 0, duplicates: 0, items: 0 };
   const channelText = parseChannelText(xml);
   const languageReeval = await applyLanguageReevaluation(supabase, podcast.id, {
     rss_language: channelLanguage,
     channel_title: channelText.title,
     channel_description: channelText.description,
-    episode_titles: items.slice(0, REEVAL_EPISODE_SAMPLE).map((it) => it.title),
-    episode_descriptions: items.slice(0, REEVAL_EPISODE_SAMPLE).map((it) => String(it.description || "").replace(/<[^>]+>/g, " ").slice(0, 600)),
+    // Same released / newest-first policy as ingestion, on the primary feed only: an
+    // oldest-first feed or a scheduled, not yet released item must not decide the language.
+    ...languageEpisodeSample(items, exclusions || [], podcast.id),
   });
   if (languageReeval.language) podcast.language = languageReeval.language;
 
@@ -219,9 +235,6 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   // Newest first, so a feed ordered oldest-first still yields its new episodes within the cap.
   // Filter before the cap and before side effects (AI/indexing/email). DB trigger also
   // protects other writers/backfills and a rule added during this fetch.
-  const { data: exclusions, error: exclusionError } = await supabase.from("episode_ingest_exclusions")
-    .select("podcast_id,guid,asset_id,old_slug").eq("podcast_id", podcast.id);
-  if (exclusionError) return { ok: false, error: "exclusion lookup failed", new: 0, duplicates: 0, items: 0 };
   // Ordinary polls inspect a bounded wider window, then insert only their
   // existing new-item cap: older missing items cannot be trapped behind known ones.
   const sliced = releasedFeedItems(items, exclusions || [], podcast.id)

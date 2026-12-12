@@ -1,7 +1,7 @@
 import { assertEquals, assert } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { classifyPrior, normalizeRssLanguage, planLanguageReevaluation } from "./hu-language-reeval.ts";
 import { runHuIngestionGate } from "./hu-ingestion-gate.ts";
-import { fetchOne } from "./fetch-one.ts";
+import { fetchOne, languageEpisodeSample } from "./fetch-one.ts";
 
 const EN_EPISODES = [
   "What the new study says about your brain", "The story behind the biggest news of the week",
@@ -177,4 +177,43 @@ Deno.test("fetchOne failed fetch / HTTP 500 / 404: no language write", async () 
     assertEquals(r.ok, false);
     for (const w of writes) for (const k of LANG_KEYS) assert(!(k in w.v), `failure wrote ${k}`);
   }
+});
+
+Deno.test("episode descriptions are part of the input: new real descriptions under unchanged titles re-open a review", () => {
+  const titles = ["Mystery 12", "Mystery 11", "Mystery 10"];
+  const bare = { rss_language: "", channel_title: "", channel_description: "", episode_titles: titles, episode_descriptions: [] as string[] };
+  const stored = { title: "Mystery Show", language: null, language_decision: "review_uncertain", language_evidence: { decision_path: ["review:insufficient_data"], rss_lang: null } as any, spotify_languages: null as string[] | null, spotify_description: null as string | null };
+  const first = planLanguageReevaluation(stored, bare);
+  assertEquals(first.action, "apply");
+  const after = { ...stored, language_decision: first.update!.language_decision as string, language_evidence: first.update!.language_evidence };
+  assertEquals(after.language_decision, "review_uncertain");
+  assertEquals(planLanguageReevaluation(after, bare).action, "skip"); // same titles, same (no) descriptions
+  // whitespace-only differences are not a change
+  const withDescs = { ...bare, episode_descriptions: [
+    "Ebben az adásban arról beszélgetünk, hogy miért nem működik a magyar egészségügy, és mit lehet tenni.",
+    "A vendégünk egy háziorvos, aki elmondja, hogyan változott a munkája az elmúlt években.",
+    "Műsorunk mai kérdése: kell-e félni a mesterséges intelligenciától, vagy csak tanulni kell tőle?",
+  ] };
+  const second = planLanguageReevaluation(after, withDescs);
+  assertEquals(second.action, "apply");
+  assertEquals(second.update!.language_decision, "accept_hungarian");
+  const accepted = { ...after, language_decision: "accept_hungarian", language_evidence: second.update!.language_evidence };
+  const spaced = { ...withDescs, episode_descriptions: withDescs.episode_descriptions.map((d) => d.replace(/ /g, "  ")) };
+  assert(planLanguageReevaluation(accepted, spaced).action !== "apply");
+});
+
+Deno.test("language sample: oldest-first feed yields the latest released episodes, scheduled and removed items excluded", () => {
+  const now = Date.parse("2026-12-12T09:00:00Z");
+  const day = (n: number) => new Date(Date.parse("2026-01-01T00:00:00Z") + n * 86400000).toUTCString();
+  const items = Array.from({ length: 30 }, (_, i) => ({ title: `Old English episode ${i + 1}`, description: `<p>about   ${i + 1}</p>`, guid: `g${i}`, published: day(i) }));
+  items.push({ title: "Scheduled future episode", description: "x", guid: "future", published: "Mon, 01 Feb 2027 00:00:00 GMT" });
+  items.push({ title: "Removed item", description: "x", guid: "gone", published: "Fri, 11 Dec 2026 00:00:00 GMT" });
+  const s = languageEpisodeSample(items, [{ podcast_id: "p1", guid: "gone", asset_id: null, old_slug: null }] as any, "p1", now);
+  assertEquals(s.episode_titles.length, 12);
+  assertEquals(s.episode_titles[0], "Old English episode 30");
+  assertEquals(s.episode_titles[11], "Old English episode 19");
+  assert(!s.episode_titles.includes("Scheduled future episode") && !s.episode_titles.includes("Removed item"));
+  assertEquals(s.episode_descriptions[0], " about   30 ");
+  // the raw first 12 (what was sampled before) would have been episodes 1–12
+  assert(!s.episode_titles.includes("Old English episode 1"));
 });
