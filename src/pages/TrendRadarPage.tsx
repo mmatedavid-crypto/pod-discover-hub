@@ -10,6 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/useAuth";
 import { SPIKE_PRIOR, MIN_COMPARATORS } from "@/lib/trendradarScoring";
+import TrendRadarDailyTop from "@/components/trendradar/TrendRadarDailyTop";
+import TrendRadarScheduleHealth from "@/components/trendradar/TrendRadarScheduleHealth";
+import TrendRadarVideoReview from "@/components/trendradar/TrendRadarVideoReview";
 
 type Coverage = {
   eligible_links: number; eligible_videos: number; eligible_podcasts: number; hu_podcasts_total: number;
@@ -157,6 +160,10 @@ export default function TrendRadarPage() {
           </section>
         )}
 
+        {user && <TrendRadarScheduleHealth userId={user.id} />}
+        {approved && <TrendRadarDailyTop userId={user?.id ?? null} />}
+        {user && <TrendRadarVideoReview userId={user.id} />}
+
         <section>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -224,7 +231,7 @@ export default function TrendRadarPage() {
           <div>
             <h2 className="text-base font-semibold">Módszertan</h2>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-              <li>Csak a Podiverzum által igazoltan párosított, magyar podcast-epizódhoz tartozó YouTube-videók számítanak – nem csak a nagy csatornák.</li>
+              <li>Csak igazolt magyar podcast-epizódok számítanak: katalógusban párosított részek vagy külön ellenőrzött YouTube-epizódok. Egy csatorna többi feltöltése ettől még nem kerül automatikusan a toplistába.</li>
               <li>Egy videó nyilvános nézetszámát a közzététel után 1, 3, 7 és 30 nappal rögzítjük a YouTube hivatalos adatfelületéről, MI nélkül. Öt percenként ellenőrizzük, melyik mérés esedékes; egy mérés a saját időpontja utáni 60 percben készülhet el, utána kimarad, és nem pótoljuk későbbi számmal.</li>
               <li>Törölt, privát vagy elrejtett nézetszámú videóhoz nem rögzítünk számot.</li>
               <li>A témák és szereplők csak a katalógus ellenőrzött adataiból jönnek; az okot nem találgatjuk.</li>

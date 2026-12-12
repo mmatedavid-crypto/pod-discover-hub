@@ -15,51 +15,65 @@ import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { fetchVideoViewCounts } from "../_shared/youtube-batch-stats.ts";
 import { buildMilestoneResults, boundedVideosByDeadline, type ClaimedMilestone } from "../_shared/trendradar-milestones.ts";
-import { runLog } from "../_shared/runner-run-log.ts";
+import { withTrendradarRun } from "../_shared/trendradar-run-slots.ts";
 
 const JOB = "trendradar-youtube-collector";
-const Body = z.object({ mode: z.enum(["milestones", "collect", "cleanup"]).default("milestones"), limit: z.number().int().min(1).max(1500).optional() });
+const Body = z.object({ mode: z.enum(["milestones", "collect", "cleanup"]).default("milestones"), limit: z.number().int().min(1).max(1500).optional(), schedule: z.object({ scheduled_for: z.string().datetime({ offset: true }), attempt_token: z.string().uuid() }).optional() });
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const denied = authenticateCronRequest(req) === null ? null : await denyUntrustedCaller(req, JOB);
+  const cronRequest = authenticateCronRequest(req) === null;
+  const denied = cronRequest ? null : await denyUntrustedCaller(req, JOB);
   if (denied) return denied;
-  const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
-  if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
+  if (!parsed.success) {
+    const invalid = await withTrendradarRun(sb, JOB, { scheduled: false, meta: { stage: "body_validation" } },
+      async () => ({ body: { ok: false, error: "invalid_request_body", fields: parsed.error.flatten().fieldErrors }, status: 400 }));
+    return json(invalid.body, invalid.status);
+  }
+  const result = await withTrendradarRun(sb, JOB, {
+    scheduled: (cronRequest || !!parsed.data.schedule) && parsed.data.mode === "milestones",
+    schedule: parsed.data.schedule, meta: { mode: parsed.data.mode },
+  }, async ({ log }) => {
+    const reply = (body: Record<string, any>, status = 200) => ({ body, status });
+    let ownedToken: string | null = null;
+    try {
   const started = Date.now();
 
   const guard = await checkBackgroundJobsAllowed(sb, JOB);
-  if (guard.blocked) return json({ ok: false, skipped: guard.reason });
+  if (guard.blocked) return reply({ ok: false, skipped: guard.reason, paused: true });
 
   if (parsed.data.mode === "cleanup") {
     const { data, error } = await sb.rpc("trendradar_cleanup_v1");
-    return json(error ? { ok: false, error: error.message } : { ok: true, deleted: data }, error ? 500 : 200);
+    return reply(error ? { ok: false, error: error.message } : { ok: true, deleted: data }, error ? 500 : 200);
   }
 
   const { data: ctl } = await sb.from("app_settings").select("value").eq("key", "trendradar_collector_controls").maybeSingle();
   const c: any = ctl?.value ?? {};
-  if (c.enabled === false) return json({ ok: false, skipped: "disabled" });
+  if (c.enabled === false) return reply({ ok: false, skipped: "disabled" });
   const { data: st } = await sb.from("app_settings").select("value").eq("key", "trendradar_collector_state").maybeSingle();
   const today = new Date().toISOString().slice(0, 10);
   const q: any = (st?.value as any)?.quota ?? {};
   const usedToday = q.day === today ? Number(q.units) || 0 : 0;
   const quotaCap = Math.min(Number(c.daily_quota_units) || 2000, 9000);
-  if (usedToday >= quotaCap) return json({ ok: false, skipped: "daily_quota_budget_reached", usedToday });
+  if (usedToday >= quotaCap) return reply({ ok: false, skipped: "daily_quota_budget_reached", usedToday });
 
   if (parsed.data.mode === "milestones") {
     const { data: mctl } = await sb.from("app_settings").select("value").eq("key", "trendradar_milestone_controls").maybeSingle();
     const mc: any = mctl?.value ?? {};
-    if (mc.enabled === false) return json({ ok: false, skipped: "milestones_disabled" });
+    if (mc.enabled === false) return reply({ ok: false, skipped: "milestones_disabled" });
     const perRun = Math.min(Math.max(Number(mc.max_ids_per_run) || 500, 1), 1500);
     const lim = Math.min(parsed.data.limit ?? perRun, perRun, (quotaCap - usedToday) * 50);
+    // The RPC enrolls only indexed near-due checkpoints before taking the state lock.
+    // A failed claim is visible and retried by the durable slot watchdog.
+    await log.beat("claim");
     const { data: claim, error: mErr } = await sb.rpc("trendradar_milestone_claim_v2", { p_limit: lim, p_lease_seconds: 300 });
-    if (mErr) return json({ ok: false, error: mErr.message }, 500);
+    if (mErr) return reply({ ok: false, error: mErr.message }, 500);
     // Another run holds the lease: step aside and leave its lease, claims and state alone.
-    if ((claim as any)?.acquired !== true) return json({ ok: true, mode: "milestones", skipped: "lease_held" });
+    if ((claim as any)?.acquired !== true) return reply({ ok: true, mode: "milestones", skipped: "lease_held" });
     const runToken = String((claim as any).token);
-    const log = runLog(sb, JOB);
-    await log.start({ mode: "milestones" });
+    ownedToken = runToken;
     // The claim attached every stored video-first value to its confirmed episode before choosing these rows.
     const prePromote = (claim as any).pre_promote ?? null;
     const due = ((claim as any).rows ?? []) as ClaimedMilestone[];
@@ -133,8 +147,8 @@ Deno.serve(async (req) => {
     if (fErr && !lastError) lastError = `finish_failed: ${fErr.message.slice(0, 120)}`;
     const summary = { mode: "milestones", claimed: due.length, videoFirstClaimed: vdue.length, videos: ids.length, ...tally, videoFirst: vtally, stale, videoFirstStale: vstale, prePromote, promote, apiCalls, budgetStop, timeStop, leaseLost, lastError,
       dueNow: (state as any)?.milestone_due_now, videoFirstDueNow: (state as any)?.video_first_due_now, nextDueAt: (state as any)?.milestone_next_due_at };
-    await log.finish(lastError ? "error" : "ok", summary, lastError || null);
-    return json({ ok: !lastError, ...summary });
+    ownedToken = null;
+    return reply({ ok: !lastError, ...summary }, lastError ? 500 : 200);
   }
 
   const maxBatch = Math.min(Number(c.max_batch_videos) || 1500, 1500);
@@ -142,10 +156,10 @@ Deno.serve(async (req) => {
   limit = Math.min(limit, (quotaCap - usedToday) * 50);
 
   const { data: rows, error: claimErr } = await sb.rpc("trendradar_claim_batch_v1", { p_limit: limit, p_lease_seconds: 900 });
-  if (claimErr) return json({ ok: false, error: claimErr.message }, 500);
+  if (claimErr) return reply({ ok: false, error: claimErr.message }, 500);
   if (!rows?.length) {
     // Either nothing left today or another run holds the lease: do not touch state.
-    return json({ ok: true, claimed: 0 });
+    return reply({ ok: true, claimed: 0 });
   }
 
   const key = Deno.env.get("YOUTUBE_API_KEY");
@@ -184,7 +198,22 @@ Deno.serve(async (req) => {
   const { data: state } = await sb.rpc("trendradar_finish_run_v1", {
     p_patch: { api_calls: apiCalls, last_error: lastError, last_claimed: ids.length, last_recorded: recorded, last_not_found: notFound },
   });
-  return json({ ok: !lastError, claimed: ids.length, recorded, notFound, invalid, apiCalls, lastError, pendingToday: (state as any)?.pending_today });
+  return reply({ ok: !lastError, claimed: ids.length, recorded, notFound, invalid, apiCalls, lastError, pendingToday: (state as any)?.pending_today });
+    } catch (error) {
+      // Release only our collector lease. A stale/late attempt cannot release B's lease.
+      if (ownedToken) {
+        try {
+          await sb.rpc("trendradar_milestone_finish_run_v1", { p_patch: {
+            run_token: ownedToken, api_calls: 0,
+            last_error: String((error as Error)?.message ?? error).slice(0, 160),
+          } });
+        } catch { /* the durable slot lease detects a killed/unreleased worker */ }
+      }
+      throw error;
+    }
+  });
+  return json(result.body, result.status);
+
 });
 
 function json(b: unknown, status = 200) {

@@ -1562,6 +1562,27 @@
       "when": 1797111542317,
       "tag": "0222_trendradar_owner_test_ranking",
       "breakpoints": true
+    },
+    {
+      "idx": 223,
+      "version": "7",
+      "when": 1797115099694,
+      "tag": "0223_trendradar_reliable_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 224,
+      "version": "7",
+      "when": 1797115099695,
+      "tag": "0224_trendradar_verified_video_episodes",
+      "breakpoints": true
+    },
+    {
+      "idx": 225,
+      "version": "7",
+      "when": 1797115099696,
+      "tag": "0225_trendradar_daily_editions",
+      "breakpoints": true
     }
   ]
 }
