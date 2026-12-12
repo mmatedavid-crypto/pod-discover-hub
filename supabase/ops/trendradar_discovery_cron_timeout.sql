@@ -9,6 +9,10 @@
 -- target and authentication are untouched; no second job is created; nothing of the command or its token is printed.
 -- Jobs 283 and 284 are only checked, never changed.
 --
+-- STATUS: applied by the owner with root access on 2026-12-12 20:45:10 UTC; read-back 283 and 291 explicit 120000 ms,
+-- 284 unchanged. Re-running is a no-op. Do NOT re-save job 291 with the managed schedule tool afterwards: it can write
+-- the command back with the 5000 ms default. If that happens, run this script again.
+--
 -- Note: job 291 was created with the managed schedule tool. After this change that tool may refuse later edits of 291
 -- (it compares the stored command); pause/resume with cron.alter_job(291, active := ...) keeps working.
 DO $ops$
