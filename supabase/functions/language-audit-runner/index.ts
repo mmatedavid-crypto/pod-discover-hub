@@ -8,7 +8,7 @@
 // Returns counts + sample rejections (dry-run shows what WOULD be done).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { classifyHungarianPodcastCandidate, LanguageResult } from "../_shared/hu-language-classifier.ts";
-import { hasManualLanguageDecision } from "../_shared/hu-language-reeval.ts";
+import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
           language_checked_at: new Date().toISOString(),
           language_evidence: p.language_evidence?.ai ? { ...result.evidence, ai: p.language_evidence.ai } : result.evidence,
           language_rejection_reason: result.rejection_reason,
-        }).eq("id", p.id);
+        }).eq("id", p.id).or(NOT_MANUALLY_PRESERVED_OR); // re-checked on the current row
 
         if (result.language_decision === "review_uncertain") {
           await admin.from("podcast_language_review_queue").upsert({

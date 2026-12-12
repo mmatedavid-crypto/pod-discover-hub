@@ -1,4 +1,4 @@
-import { hasManualLanguageDecision } from "../_shared/hu-language-reeval.ts";
+import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // AI-based exact language verifier for podcasts.
 // Uses Gemini on title + description (+ up to 3 recent episode titles) to decide
@@ -192,7 +192,8 @@ Deno.serve(async (req) => {
           patch.language_rejection_reason = `ai_low_confidence:${det.lang}:${det.confidence.toFixed(2)}`;
         }
 
-        if (!dryRun) await supabase.from("podcasts").update(patch).eq("id", p.id);
+        // The marker is re-checked on the current row: a correction written during the AI call wins.
+        if (!dryRun) await supabase.from("podcasts").update(patch).eq("id", p.id).or(NOT_MANUALLY_PRESERVED_OR);
 
         if (action === "flip_to_hu") flipped_to_hu++;
         else if (action === "flip_to_foreign") flipped_to_foreign++;

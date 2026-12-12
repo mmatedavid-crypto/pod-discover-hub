@@ -11,12 +11,12 @@ describe("permanent foreign feed blocklist", () => {
   });
 
   it("blocks the feed before deleting when the owner confirms permanent deletion", () => {
-    const src = readFileSync("supabase/functions/language-cleanup-runner/index.ts", "utf8");
+    const src = readFileSync("supabase/functions/language-cleanup-runner/cleanup.ts", "utf8");
     const block = src.indexOf('from("podcast_feed_blocklist").upsert');
     const del = src.indexOf('from("podcasts").delete');
     expect(block).toBeGreaterThan(0);
     expect(block).toBeLessThan(del);
-    expect(src).toContain("body?.block_feed === true");
+    expect(readFileSync("supabase/functions/language-cleanup-runner/index.ts", "utf8")).toContain("body?.block_feed === true");
   });
 
   it("refuses unauthenticated deletion calls", () => {

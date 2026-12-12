@@ -6,6 +6,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // - Writes seo_title/seo_description (and ai_summary for episodes).
 // - Never overwrites title or description.
 import { normalizeSummary } from "../_shared/summary-text.ts";
+import { NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { SYSTEM_PROMPT, PODCAST_SEO_TOOL, EPISODE_SEO_TOOL, podcastUserPrompt, episodeUserPrompt, filterHosts } from "../_shared/seo-prompt.ts";
@@ -487,7 +488,8 @@ Deno.serve(async (req) => {
               const { data: parent } = await admin.from("podcasts").select("language").eq("id", ep.podcast_id).maybeSingle();
               const parentLang = String(parent?.language || "").toLowerCase();
               if (!parentLang || !parentLang.startsWith(detectedLang)) {
-                await admin.from("podcasts").update({ language: detectedLang }).eq("id", ep.podcast_id);
+                // Never over an explicit human language decision (re-checked on the current row).
+                await admin.from("podcasts").update({ language: detectedLang }).eq("id", ep.podcast_id).or(NOT_MANUALLY_PRESERVED_OR);
               }
             }
           }

@@ -6,6 +6,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // POST { limit?: number, only_peeked?: boolean (default true), tier?: ('B'|'C'|'BC') }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { callLovableAI } from "../_shared/lovable-ai.ts";
+import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
 
     const { data: rows, error } = await supabase
       .from("podcasts")
-      .select("id,title,description,language,rank_label,language_decision,pi_backfill_dry_run")
+      .select("id,title,description,language,rank_label,language_decision,language_evidence,pi_backfill_dry_run")
       .eq("language_decision", "accept_hungarian")
       .in("rank_label", tiers)
       .not("pi_backfill_peeked_at", "is", null)
@@ -94,6 +95,8 @@ Deno.serve(async (req) => {
     const results: any[] = [];
     let changed = 0, kept = 0, errors = 0;
     for (const p of pending) {
+      // An explicit human decision is final: no AI call, no overwrite.
+      if (hasManualLanguageDecision(p.language_evidence)) { kept++; results.push({ id: p.id, title: p.title, kept: true, manual: true }); continue; }
       const det = await detectLanguage(p.title, p.description || "");
       if (!det) { errors++; results.push({ id: p.id, title: p.title, ok: false }); continue; }
       const isHu = det.lang === "hu" && det.confidence >= 0.6;
@@ -104,8 +107,7 @@ Deno.serve(async (req) => {
         await supabase.from("podcasts").update({ pi_backfill_dry_run: mergedDryRun }).eq("id", p.id);
         results.push({ id: p.id, title: p.title, lang: det.lang, conf: det.confidence, kept: true });
       } else {
-        changed++;
-        await supabase.from("podcasts").update({
+        const { data: written } = await supabase.from("podcasts").update({
           language: det.lang === "unknown" ? null : det.lang,
           // CRITICAL: flip the HU safety flags too — otherwise the homepage MVs keep
           // showing this foreign podcast as Hungarian-accepted.
@@ -117,7 +119,9 @@ Deno.serve(async (req) => {
           pi_backfill_approved: false,
           pi_backfill_dry_run: mergedDryRun,
           pi_backfill_error: `lang_recheck: ${det.lang} (${det.confidence}) ${det.reason}`.slice(0, 500),
-        }).eq("id", p.id);
+        }).eq("id", p.id).or(NOT_MANUALLY_PRESERVED_OR).select("id"); // marker re-checked on the current row
+        if (!written?.length) { kept++; results.push({ id: p.id, title: p.title, kept: true, manual: true }); continue; }
+        changed++;
         results.push({ id: p.id, title: p.title, was: "hu", now: det.lang, conf: det.confidence, reason: det.reason });
       }
     }

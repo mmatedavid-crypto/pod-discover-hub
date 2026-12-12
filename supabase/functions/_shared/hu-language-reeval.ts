@@ -17,6 +17,8 @@
 //    are downgraded only to reject_foreign on a non-HU label with ≥3 real
 //    episode titles (an AI-verified accept is never downgraded here);
 //  - a feed with no meaningful text never changes any decision.
+import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "./language-manual-guard.ts";
+export { hasManualLanguageDecision };
 import { classifyHungarianPodcastCandidate, type LanguageCandidate, type LanguageResult } from "./hu-language-classifier.ts";
 
 export const REEVAL_EPISODE_SAMPLE = 12;
@@ -33,11 +35,6 @@ export function normalizeRssLanguage(raw: string | null | undefined): string {
 }
 
 const base = (l: string | null | undefined) => String(l || "").trim().toLowerCase().replace(/[_-].*$/, "");
-
-export function hasManualLanguageDecision(evidence: unknown): boolean {
-  const mc = (evidence as any)?.manual_correction;
-  return !!mc && (mc.preserve_manual_decision === true || mc.preserve_manual_decision === "true");
-}
 
 export type PriorKind = "manual" | "new" | "review" | "metadata_only" | "thin" | "proven" | "ai_verified" | "rejected";
 
@@ -213,6 +210,8 @@ export async function applyLanguageReevaluation(supabase: any, podcastId: string
     // Compare-and-set on the decision just read: a concurrent (manual) correction wins.
     let q = supabase.from("podcasts").update(plan.update).eq("id", podcastId);
     q = stored.language_decision ? q.eq("language_decision", stored.language_decision) : q.is("language_decision", null);
+    // …and a manual correction written since the read (even one keeping the same decision) wins too.
+    q = q.or(NOT_MANUALLY_PRESERVED_OR);
     const { data: written, error: wErr } = await q.select("id");
     if (wErr || !written?.length) return { action: "skip", reason: wErr ? "write_failed" : "decision_changed_concurrently" };
 
