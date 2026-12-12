@@ -122,8 +122,22 @@ refuses to run without the test transport. Never install that stub in production
   applied in journal order at 22:54 by the migration workflow; `0226` is a
   comment-only marker entry that the workflow needs in order to run pending files.
 - Workers `trendradar-youtube-collector`, `trendradar-discovery` and
-  `youtube-episode-pairer` deployed 22:55; first natural runs of the new code:
-  collector 22:57:02 ok, discovery 22:59:03 ok.
+  `youtube-episode-pairer` deployed 22:55; first natural runs of that code:
+  collector 22:57:02 and 23:02:01 finished their work (`completed_work=true`) but
+  were recorded `scheduled=false` with **no durable collector slot**, because job
+  283 authenticates with the legacy scheduler token and that code recognised only
+  the managed cron credential. Discovery 22:59:03 and 23:04:01 ran `scheduled=true`
+  with completed slots. The 23:12:05 collector run was still that code (no slot).
+- Scheduler-provenance fix: GitHub main `55f860f2` (PR #12, source `1577b0f1`,
+  tree `aa893251`), no schema change. `trendradar-youtube-collector` and
+  `trendradar-discovery` redeployed 23:12:50. First natural collector run on it,
+  23:17:02: `scheduled=true`, `scheduled_for` 23:17:00, slot `completed`
+  (1 attempt), `completed_work=true`. Discovery 23:14:02: `scheduled=true`,
+  slot 23:14:00 `completed`, `completed_work=true`.
+- **Open:** the 23:07:02 collector run failed with a statement timeout in its
+  first `trendradar_milestone_claim_v2` call (`completed_work=false`, no slot).
+  The enroll/promote path is being measured separately; no SQL change was made
+  for it in this deployment.
 - Rollback suites `trendradar_schedule.sql`, `trendradar_video_classification.sql`
   and `trendradar_daily_editions.sql` each ended in their `ALL_PASS` exception;
   zero `tstVR_`/`tstDY_` fixtures remained.
@@ -132,6 +146,8 @@ refuses to run without the test transport. Never install that stub in production
 - Targeted pairer rescan confirmed `lOba0j1_ED4` (`strict_auto`,
   `exact_title_metadata_v1`); the stored D1 13341 / 14:07:48.219 was promoted unchanged.
 - **Not done by the Lovable agent:** `supabase/ops/trendradar_schedule_activate.sql`.
-  Its guards read the scheduler's job table, which the agent's SQL tools refuse.
-  The watchdog stays disabled until the owner runs that script with database
-  owner access. The guards were not stripped to work around this.
+  Its guards read the scheduler's job table, which the agent's SQL tools refuse,
+  and the guards were not stripped to work around this; activation belongs to the
+  owner's database-owner connection. Readback at 23:18:15 showed the controls
+  `enabled=true`, `activated_at` 23:17:56, first watchdog tick 23:18:00
+  (`last_dispatched=0`) — not set by the agent.
