@@ -120,7 +120,8 @@ Deno.serve(async (req) => {
     // 3) Feed gap: one page of the channel's own uploads playlist (never search.list).
     if (want("uploads") && key && left() > 20000 && await laneOn("verify_enabled")) {
       const { data: chans } = await sb.rpc("trendradar_uploads_claim_v1", { p_limit: clamp(c.uploads_reconcile_per_run, 3, 1, 10) });
-      let pages = 0, found = 0, finished = 0, continuing = 0;
+      let pages = 0, found = 0, finished = 0, continuing = 0, failedReads = 0;
+      const failReasons: Record<string, number> = {}; // sanitized reason → count, so a dead uploads list is visible
       const perChannel = clamp(c.uploads_pages_per_channel, 2, 1, 5);
       // The gap stays open until a page is really fetched and stored; a refused budget or a failed read leaves it for the next run.
       outer: for (const ch of (chans ?? []) as any[]) {
@@ -132,6 +133,9 @@ Deno.serve(async (req) => {
           const page = res.ok ? readPlaylistPage(res.payload) : null;
           if (!res.ok || !page || !page.ok) {
             await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: false });
+            failedReads++;
+            const why = !res.ok ? res.error : "uploads_bad_page";
+            failReasons[why] = (failReasons[why] ?? 0) + 1;
             if (!res.ok) { await noteStop(res); if (res.stop) break outer; }
             continue outer;
           }
@@ -143,7 +147,7 @@ Deno.serve(async (req) => {
         }
         continuing++; // more pages remain: the stored page token continues next run
       }
-      if (chans?.length) out.uploads = { channels: chans.length, pages, new_videos: found, finished, continuing };
+      if (chans?.length) out.uploads = { channels: chans.length, pages, new_videos: found, finished, continuing, failed: failedReads, fail_reasons: failReasons };
     }
 
     // 4) Identity: the official metadata decides channel, visibility, type and the real publication clock.
