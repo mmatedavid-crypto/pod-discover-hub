@@ -16,6 +16,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { titleFeatures, titleSimFeatures } from "../_shared/title-similarity.ts";
 import { callLovableAI } from "../_shared/lovable-ai.ts";
+import { exactEpisodeTitleEvidence, exactTitleMetadataEvidence, extractEpisodeNumbers, resolvePairDuration } from "../_shared/youtube-pair-evidence.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -96,24 +97,6 @@ function dateScore(days: number | null): number {
   if (days <= 14) return 0.45;
   if (days <= 30) return 0.18;
   return 0;
-}
-
-function extractEpisodeNumbers(text: string): number[] {
-  const normalized = text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
-  const out = new Set<number>();
-  const patterns = [
-    /(?:#|ep(?:izod)?\.?\s*|e)(\d{1,4})\b/g,
-    /\b(\d{1,4})\s*(?:resz|adas|epizod)\b/g,
-    /\b(?:resz|adas|epizod)\s*(\d{1,4})\b/g,
-  ];
-  for (const rx of patterns) {
-    let m: RegExpExecArray | null;
-    while ((m = rx.exec(normalized))) {
-      const n = Number(m[1]);
-      if (n > 0 && n < 3000 && (n < 1900 || n > 2099)) out.add(n);
-    }
-  }
-  return [...out].slice(0, 5);
 }
 
 function overlapCount<T>(a: T[], b: T[]): number {
@@ -199,7 +182,8 @@ function evaluatePair(ep: any, scored: Array<{ item: any; score: number }>, idx:
   const seq = sequenceEvidence(`${ep.title || ""} ${ep.description || ""}`, `${ytTitle} ${ytDesc}`);
   const names = nameOverlap(`${ep.title || ""} ${ep.description || ""}`, `${ytTitle} ${ytDesc}`);
   const kw = keywordOverlap(`${ep.title || ""} ${ep.description || ""}`, `${ytTitle} ${ytDesc}`);
-  const dur = durationScore(ep.spotify_duration_ms || null, ytDuration);
+  const duration = resolvePairDuration(ep.spotify_duration_ms, ep.duration_seconds);
+  const dur = durationScore(duration.durationMs, ytDuration);
 
   const finalScore = Math.max(0, Math.min(1,
     candidate.score * 0.40
@@ -222,6 +206,8 @@ function evaluatePair(ep: any, scored: Array<{ item: any; score: number }>, idx:
     videoId,
     ytDuration,
     ytViews,
+    ytPublished,
+    duration,
     finalScore,
     blockers,
     evidence: {
@@ -241,7 +227,10 @@ function evaluatePair(ep: any, scored: Array<{ item: any; score: number }>, idx:
       duration_ratio: dur.ratio === null ? null : Number(dur.ratio.toFixed(4)),
       youtube_duration_seconds: ytDuration,
       youtube_caption_available: ytCaptionAvailable,
-      spotify_duration_ms: ep.spotify_duration_ms || null,
+      spotify_duration_ms: duration.spotifyDurationMs,
+      episode_duration_seconds: duration.episodeDurationSeconds,
+      duration_source: duration.source,
+      duration_sources_conflict: duration.sourcesConflict,
       ambiguity_gap: ambiguityGap,
       blockers,
       policy: "youtube_episode_match_v3",
@@ -532,7 +521,7 @@ Deno.serve(async (req) => {
         // Re-score episodes even if an older, weaker pairer already marked them
         // paired. Downstream text enrichment only trusts v3-confirmed evidence.
         const { data: eps } = await admin.from("episodes")
-          .select("id, title, description, published_at, youtube_video_id, youtube_pairing_status")
+          .select("id, title, description, published_at, duration_seconds, youtube_video_id, youtube_pairing_status")
           .eq("podcast_id", pod.id)
           .order("published_at", { ascending: false, nullsFirst: false })
           .limit(episodeLimit);
@@ -586,8 +575,40 @@ Deno.serve(async (req) => {
           let aiSaidNo = false;
           const prior = best.videoId ? priorLinks.get(`${ep.id}|${best.videoId}`) : undefined;
           const bestTitle = best.item.videoDetails?.snippet?.title || best.item.snippet?.title || "";
+          // A prior unchanged AI rejection is not overturned by the new
+          // deterministic route (nor by the additional duration evidence).
+          const priorRejected = prior?.status !== "confirmed" && prior?.ai_decision === false && prior.youtube_title === bestTitle;
+          const exactEvidence = exactTitleMetadataEvidence({
+            episodeTitle: ep.title || "",
+            videoTitle: bestTitle,
+            showTitle: pod.title || "",
+            expectedChannelId: pod.youtube_channel_id || null,
+            videoChannelId: best.item.videoDetails?.snippet?.channelId || null,
+            episodePublishedAt: ep.published_at || null,
+            videoPublishedAt: best.ytPublished,
+            duration: best.duration,
+            videoDurationSeconds: best.ytDuration,
+            ambiguityGap: best.evidence.ambiguity_gap,
+            matchingTitleCandidates: evaluated.filter((candidate) => exactEpisodeTitleEvidence(
+              ep.title || "", candidate.item.videoDetails?.snippet?.title || candidate.item.snippet?.title || "", pod.title || "",
+            ).matches).length,
+            sequenceMismatch: best.evidence.sequence_mismatch,
+            blockers: best.blockers,
+            priorRejected,
+          });
+          best.evidence.weighted_score = best.evidence.final_score;
+          best.evidence.exact_title_metadata = exactEvidence;
+          if (exactEvidence.accepted) {
+            // A separately audited identity rule, not a lowered fuzzy threshold.
+            // The configured strict threshold can still veto this score.
+            best.finalScore = Math.max(best.finalScore, 0.94);
+            best.evidence.final_score = Number(best.finalScore.toFixed(4));
+          }
 
-          if (
+          if (priorRejected) {
+            aiSaidNo = true;
+            ai_skipped_prior_no++;
+          } else if (
             best.finalScore >= strictAutoThr
             && best.evidence.ambiguity_gap >= minAmbiguityGap
             && best.blockers.length === 0

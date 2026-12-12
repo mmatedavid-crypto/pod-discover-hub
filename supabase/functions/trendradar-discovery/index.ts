@@ -9,38 +9,49 @@ import { z } from "npm:zod@3.23.8";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
-import { runLog } from "../_shared/runner-run-log.ts";
+import { withTrendradarRun } from "../_shared/trendradar-run-slots.ts";
 import { WEBSUB_HUB_URL, atomToIngestItems, channelFeedUrl, parseYoutubeAtom } from "../_shared/trendradar-websub.ts";
 import { boundedPool, buildPlaylistItemsUrl, buildVerifyRows, buildVideosListUrl, feedHasGap, readPlaylistPage, youtubeGet } from "../_shared/trendradar-discovery.ts";
 
 const JOB = "trendradar-discovery";
-const Body = z.object({ lanes: z.array(z.enum(["subscribe", "feed", "uploads", "verify", "promote"])).max(5).optional() });
+const Body = z.object({ lanes: z.array(z.enum(["subscribe", "feed", "uploads", "verify", "promote"])).max(5).optional(), schedule: z.object({ scheduled_for: z.string().datetime({ offset: true }), attempt_token: z.string().uuid() }).optional() });
 const clamp = (v: unknown, d: number, lo: number, hi: number) => Math.min(Math.max(Number.isFinite(Number(v)) ? Number(v) : d, lo), hi);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const denied = authenticateCronRequest(req) === null ? null : await denyUntrustedCaller(req, JOB);
+  const cronRequest = authenticateCronRequest(req) === null;
+  const denied = cronRequest ? null : await denyUntrustedCaller(req, JOB);
   if (denied) return denied;
-  const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
-  if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
+  if (!parsed.success) {
+    const invalid = await withTrendradarRun(sb, JOB, { scheduled: false, meta: { stage: "body_validation" } },
+      async () => ({ body: { ok: false, error: "invalid_request_body", fields: parsed.error.flatten().fieldErrors }, status: 400 }));
+    return json(invalid.body, invalid.status);
+  }
+  const result = await withTrendradarRun(sb, JOB, {
+    scheduled: cronRequest || !!parsed.data.schedule, schedule: parsed.data.schedule,
+    meta: { lanes: parsed.data.lanes ?? "all" },
+  }, async ({ log }) => {
+    const reply = (body: Record<string, any>, status = 200) => ({ body, status });
+    let ownedToken: string | null = null;
+    try {
   const started = Date.now();
 
   const guard = await checkBackgroundJobsAllowed(sb, JOB);
-  if (guard.blocked) return json({ ok: false, skipped: guard.reason });
+  if (guard.blocked) return reply({ ok: false, skipped: guard.reason, paused: true });
   const readCtl = async () => ((await sb.from("app_settings").select("value").eq("key", "trendradar_discovery_controls").maybeSingle()).data?.value ?? {}) as any;
   let c = await readCtl();
-  if (c.enabled !== true) return json({ ok: false, skipped: "disabled" });
+  if (c.enabled !== true) return reply({ ok: false, skipped: "disabled" });
   const budgetMs = clamp(c.time_budget_ms, 100000, 20000, 110000);
   const left = () => budgetMs - (Date.now() - started);
   const want = (lane: string) => !parsed.data.lanes || parsed.data.lanes.includes(lane as any);
 
   const { data: begin, error: bErr } = await sb.rpc("trendradar_discovery_begin_v1", { p_lease_seconds: Math.ceil(budgetMs / 1000) + 40 });
-  if (bErr) return json({ ok: false, error: bErr.message.slice(0, 160) }, 500);
-  if ((begin as any)?.acquired !== true) return json({ ok: true, skipped: "lease_held" });
+  if (bErr) return reply({ ok: false, error: bErr.message.slice(0, 160) }, 500);
+  if ((begin as any)?.acquired !== true) return reply({ ok: true, skipped: "lease_held" });
   const token = String((begin as any).token);
-  const log = runLog(sb, JOB);
-  await log.start({ registry: (begin as any).registry });
+  ownedToken = token;
   const out: Record<string, any> = { registry: (begin as any).registry };
   const errors: string[] = [];
   // Each lane re-reads the switches, so an owner pause takes effect inside a run.
@@ -188,9 +199,21 @@ Deno.serve(async (req) => {
   }
 
   const summary = { ...out, errors, elapsed_ms: Date.now() - started };
-  await sb.rpc("trendradar_discovery_finish_v1", { p_token: token, p_patch: { last: summary, last_error: errors[0] ?? "" } });
-  await log.finish(errors.length ? "error" : "ok", summary, errors[0] ?? null);
-  return json({ ok: !errors.length, ...summary }, 200);
+  const { error: finishError } = await sb.rpc("trendradar_discovery_finish_v1", { p_token: token, p_patch: { last: summary, last_error: errors[0] ?? "" } });
+  if (finishError) errors.push(`finish: ${finishError.message.slice(0, 120)}`);
+  else ownedToken = null;
+  return reply({ ok: !errors.length, ...summary }, errors.length ? 500 : 200);
+    } catch (error) {
+      if (ownedToken) {
+        try { await sb.rpc("trendradar_discovery_finish_v1", { p_token: ownedToken,
+          p_patch: { last_error: String((error as Error)?.message ?? error).slice(0, 160) },
+        }); } catch { /* the durable slot lease detects a killed/unreleased worker */ }
+      }
+      throw error;
+    }
+  });
+  return json(result.body, result.status);
+
 });
 
 function json(b: unknown, status = 200) {

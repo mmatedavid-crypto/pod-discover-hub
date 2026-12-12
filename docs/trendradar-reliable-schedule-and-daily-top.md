@@ -1,0 +1,117 @@
+# TrendRadar: reliable scheduled runs and publication-day D1 editions
+
+## Why this change is needed
+
+The original pg_cron job could successfully dispatch an HTTP request while the
+worker failed before its first pipeline log. A completed dispatch therefore did
+not establish that an expected five-minute collection/discovery run completed.
+The collector also materialized the complete eligible catalogue under its global
+state lock. On the inspected production dataset, the equivalent read traversed
+17,329 eligible videos and 17,983 episode lookups: 4,091 ms. A due-first indexed
+LATERAL read returned the same result in 7.3 ms. These are one measured query-plan
+comparison, not a guarantee of every future run's latency.
+
+## Scheduled execution
+
+Migration 0223 creates private expected-slot and attempt ledgers. The original
+collector (`2-59/5`) and discovery (`4-59/5`) schedules remain unchanged. Logging
+starts before settings checks, enrolment and claims. A slot completes only when
+the worker performed its work and persisted the matching attempt's completion.
+An HTTP dispatch, busy lease, duplicate call or explicit pause is not completion.
+
+A separate minute SQL watchdog materializes expected slots even when no HTTP
+worker starts. It detects dispatch errors, missing starts and expired running
+leases, then dispatches a bounded retry with an attempt nonce. Retry request IDs
+are correlated with pg_net responses. Old responses cannot complete newer
+attempts. There are at most four attempts per slot and one watchdog dispatch per
+runner per minute. Recovery stops after 45 minutes, with a visible exhausted
+state, inside the normal one-hour D1 observation window. Explicit owner/incident
+pauses remain visible as pauses. A stale watchdog heartbeat is shown separately.
+
+The watchdog reuses the existing allowlisted cron request inside the database;
+authentication headers never leave PostgreSQL or enter logs. Both original HTTP
+timeouts remain 120,000 ms. It starts disabled and must be activated only after
+both updated workers have been deployed. Do not recreate jobs 283 or 291 with a
+managed scheduler that silently restores a 5-second timeout.
+
+Near-due milestone enrolment is bounded and occurs before the global collector
+lock. Existing future checkpoints remain intact; newly eligible checkpoints are
+enrolled when within 15 minutes of being due. The claim itself starts from due
+pending rows and checks eligibility per candidate through indexes. Valid original
+observations and publication timestamps are never rewritten to imply punctuality.
+
+No database-hosted scheduler can recover a measurement that remains inaccessible
+throughout its entire observation window. The system records that failure
+explicitly and never substitutes a later count as the original D1 value.
+
+## Pairing and verified YouTube episodes
+
+The pairer uses a valid Spotify duration first, then the existing catalogue/RSS
+duration. Audit evidence records which source was used. Exact metadata matching
+requires an informative title, the confirmed channel, close publication times,
+matching full-episode durations, an unambiguous candidate and no existing blocker
+or prior unchanged AI rejection. Only an explicit publisher/episode suffix is
+removed from a title. Existing sticky/manual-link protections are unchanged.
+
+Migration 0224 adds an admin-only, audited review workflow for complete Hungarian
+YouTube episodes without an RSS identity. A confirmed channel alone never
+approves its uploads. Each video needs a publisher-supported series rule plus
+explicit language/full-episode evidence. Shorts, trailers, excerpts, live/upcoming
+videos and videos under ten minutes are excluded from this route. Review/rule
+revisions and verified metadata fingerprints protect against stale approvals.
+Later RSS attribution takes precedence without duplicating the video.
+
+The review panel supports pending/verified/rejected queues, evidence entry,
+compare-and-swap decisions, conflict recovery without losing drafts, and narrowly
+scoped, audited language corrections with undo. No RSS episode, audio URL or
+publisher evidence is fabricated. No existing unreviewed upload is bulk approved.
+
+## Daily ranking contract
+
+Migration 0225 and the new UI add an absolute first-day top ten alongside the
+existing relative seven-day ranking. The selected date is the video's publication
+date in `Europe/Budapest`, including 23/25-hour DST days. Every D1 is measured after
+24 elapsed hours, within the configured grace window. Stored zero counts are
+valid. Confirmed episode measurements take precedence over video-first samples;
+conflicting publication clocks are not silently substituted.
+
+The UI reports measured, eligible, waiting, missing and unclassified counts.
+Closing the day's observation window does not imply complete coverage. Late
+verified attribution creates a new immutable edition; earlier editions and the
+underlying count/time remain unchanged. A lightweight separate cron archives
+recent days, and an authorized read refreshes older dates after late attribution.
+
+Access uses the existing `trendradar_can_rank_v1` guard: private admin testing is
+allowed without changing the public approval flag. Base ledgers, maintenance
+functions, review evidence and operational attempt details stay private.
+
+## Deployment and verification
+
+1. Merge the reviewed GitHub changes and confirm Lovable has the same source.
+2. Through Lovable Cloud, apply migrations 0223–0225 in order. Never bypass the
+   versioned migration workflow with ad hoc schema changes.
+3. Deploy `trendradar-youtube-collector`, `trendradar-discovery` and
+   `youtube-episode-pairer`, including their shared modules.
+4. Run the rollback SQL suites in `supabase/tests/trendradar_schedule.sql`,
+   `trendradar_video_classification.sql` and `trendradar_daily_editions.sql`.
+   Their deliberate `ALL_PASS` exception rolls back every fixture.
+5. Apply `supabase/ops/trendradar_schedule_activate.sql` only after both workers
+   are confirmed deployed. Inspect only safe cron fields, never request headers.
+6. Publish the frontend. Verify the private/public gates, natural scheduled slots,
+   request/completion records, actual measurement timestamps and absence of
+   overdue open checkpoints. Do not count manual invocations as natural cron runs.
+7. Preserve the pre-existing historical snapshot checksum and verify the targeted
+   Balsai RSS/YouTube identity using a real pairer rescan, not a direct link insert.
+8. Apply `supabase/ops/trendradar_eletjel_language_repair.sql` in the authorized
+   admin/service context. It checks the exact existing show and uses the new
+   audited, reversible RPC with the publisher's evidence. It leaves all original
+   measurements intact.
+
+Targeted TypeScript tests cover pairing evidence, date boundaries, review controls
+and worker fault handling. SQL tests cover nonce/CAS races, real observation
+windows, zero, deduplication, edition revisions, review evidence and permissions.
+Isolated PGlite execution supplements, but does not replace, validation against
+the complete deployed schema. A production build is a separate prerequisite.
+`supabase/tests/trendradar_schedule_transport.sql` is specifically for the isolated
+HTTP stub: it exercises actual watchdog SQL without sending network traffic and
+refuses to run without the test transport. Never install that stub in production.
