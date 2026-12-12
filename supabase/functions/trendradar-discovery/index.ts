@@ -6,7 +6,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.23.8";
-import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
+import { denyUntrustedCaller, isTrustedSchedulerCaller } from "../_shared/internal-auth.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { withTrendradarRun } from "../_shared/trendradar-run-slots.ts";
@@ -19,9 +19,10 @@ const clamp = (v: unknown, d: number, lo: number, hi: number) => Math.min(Math.m
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const cronRequest = authenticateCronRequest(req) === null;
-  const denied = cronRequest ? null : await denyUntrustedCaller(req, JOB);
+  const managedCronRequest = authenticateCronRequest(req) === null;
+  const denied = managedCronRequest ? null : await denyUntrustedCaller(req, JOB);
   if (denied) return denied;
+  const cronRequest = managedCronRequest || isTrustedSchedulerCaller(req);
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
   const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
   if (!parsed.success) {
@@ -30,7 +31,7 @@ Deno.serve(async (req) => {
     return json(invalid.body, invalid.status);
   }
   const result = await withTrendradarRun(sb, JOB, {
-    scheduled: cronRequest || !!parsed.data.schedule, schedule: parsed.data.schedule,
+    scheduled: cronRequest, schedule: parsed.data.schedule,
     meta: { lanes: parsed.data.lanes ?? "all" },
   }, async ({ log }) => {
     const reply = (body: Record<string, any>, status = 200) => ({ body, status });
