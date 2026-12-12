@@ -4,7 +4,8 @@
 import { parseFeed } from "./rss.ts";
 import { slugify as slugifyShared } from "./slug.ts";
 import { countLinks, linkIdentifiesItem } from "./feed-item-policy.ts";
-import { parseChannelMeta } from "./podcast-channel-meta.ts";
+import { parseChannelMeta, parseChannelText } from "./podcast-channel-meta.ts";
+import { applyLanguageReevaluation, normalizeRssLanguage, REEVAL_EPISODE_SAMPLE } from "./hu-language-reeval.ts";
 import { normalizeFeedUrlConservative } from "./rss-url-normalize.ts";
 import { releasedFeedItems, titlePublishedKey, feedReconciliationStatus, verifiedNativePlaylistFeed } from "./feed-reconciliation.ts";
 
@@ -150,17 +151,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     const nfu = head.match(/<itunes:new-feed-url>([\s\S]*?)<\/itunes:new-feed-url>/i);
     if (nfu?.[1]) newFeedUrl = nfu[1].trim();
     const langM = head.match(/<language>([\s\S]*?)<\/language>/i);
-    if (langM?.[1]) {
-      // Strip CDATA wrapper, comments, whitespace; keep only ISO-639 prefix (e.g. "hu", "en-us").
-      const raw = langM[1]
-        .replace(/<!\[CDATA\[/gi, "")
-        .replace(/\]\]>/g, "")
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .trim()
-        .toLowerCase();
-      const m = raw.match(/^([a-z]{2,3})(?:[-_]([a-z0-9]{2,4}))?/);
-      if (m) channelLanguage = m[2] ? `${m[1]}-${m[2]}` : m[1];
-    }
+    if (langM?.[1]) channelLanguage = normalizeRssLanguage(langM[1]);
   } catch { /* noop */ }
 
   if (newFeedUrl && newFeedUrl !== podcast.rss_url) {
@@ -178,17 +169,6 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     }
   } catch { /* telemetry-grade: never blocks ingestion */ }
 
-  // Quick non-EN gate: if the feed's <language> declares a clearly non-English
-  // language, set podcasts.language so EN-only public surfaces hide it.
-  // Episodes are still upserted (db consistency); AI guard handles lying feeds.
-  if (channelLanguage && !channelLanguage.startsWith("en") && channelLanguage !== "mul" && channelLanguage !== "und") {
-    const currentLang = String(podcast.language || "").toLowerCase();
-    if (!currentLang || currentLang.startsWith("en") || currentLang !== channelLanguage) {
-      try { await supabase.from("podcasts").update({ language: channelLanguage }).eq("id", podcast.id); } catch { /* noop */ }
-      podcast.language = channelLanguage;
-    }
-  }
-
   let items: ReturnType<typeof parseFeed> = [];
   try {
     items = parseFeed(xml, podcast.image_url || channelImage || undefined);
@@ -197,6 +177,20 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     await markFailure(supabase, podcast, `parse: ${msg}`, false);
     return { ok: false, error: msg, new: 0, duplicates: 0, items: 0 };
   }
+
+  // Language follows the feed that was actually read: its real <language> (English
+  // included) plus channel text and a bounded sample of raw primary-feed episodes.
+  // Only reached on a full successful parse; 304s and failures never get here, so
+  // they cannot change a stored decision. Human corrections are left untouched.
+  const channelText = parseChannelText(xml);
+  const languageReeval = await applyLanguageReevaluation(supabase, podcast.id, {
+    rss_language: channelLanguage,
+    channel_title: channelText.title,
+    channel_description: channelText.description,
+    episode_titles: items.slice(0, REEVAL_EPISODE_SAMPLE).map((it) => it.title),
+    episode_descriptions: items.slice(0, REEVAL_EPISODE_SAMPLE).map((it) => String(it.description || "").replace(/<[^>]+>/g, " ").slice(0, 600)),
+  });
+  if (languageReeval.language) podcast.language = languageReeval.language;
 
   // An owner-registered native full-episode playlist supplements (never replaces)
   // the primary audio feed. No visitor URL, platform audio extraction or paid call.
@@ -540,7 +534,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
 
   await supabase.from("podcasts").update(update).eq("id", podcast.id);
 
-  return { ok: true, new: newCount, duplicates, items: items.length, feed_reconciliation: feedReconciliation };
+  return { ok: true, new: newCount, duplicates, items: items.length, feed_reconciliation: feedReconciliation, language_reeval: languageReeval };
 }
 
 // ---------------------------------------------------------------------------

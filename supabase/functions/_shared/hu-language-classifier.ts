@@ -399,10 +399,15 @@ export function classifyHungarianPodcastCandidate(c: LanguageCandidate): Languag
   } else if (hu > 0 && foreign > 0 && Math.abs(hu - foreign) < 25) {
     decision = "review_uncertain";
     path.push("review:bilingual_or_ambiguous");
-  } else if (hu > foreign) {
+  } else if (hu > foreign && hasHuTextEvidence) {
     decision = "accept_hungarian";
     finalDetected = "hu";
     path.push("accept:hu_outweighs_foreign");
+  } else if (hu > foreign) {
+    // Only a declared `hu` tag, no Hungarian word, accent or domain: the tag alone
+    // is not content (Galaxy Brain / David Guetta, 2026-12). Wait for real feed text.
+    decision = "review_uncertain";
+    path.push("review:hu_metadata_without_text");
   } else if (foreign > hu + 15 && hasPositiveForeignContent) {
     decision = "reject_foreign";
     rejectReason = `text_foreign_${finalDetected}`;

@@ -99,6 +99,7 @@ Deno.serve(async (req) => {
       scanned: 0, accepted: 0, rejected: 0, auto_added: 0, queued: 0,
       hidden_low_rank: 0, failed_rss_tests: 0, skipped_duplicates: 0,
       episodes_imported_light: 0, deep_hydration_pending: 0,
+      language_promoted_after_hydration: 0, language_rejected_after_hydration: 0,
     };
     let autoAddedThisRun = 0;
     const start = Date.now();
@@ -214,6 +215,16 @@ Deno.serve(async (req) => {
                 );
                 if (!fr.ok) counters.failed_rss_tests++;
                 else counters.episodes_imported_light += (fr.new || 0);
+                // The pre-insert gate only saw staging metadata; fetchOne re-judged the
+                // show on the feed it just read (real language + episode text).
+                const lr: any = (fr as any).language_reeval;
+                if (lr?.action === "apply" && lr.decision && lr.decision !== gate.result.language_decision) {
+                  if (lr.decision === "accept_hungarian") counters.language_promoted_after_hydration++;
+                  else if (lr.decision === "reject_foreign") {
+                    counters.language_rejected_after_hydration++;
+                    updates.reject_reason = "post_hydration_hu_gate:reject_foreign";
+                  }
+                }
               } catch { counters.failed_rss_tests++; }
             }
           } else {

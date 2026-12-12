@@ -1,0 +1,180 @@
+import { assertEquals, assert } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { classifyPrior, normalizeRssLanguage, planLanguageReevaluation } from "./hu-language-reeval.ts";
+import { runHuIngestionGate } from "./hu-ingestion-gate.ts";
+import { fetchOne } from "./fetch-one.ts";
+
+const EN_EPISODES = [
+  "What the new study says about your brain", "The story behind the biggest news of the week",
+  "A conversation with the host of the show", "Why people are talking about this today",
+  "The best and the worst of the last season", "Welcome to the first episode of the series",
+];
+const HU_EPISODES = [
+  "Mi lesz a magyar gazdasággal jövőre?", "Beszélgetés egy budapesti iskolaigazgatóval",
+  "Hogyan neveljünk gyereket a képernyők világában?", "Heti hírek: politika, pénz és kultúra",
+  "Miért fontos a család és a közös munka?", "Új évad, új vendégek, régi kérdések",
+];
+const feed = (rss_language: string, titles: string[], description = "") => ({
+  rss_language, channel_title: "", channel_description: description,
+  episode_titles: titles, episode_descriptions: titles.map((t) => `${t} – ${t}`),
+});
+// What the old chart path stored: accept on a bare, never-fetched `hu` tag.
+const METADATA_ONLY_EVIDENCE = { decision_path: ["rss=hu:+35", "accept:hu_outweighs_foreign"], rss_lang: "hu", hu_domain: null, hu_words_count: 0, hu_accent_ratio: 0, episode_titles_count: 0, corpus_length: 27 };
+const PROVEN_EVIDENCE = { decision_path: ["rss=hu:+35", "hu_words:12", "accept:very_strong_hu"], rss_lang: "hu", hu_domain: null, hu_words_count: 12, hu_accent_ratio: 0.06, episode_titles_count: 5 };
+
+Deno.test("normalizeRssLanguage keeps real labels incl. English, drops mul/und", () => {
+  assertEquals(normalizeRssLanguage("<![CDATA[ en-US ]]>"), "en-us");
+  assertEquals(normalizeRssLanguage("HU"), "hu");
+  assertEquals(normalizeRssLanguage("mul"), "");
+  assertEquals(normalizeRssLanguage("und"), "");
+  assertEquals(normalizeRssLanguage(""), "");
+});
+
+Deno.test("prior kinds: metadata-only vs proven vs AI vs manual", () => {
+  assertEquals(classifyPrior("accept_hungarian", METADATA_ONLY_EVIDENCE), "metadata_only");
+  assertEquals(classifyPrior("accept_hungarian", PROVEN_EVIDENCE), "proven");
+  assertEquals(classifyPrior("accept_hungarian", { ai: { lang: "hu", conf: 1 } }), "ai_verified");
+  assertEquals(classifyPrior("accept_hungarian", { ...METADATA_ONLY_EVIDENCE, manual_correction: { preserve_manual_decision: true } }), "manual");
+  assertEquals(classifyPrior(null, null), "new");
+  // One accent in a bare title is not content proof.
+  const thin = runHuIngestionGate({ title: "Café Olé", rss_language: null });
+  assertEquals(classifyPrior(thin.fields.language_decision, thin.fields.language_evidence), thin.fields.language_decision === "accept_hungarian" ? "thin" : "review");
+});
+
+Deno.test("chart show staged with unknown language: gate does not accept, real HU feed promotes it", () => {
+  const gate = runHuIngestionGate({ title: "Galaxy Brain", description: null, rss_language: null, rss_url: "https://feeds.megaphone.fm/galaxybrain" });
+  assertEquals(gate.result.language_decision, "review_uncertain");
+  const staged = runHuIngestionGate({ title: "Esti Kor", description: null, rss_language: null, rss_url: "https://anchor.fm/s/abc/podcast/rss" });
+  assertEquals(staged.result.language_decision, "review_uncertain");
+  assert(staged.result.language_decision !== "reject_foreign");
+  const plan = planLanguageReevaluation(
+    { title: "Esti Kör", language: null, rss_url: "https://anchor.fm/s/abc/podcast/rss", language_decision: staged.fields.language_decision, language_evidence: staged.fields.language_evidence },
+    feed("hu", HU_EPISODES, "Heti beszélgetés a magyar közéletről és a mindennapi életről, minden héten új vendéggel."),
+  );
+  assertEquals(plan.action, "apply");
+  assertEquals(plan.update?.language_decision, "accept_hungarian");
+  assertEquals(plan.update?.is_hungarian, true);
+  assertEquals(plan.update?.language, "hu");
+});
+
+Deno.test("true English RSS + English episodes: stale metadata-only accept becomes reject, language=en", () => {
+  const plan = planLanguageReevaluation(
+    { title: "Galaxy Brain", language: "hu", rss_url: "https://feeds.megaphone.fm/galaxybrain", website_url: "https://podcasts.apple.com/hu/podcast/galaxy-brain/id1378618386", language_decision: "accept_hungarian", language_evidence: METADATA_ONLY_EVIDENCE },
+    feed("en", EN_EPISODES, "The show about the people and the stories that will change your life and your work."),
+  );
+  assertEquals(plan.action, "apply");
+  assertEquals(plan.update?.language_decision, "reject_foreign");
+  assertEquals(plan.update?.is_hungarian, false);
+  assertEquals(plan.update?.language, "en");
+});
+
+Deno.test("HU content mislabeled en: accepted, catalogue language stays Hungarian, real label kept in evidence", () => {
+  const fromReview = planLanguageReevaluation(
+    { title: "Esti Kör", language: null, language_decision: "review_uncertain", language_evidence: { decision_path: ["review:insufficient_data"], rss_lang: null } },
+    feed("en", HU_EPISODES, "Heti beszélgetés a magyar közéletről és a mindennapi életről, minden héten új vendéggel."),
+  );
+  assertEquals(fromReview.update?.language_decision, "accept_hungarian");
+  assertEquals(fromReview.update?.language, "hu");
+  assertEquals((fromReview.update?.language_evidence as any).rss_lang, "en");
+  assertEquals(fromReview.queue, "close");
+
+  const proven = planLanguageReevaluation(
+    { title: "Esti Kör", language: "hu", language_decision: "accept_hungarian", language_evidence: PROVEN_EVIDENCE },
+    feed("en", HU_EPISODES),
+  );
+  assertEquals(proven.update?.language_decision ?? "accept_hungarian", "accept_hungarian");
+  assertEquals(proven.update?.language, undefined);
+});
+
+Deno.test("empty or text-less feed never changes a decision (no downgrade, no promotion)", () => {
+  for (const [decision, evidence] of [["accept_hungarian", PROVEN_EVIDENCE], ["accept_hungarian", METADATA_ONLY_EVIDENCE], ["review_uncertain", { decision_path: [] }]] as const) {
+    const plan = planLanguageReevaluation({ title: "X", language: "hu", language_decision: decision, language_evidence: evidence }, feed("en", []));
+    assertEquals(plan.action, "skip");
+    assertEquals(plan.reason, "no_meaningful_content");
+    assertEquals(plan.update, undefined);
+  }
+});
+
+Deno.test("content-proven accept is not re-judged while the feed label is unchanged", () => {
+  const plan = planLanguageReevaluation({ title: "Esti Kör", language: "hu", language_decision: "accept_hungarian", language_evidence: PROVEN_EVIDENCE }, feed("hu", EN_EPISODES));
+  assertEquals(plan.action, "skip");
+});
+
+Deno.test("proven accept + thin foreign sample is kept; AI-verified accept is never downgraded", () => {
+  const thin = planLanguageReevaluation({ title: "Esti Kör", language: "hu", language_decision: "accept_hungarian", language_evidence: PROVEN_EVIDENCE }, feed("en", EN_EPISODES.slice(0, 2)));
+  assert(thin.update?.language_decision === undefined || thin.update?.language_decision === "accept_hungarian");
+  const ai = planLanguageReevaluation({ title: "Esti Kör", language: "hu", language_decision: "accept_hungarian", language_evidence: { ai: { lang: "hu", conf: 1 } } }, feed("en", EN_EPISODES));
+  assertEquals(ai.action, "skip");
+});
+
+Deno.test("thin title-only accept: real foreign episodes reject it, real Hungarian episodes confirm it, a tie keeps it", () => {
+  const thin = runHuIngestionGate({ title: "Café Olé", rss_language: null });
+  assertEquals(thin.fields.language_decision, "accept_hungarian");
+  const stored = { title: "Café Olé", language: null, language_decision: "accept_hungarian", language_evidence: thin.fields.language_evidence };
+  const foreign = planLanguageReevaluation(stored, feed("en", EN_EPISODES, "The show about the people and the stories that will change your life and your work."));
+  assertEquals(foreign.update?.language_decision, "reject_foreign");
+  const hu = planLanguageReevaluation(stored, feed("", HU_EPISODES));
+  assertEquals(hu.update?.language_decision, "accept_hungarian");
+  const unclear = planLanguageReevaluation(stored, feed("", ["#12", "#11"]));
+  assert(unclear.update?.language_decision !== "reject_foreign" && unclear.update?.language_decision !== "review_uncertain");
+});
+
+Deno.test("manual correction is untouched, including the language column", () => {
+  const plan = planLanguageReevaluation(
+    { title: "Galaxy Brain", language: "hu", language_decision: "accept_hungarian", language_evidence: { ...METADATA_ONLY_EVIDENCE, manual_correction: { preserve_manual_decision: true, decision: "accept_hungarian" } } },
+    feed("en", EN_EPISODES),
+  );
+  assertEquals(plan.action, "skip");
+  assertEquals(plan.reason, "manual_decision");
+});
+
+Deno.test("unchanged input is not re-judged twice; Spotify language change re-opens a review", () => {
+  const stored = { title: "Mystery Show", language: null, language_decision: "review_uncertain", language_evidence: { decision_path: ["review:insufficient_data"], rss_lang: null } as any, spotify_languages: null as string[] | null, spotify_description: null as string | null };
+  const f = feed("", ["Mystery 12", "Mystery 11", "Mystery 10"]);
+  const first = planLanguageReevaluation(stored, f);
+  assertEquals(first.action, "apply");
+  const after = { ...stored, language_decision: first.update!.language_decision as string, language_evidence: first.update!.language_evidence };
+  assertEquals(planLanguageReevaluation(after, f).action, "skip");
+  assertEquals(after.language_decision, "review_uncertain");
+  const withSpotify = planLanguageReevaluation({ ...after, spotify_languages: ["en"], spotify_description: "The weekly show about the people and the stories of the world." }, f);
+  assertEquals(withSpotify.action, "apply");
+  assertEquals((withSpotify.update!.language_evidence as any).reeval.description_source, "spotify_description");
+});
+
+// --- fetchOne: a 304 or a failed fetch must not write any language field ---
+function fakeSupabase(writes: any[]) {
+  const builder = (table: string): any => {
+    const b: any = {};
+    for (const m of ["select", "eq", "is", "in", "like", "not", "or", "order", "limit", "insert", "upsert"]) b[m] = () => b;
+    b.update = (v: any) => { writes.push({ table, v }); return b; };
+    b.maybeSingle = () => Promise.resolve({ data: null, error: null });
+    b.single = () => Promise.resolve({ data: null, error: null });
+    b.then = (res: any) => res({ data: null, error: null });
+    return b;
+  };
+  return { from: builder, rpc: () => Promise.resolve({ data: null, error: null }) };
+}
+const LANG_KEYS = ["language", "language_decision", "is_hungarian", "language_evidence", "detected_language"];
+async function runFetch(response: () => Promise<Response>) {
+  const writes: any[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = response as any;
+  try {
+    const r = await fetchOne(fakeSupabase(writes), { id: "p1", rss_url: "https://example.com/feed.xml", language: "hu", language_decision: "accept_hungarian", feed_reconciliation: { last_full_check_at: new Date().toISOString() }, last_etag: "x" });
+    return { r, writes };
+  } finally { globalThis.fetch = original; }
+}
+
+Deno.test("fetchOne 304: no language write", async () => {
+  const { r, writes } = await runFetch(() => Promise.resolve(new Response(null, { status: 304 })));
+  assertEquals((r as any).not_modified, true);
+  assert(writes.length > 0);
+  for (const w of writes) for (const k of LANG_KEYS) assert(!(k in w.v), `304 wrote ${k}`);
+});
+
+Deno.test("fetchOne failed fetch / HTTP 500 / 404: no language write", async () => {
+  for (const resp of [() => Promise.reject(new Error("timeout")), () => Promise.resolve(new Response("x", { status: 500 })), () => Promise.resolve(new Response("x", { status: 404 }))]) {
+    const { r, writes } = await runFetch(resp);
+    assertEquals(r.ok, false);
+    for (const w of writes) for (const k of LANG_KEYS) assert(!(k in w.v), `failure wrote ${k}`);
+  }
+});

@@ -477,7 +477,9 @@ Deno.serve(async (req) => {
               website_url: websiteUrl,
               image_url: image,
               description: null,
-              language: "hu",
+              // A HU storefront chart says where a show is popular, not what language
+              // it is in. Unknown until the feed itself is read during hydration.
+              language: null,
               author,
               episode_count: null,
               newest_item_at: null,

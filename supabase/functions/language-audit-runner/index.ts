@@ -8,6 +8,7 @@
 // Returns counts + sample rejections (dry-run shows what WOULD be done).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { classifyHungarianPodcastCandidate, LanguageResult } from "../_shared/hu-language-classifier.ts";
+import { hasManualLanguageDecision } from "../_shared/hu-language-reeval.ts";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 
 const corsHeaders = {
@@ -36,7 +37,7 @@ Deno.serve(async (req) => {
 
     let q = admin
       .from("podcasts")
-      .select("id, title, description, language, rss_url, website_url, category, is_hungarian, language_decision, language_checked_at, spotify_languages")
+      .select("id, title, description, language, rss_url, website_url, category, is_hungarian, language_decision, language_checked_at, language_evidence, spotify_languages")
       .order("created_at", { ascending: true })
       .limit(limit);
 
@@ -66,6 +67,8 @@ Deno.serve(async (req) => {
 
     for (const p of podcasts || []) {
       if (Date.now() - started > TIME_BUDGET_MS) break;
+      // An explicit human decision is never re-judged by the heuristic audit.
+      if (hasManualLanguageDecision(p.language_evidence)) continue;
 
       // Pull latest episodes for evidence
       const { data: eps } = await admin
@@ -115,7 +118,7 @@ Deno.serve(async (req) => {
           foreign_score: result.foreign_score,
           detected_language: result.detected_language,
           language_checked_at: new Date().toISOString(),
-          language_evidence: result.evidence,
+          language_evidence: p.language_evidence?.ai ? { ...result.evidence, ai: p.language_evidence.ai } : result.evidence,
           language_rejection_reason: result.rejection_reason,
         }).eq("id", p.id);
 

@@ -63,3 +63,13 @@ export function parseChannelMeta(xml: string): ChannelMeta {
     channel_link: /^https?:\/\//i.test(link) ? clip(link, 500) : null,
   };
 }
+
+/** Raw channel title and description (plain text) for the language gate. */
+export function parseChannelText(xml: string): { title: string; description: string } {
+  const head = String(xml || "").split(/<item\b|<entry\b/i)[0] || "";
+  const withoutImage = head.replace(/<image\b[\s\S]*?<\/image>/gi, " ");
+  return {
+    title: tag(withoutImage, "title").slice(0, 300),
+    description: (tag(withoutImage, "description") || tag(withoutImage, "itunes:summary") || tag(withoutImage, "subtitle")).slice(0, 2000),
+  };
+}

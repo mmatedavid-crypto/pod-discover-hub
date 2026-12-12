@@ -1,3 +1,4 @@
+import { hasManualLanguageDecision } from "../_shared/hu-language-reeval.ts";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // AI-based exact language verifier for podcasts.
 // Uses Gemini on title + description (+ up to 3 recent episode titles) to decide
@@ -121,7 +122,7 @@ Deno.serve(async (req) => {
 
     let q = supabase
       .from("podcasts")
-      .select("id,title,description,language,is_hungarian,language_decision,rank_label")
+      .select("id,title,description,language,is_hungarian,language_decision,rank_label,language_evidence")
       .limit(limit);
 
     if (mode === "ids") {
@@ -153,6 +154,8 @@ Deno.serve(async (req) => {
     const queue = [...(rows || [])];
     const processOne = async (p: any) => {
       try {
+        // An explicit human decision is final: no AI call, no overwrite.
+        if (hasManualLanguageDecision(p.language_evidence)) { kept++; return; }
         const { data: eps } = await supabase
           .from("episodes")
           .select("title")

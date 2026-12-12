@@ -154,3 +154,50 @@ Deno.test("HU podcast with English title accent NOT rejected (Apaidő)", () => {
     throw new Error(`HU podcast was rejected! hu=${r.hungarian_score} foreign=${r.foreign_score}`);
   }
 });
+
+// --- 2026-12 regression: a bare `hu` tag is not Hungarian content ---
+Deno.test("Galaxy Brain: bare rss=hu from a HU storefront is review, not accept", () => {
+  const r = classifyHungarianPodcastCandidate({
+    title: "Galaxy Brain", rss_language: "hu",
+    rss_url: "https://feeds.megaphone.fm/galaxybrain",
+    website_url: "https://podcasts.apple.com/hu/podcast/galaxy-brain/id1378618386?uo=4",
+  });
+  assertEquals(r.language_decision, "review_uncertain");
+});
+
+Deno.test("David Guetta: bare rss=hu with no Hungarian text is review, not accept", () => {
+  const r = classifyHungarianPodcastCandidate({
+    title: "David Guetta", rss_language: "hu",
+    rss_url: "https://feeds.megaphone.fm/davidguetta",
+    website_url: "https://podcasts.apple.com/hu/podcast/david-guetta/id325406129?uo=4",
+  });
+  assertEquals(r.language_decision, "review_uncertain");
+});
+
+Deno.test("Hungarian show on a .rs domain with Hungarian episodes is accepted", () => {
+  const r = classifyHungarianPodcastCandidate({
+    title: "Vajdasági Hangok", rss_language: "sr",
+    rss_url: "https://szabadmagyarszo.rs/feed/podcast", website_url: "https://szabadmagyarszo.rs",
+    description: "Heti beszélgetések a vajdasági magyar közélet szereplőivel: politika, kultúra és mindennapi élet.",
+    episode_titles: ["Mi lesz a magyar iskolákkal Szabadkán?", "Beszélgetés a zentai polgármesterrel", "Hogyan élnek a fiatalok Újvidéken?", "Heti hírek és elemzés a Vajdaságból"],
+  });
+  assertEquals(r.language_decision, "accept_hungarian");
+});
+
+Deno.test("Telex show with Hungarian text stays accepted", () => {
+  const r = classifyHungarianPodcastCandidate({
+    title: "Telex After", rss_language: "hu", rss_url: "https://telex.hu/rss/podcast/after",
+    description: "A Telex heti közéleti műsora: beszélgetés a hét legfontosabb híreiről.",
+    episode_titles: ["Mi történt a héten a magyar politikában?", "Vendégünk a miniszter volt tanácsadója"],
+  });
+  assertEquals(r.language_decision, "accept_hungarian");
+});
+
+Deno.test("Mixed-language show with strong Hungarian text is never rejected", () => {
+  const r = classifyHungarianPodcastCandidate({
+    title: "Startup Talks Budapest", rss_language: "en",
+    description: "Beszélgetések magyar alapítókkal és befektetőkkel. Some episodes are in English with international guests and founders.",
+    episode_titles: ["Hogyan építs céget Magyarországon?", "The future of work with a guest from London", "Miért nehéz befektetőt találni?", "Új évad, új vendégek és kérdések"],
+  });
+  if (r.language_decision === "reject_foreign") throw new Error("mixed HU show rejected");
+});
