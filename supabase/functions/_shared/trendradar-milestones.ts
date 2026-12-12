@@ -51,3 +51,14 @@ export function buildMilestoneResults(
   }
   return out;
 }
+
+/** Distinct video IDs of both ledgers' due checkpoints, the earliest deadline first (stable for equal deadlines). */
+export function orderVideosByDeadline(...lists: ClaimedMilestone[][]): string[] {
+  const first = new Map<string, number>();
+  for (const list of lists) for (const c of list) {
+    const t = Date.parse(c.due_at);
+    const cur = first.get(c.youtube_video_id);
+    if (cur === undefined || t < cur) first.set(c.youtube_video_id, t);
+  }
+  return [...first.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map((e) => e[0]);
+}

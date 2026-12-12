@@ -15130,6 +15130,195 @@ export type Database = {
           },
         ]
       }
+      trendradar_attribution_log: {
+        Row: {
+          action: string
+          created_at: string
+          detail: NonNullable<Json>
+          episode_id: string | null
+          id: number
+          link_id: string | null
+          milestone_hours: number
+          milestone_id: number | null
+          observed_at: string | null
+          podcast_id: string | null
+          view_count: number | null
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          episode_id?: string | null
+          id?: number
+          link_id?: string | null
+          milestone_hours: number
+          milestone_id?: number | null
+          observed_at?: string | null
+          podcast_id?: string | null
+          view_count?: number | null
+          youtube_video_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          detail?: NonNullable<Json>
+          episode_id?: string | null
+          id?: number
+          link_id?: string | null
+          milestone_hours?: number
+          milestone_id?: number | null
+          observed_at?: string | null
+          podcast_id?: string | null
+          view_count?: number | null
+          youtube_video_id?: string
+        }
+        Relationships: []
+      }
+      trendradar_channel_watch: {
+        Row: {
+          active: boolean
+          added_at: string
+          bad_signature_count: number
+          callback_token: string
+          deactivated_at: string | null
+          feed_baselined: boolean
+          feed_claimed_until: string | null
+          feed_etag: string | null
+          feed_fail_count: number
+          feed_last_checked_at: string | null
+          feed_last_error: string | null
+          feed_last_modified: string | null
+          feed_last_status: number | null
+          feed_last_success_at: string | null
+          feed_next_check_at: string
+          hub_secret: string
+          last_notification_at: string | null
+          notif_count: number
+          podcast_count: number
+          reactivated_at: string | null
+          sub_accepted_at: string | null
+          sub_attempts: number
+          sub_claimed_until: string | null
+          sub_http_status: number | null
+          sub_last_error: string | null
+          sub_lease_expires_at: string | null
+          sub_lease_seconds: number | null
+          sub_next_attempt_at: string
+          sub_requested_at: string | null
+          sub_status: string
+          sub_verified_at: string | null
+          sub_verify_count: number
+          topic_url: string
+          updated_at: string
+          uploads_checked_at: string | null
+          uploads_reconcile_needed: boolean
+          youtube_channel_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          added_at?: string
+          bad_signature_count?: number
+          callback_token?: string
+          deactivated_at?: string | null
+          feed_baselined?: boolean
+          feed_claimed_until?: string | null
+          feed_etag?: string | null
+          feed_fail_count?: number
+          feed_last_checked_at?: string | null
+          feed_last_error?: string | null
+          feed_last_modified?: string | null
+          feed_last_status?: number | null
+          feed_last_success_at?: string | null
+          feed_next_check_at?: string
+          hub_secret?: string
+          last_notification_at?: string | null
+          notif_count?: number
+          podcast_count?: number
+          reactivated_at?: string | null
+          sub_accepted_at?: string | null
+          sub_attempts?: number
+          sub_claimed_until?: string | null
+          sub_http_status?: number | null
+          sub_last_error?: string | null
+          sub_lease_expires_at?: string | null
+          sub_lease_seconds?: number | null
+          sub_next_attempt_at?: string
+          sub_requested_at?: string | null
+          sub_status?: string
+          sub_verified_at?: string | null
+          sub_verify_count?: number
+          topic_url: string
+          updated_at?: string
+          uploads_checked_at?: string | null
+          uploads_reconcile_needed?: boolean
+          youtube_channel_id: string
+        }
+        Update: {
+          active?: boolean
+          added_at?: string
+          bad_signature_count?: number
+          callback_token?: string
+          deactivated_at?: string | null
+          feed_baselined?: boolean
+          feed_claimed_until?: string | null
+          feed_etag?: string | null
+          feed_fail_count?: number
+          feed_last_checked_at?: string | null
+          feed_last_error?: string | null
+          feed_last_modified?: string | null
+          feed_last_status?: number | null
+          feed_last_success_at?: string | null
+          feed_next_check_at?: string
+          hub_secret?: string
+          last_notification_at?: string | null
+          notif_count?: number
+          podcast_count?: number
+          reactivated_at?: string | null
+          sub_accepted_at?: string | null
+          sub_attempts?: number
+          sub_claimed_until?: string | null
+          sub_http_status?: number | null
+          sub_last_error?: string | null
+          sub_lease_expires_at?: string | null
+          sub_lease_seconds?: number | null
+          sub_next_attempt_at?: string
+          sub_requested_at?: string | null
+          sub_status?: string
+          sub_verified_at?: string | null
+          sub_verify_count?: number
+          topic_url?: string
+          updated_at?: string
+          uploads_checked_at?: string | null
+          uploads_reconcile_needed?: boolean
+          youtube_channel_id?: string
+        }
+        Relationships: []
+      }
+      trendradar_discovery_quota: {
+        Row: {
+          blocked_reason: string | null
+          metadata_units: number
+          quota_day: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_reason?: string | null
+          metadata_units?: number
+          quota_day: string
+          updated_at?: string
+        }
+        Update: {
+          blocked_reason?: string | null
+          metadata_units?: number
+          quota_day?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       trendradar_milestones: {
         Row: {
           attempts: number
@@ -15193,6 +15382,201 @@ export type Database = {
           youtube_video_id?: string
         }
         Relationships: []
+      }
+      trendradar_video_inventory: {
+        Row: {
+          actual_end_at: string | null
+          actual_start_at: string | null
+          attributed_at: string | null
+          attributed_episode_id: string | null
+          attributed_link_id: string | null
+          attributed_podcast_id: string | null
+          clock_source: string | null
+          content_class: string
+          deleted_hint_at: string | null
+          duration_seconds: number | null
+          feed_published_at: string | null
+          feed_title: string | null
+          feed_updated_at: string | null
+          first_seen_at: string
+          first_seen_source: string
+          last_seen_at: string
+          live_broadcast_content: string | null
+          privacy_status: string | null
+          published_at: string | null
+          scheduled_start_at: string | null
+          seen_count: number
+          short_hint: boolean | null
+          snippet_published_at: string | null
+          title: string | null
+          updated_at: string
+          verified_at: string | null
+          verify_attempts: number
+          verify_claimed_until: string | null
+          verify_next_at: string
+          verify_reason: string | null
+          verify_state: string
+          video_kind: string | null
+          youtube_channel_id: string
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_end_at?: string | null
+          actual_start_at?: string | null
+          attributed_at?: string | null
+          attributed_episode_id?: string | null
+          attributed_link_id?: string | null
+          attributed_podcast_id?: string | null
+          clock_source?: string | null
+          content_class?: string
+          deleted_hint_at?: string | null
+          duration_seconds?: number | null
+          feed_published_at?: string | null
+          feed_title?: string | null
+          feed_updated_at?: string | null
+          first_seen_at?: string
+          first_seen_source: string
+          last_seen_at?: string
+          live_broadcast_content?: string | null
+          privacy_status?: string | null
+          published_at?: string | null
+          scheduled_start_at?: string | null
+          seen_count?: number
+          short_hint?: boolean | null
+          snippet_published_at?: string | null
+          title?: string | null
+          updated_at?: string
+          verified_at?: string | null
+          verify_attempts?: number
+          verify_claimed_until?: string | null
+          verify_next_at?: string
+          verify_reason?: string | null
+          verify_state?: string
+          video_kind?: string | null
+          youtube_channel_id: string
+          youtube_video_id: string
+        }
+        Update: {
+          actual_end_at?: string | null
+          actual_start_at?: string | null
+          attributed_at?: string | null
+          attributed_episode_id?: string | null
+          attributed_link_id?: string | null
+          attributed_podcast_id?: string | null
+          clock_source?: string | null
+          content_class?: string
+          deleted_hint_at?: string | null
+          duration_seconds?: number | null
+          feed_published_at?: string | null
+          feed_title?: string | null
+          feed_updated_at?: string | null
+          first_seen_at?: string
+          first_seen_source?: string
+          last_seen_at?: string
+          live_broadcast_content?: string | null
+          privacy_status?: string | null
+          published_at?: string | null
+          scheduled_start_at?: string | null
+          seen_count?: number
+          short_hint?: boolean | null
+          snippet_published_at?: string | null
+          title?: string | null
+          updated_at?: string
+          verified_at?: string | null
+          verify_attempts?: number
+          verify_claimed_until?: string | null
+          verify_next_at?: string
+          verify_reason?: string | null
+          verify_state?: string
+          video_kind?: string | null
+          youtube_channel_id?: string
+          youtube_video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trendradar_video_inventory_youtube_channel_id_fkey"
+            columns: ["youtube_channel_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_channel_watch"
+            referencedColumns: ["youtube_channel_id"]
+          },
+        ]
+      }
+      trendradar_video_observations: {
+        Row: {
+          attempts: number
+          claimed_until: string | null
+          created_at: string
+          due_at: string
+          id: number
+          last_attempt_at: string | null
+          last_reason: string | null
+          milestone_hours: number
+          observed_at: string | null
+          promoted_at: string | null
+          promoted_link_published_at: string | null
+          promoted_milestone_id: number | null
+          promotion_state: string | null
+          provenance: string | null
+          published_at: string
+          status: string
+          updated_at: string
+          view_count: number | null
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          claimed_until?: string | null
+          created_at?: string
+          due_at: string
+          id?: number
+          last_attempt_at?: string | null
+          last_reason?: string | null
+          milestone_hours: number
+          observed_at?: string | null
+          promoted_at?: string | null
+          promoted_link_published_at?: string | null
+          promoted_milestone_id?: number | null
+          promotion_state?: string | null
+          provenance?: string | null
+          published_at: string
+          status?: string
+          updated_at?: string
+          view_count?: number | null
+          youtube_video_id: string
+        }
+        Update: {
+          attempts?: number
+          claimed_until?: string | null
+          created_at?: string
+          due_at?: string
+          id?: number
+          last_attempt_at?: string | null
+          last_reason?: string | null
+          milestone_hours?: number
+          observed_at?: string | null
+          promoted_at?: string | null
+          promoted_link_published_at?: string | null
+          promoted_milestone_id?: number | null
+          promotion_state?: string | null
+          provenance?: string | null
+          published_at?: string
+          status?: string
+          updated_at?: string
+          view_count?: number | null
+          youtube_video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trendradar_video_observations_youtube_video_id_fkey"
+            columns: ["youtube_video_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_video_inventory"
+            referencedColumns: ["youtube_video_id"]
+          },
+        ]
       }
       trendradar_youtube_view_snapshots: {
         Row: {
@@ -19731,6 +20115,14 @@ export type Database = {
         }[]
       }
       transcript_source_class_v1: { Args: { p_model: string }; Returns: string }
+      trendradar_backoff_v1: {
+        Args: {
+          p_attempts: number
+          p_base_minutes: number
+          p_cap_minutes: number
+        }
+        Returns: string
+      }
       trendradar_claim_batch_v1: {
         Args: { p_lease_seconds?: number; p_limit: number }
         Returns: {
@@ -19747,7 +20139,46 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      trendradar_discovery_begin_v1: {
+        Args: { p_lease_seconds?: number }
+        Returns: Json
+      }
+      trendradar_discovery_ctl_int_v1: {
+        Args: { p_def: number; p_key: string; p_max: number; p_min: number }
+        Returns: number
+      }
+      trendradar_discovery_finish_v1: {
+        Args: { p_patch: Json; p_token: string }
+        Returns: Json
+      }
+      trendradar_discovery_metrics_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      trendradar_feed_claim_v1: {
+        Args: { p_limit: number }
+        Returns: {
+          feed_baselined: boolean
+          feed_etag: string
+          feed_last_modified: string
+          feed_last_success_at: string
+          youtube_channel_id: string
+        }[]
+      }
+      trendradar_feed_result_v1: { Args: { p_rows: Json }; Returns: Json }
       trendradar_finish_run_v1: { Args: { p_patch: Json }; Returns: Json }
+      trendradar_inventory_ingest_v1: {
+        Args: { p_channel: string; p_items: Json; p_source: string }
+        Returns: Json
+      }
+      trendradar_metadata_block_v1: {
+        Args: { p_reason: string }
+        Returns: undefined
+      }
+      trendradar_metadata_reserve_v1: {
+        Args: { p_token: string; p_units: number }
+        Returns: Json
+      }
       trendradar_milestone_claim_v1: {
         Args: { p_lease_seconds?: number; p_limit: number }
         Returns: {
@@ -19839,6 +20270,71 @@ export type Database = {
       trendradar_retention_days_v1: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      trendradar_stats_reserve_v1: {
+        Args: { p_token: string; p_units: number }
+        Returns: Json
+      }
+      trendradar_trusted_channels_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          c: string
+          n: number
+        }[]
+      }
+      trendradar_ts_v1: { Args: { p: string }; Returns: string }
+      trendradar_uploads_claim_v1: {
+        Args: { p_limit: number }
+        Returns: {
+          youtube_channel_id: string
+        }[]
+      }
+      trendradar_verify_apply_v1: { Args: { p_rows: Json }; Returns: Json }
+      trendradar_verify_claim_v1: {
+        Args: { p_limit: number }
+        Returns: {
+          youtube_channel_id: string
+          youtube_video_id: string
+        }[]
+      }
+      trendradar_video_obs_claim_v1: {
+        Args: { p_lease_seconds?: number; p_limit: number; p_token: string }
+        Returns: Json
+      }
+      trendradar_video_obs_promote_v1: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
+      trendradar_video_obs_record_v1: { Args: { p_rows: Json }; Returns: Json }
+      trendradar_watch_reconcile_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      trendradar_websub_bad_signature_v1: {
+        Args: { p_channel: string }
+        Returns: undefined
+      }
+      trendradar_websub_claim_v1: {
+        Args: { p_limit: number; p_renew_before_hours?: number }
+        Returns: {
+          callback_token: string
+          hub_secret: string
+          renewal: boolean
+          topic_url: string
+          youtube_channel_id: string
+        }[]
+      }
+      trendradar_websub_notify_v1: {
+        Args: { p_channel: string; p_items: Json }
+        Returns: Json
+      }
+      trendradar_websub_request_result_v1: {
+        Args: { p_rows: Json }
+        Returns: Json
+      }
+      trendradar_websub_verify_v1: {
+        Args: { p_channel: string; p_lease_seconds: number; p_mode: string }
+        Returns: boolean
       }
       unaccent: { Args: { "": string }; Returns: string }
       undo_ai_summary_restore_v1: {

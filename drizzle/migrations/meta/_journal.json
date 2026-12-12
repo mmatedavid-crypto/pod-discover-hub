@@ -1443,6 +1443,13 @@
       "when": 1796856587936,
       "tag": "0205_trendradar_keep_all_measurements",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1797080561714,
+      "tag": "0206_trendradar_video_first_discovery",
+      "breakpoints": true
     }
   ]
 }
