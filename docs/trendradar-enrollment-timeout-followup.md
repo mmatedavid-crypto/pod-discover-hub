@@ -79,3 +79,29 @@ Observe genuine scheduled runs and their `claim_stage_ms`. A future timeout
 must be reported with its failing `claim_stage`; it must still be a failed run
 with `completed_work=false`. Successful stage timings do not establish the
 cause of the earlier timeout. Keep that distinction in the production report.
+
+### Observed rollout state, 2026-12-12 UTC
+
+0227 was applied through the managed migrator; marker 0228 is committed as
+`6d36dff8`. Root independently verified the live claim body MD5
+`4c76b719bb920edc99cc14d6919bc167` and the service-only execution grants.
+The new index is valid/ready, and the previous index is gone.
+
+Root's unmodified single-window SELECT used the new index with both timestamp
+bounds (0.125 ms execution, 4 shared-buffer hits). The full four-window query
+used the new index in four loops (12.450 ms execution and 75.341 ms planning,
+112 shared hits and 58 reads overall). These measurements include no additional
+video-ID predicate or planner-setting override and are not whole-RPC timings.
+
+Lovable exhausted its build credits after the migration, before the collector
+redeploy. The corrected PR #12 worker and the active watchdog continue to run;
+the 0227 SQL/index is used, but the new worker-side diagnostics adapter is still
+pending. Absence of `claim_stage_ms` in those logs is expected and is not evidence
+that the SQL failed to deploy. Republishing the React frontend cannot replace
+deploying this Edge function. The exact remaining action and subsequent natural
+run evidence are recorded in `trendradar-reliable-schedule-and-daily-top.md`.
+
+Actual observations after the SQL rollout include D1 counts of 932 and 4,455,
+both observed at 23:32:03.479 UTC, respectively 1.725 and 1.591 minutes after
+their real D1 deadlines. These are stored measurements, not replayed test values
+or backdated counts. The historical 45,046-row snapshot checksum remains unchanged.

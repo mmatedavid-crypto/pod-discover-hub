@@ -152,5 +152,68 @@ refuses to run without the test transport. Never install that stub in production
   Activated 2026-12-12 23:17:56.477438 UTC; watchdog job 301 runs every minute,
   first natural tick 23:18:00.107376 (`stale=false`, overdue/exhausted 0).
   Do not switch it off, and do not resave jobs 283/291 with the managed scheduler.
-- Pending separately in GitHub: migration 0227 (index + claim-stage diagnostics)
-  for the 23:07 timeout above.
+- Follow-up PR #13 merged as `0985713c` (source `ec709424`, tested tree
+  `2ee3d460`). Migration 0227 is applied through the managed migrator. Its 0228
+  marker and journal chain are committed in `6d36dff8`; despite the interrupted
+  agent's prose saying "uncommitted", GitHub and local readback confirm that commit.
+- The new publication index is valid/ready and the old one is absent. The live
+  claim body MD5 is `4c76b719bb920edc99cc14d6919bc167`, exactly matching 0227;
+  anon/authenticated/readonly execution remains revoked, service execution allowed.
+  Root's unmodified single-window SELECT uses the new index with both time bounds
+  in `Index Cond` (0.125 ms execution, 4 buffer hits). The full four-window SELECT
+  also uses that index (12.450 ms execution, 75.341 ms planning, 112 hits/58 reads).
+  These are SELECT timings, not total claim-RPC timings; the old 23:07 failure's
+  exact stage cannot be reconstructed. See `trendradar-enrollment-timeout-followup.md`.
+- **Deployment limitation:** Lovable stopped with `out_of_credits` after applying
+  0227 and before redeploying the collector's new diagnostics adapter. The live
+  collector still has PR #12's corrected scheduler authentication and durable slots.
+  The new SQL/index is active, but the worker does not yet copy `claim_stage_ms`
+  into the pipeline log. Do not describe that adapter as deployed.
+- PR #14 (`2181eee7`, source `aceea223`) fixes the app typecheck regression caused
+  by the auth test importing the Deno helper. Its exact-URL test declaration uses
+  real SDK types; no runtime/authentication changes. The app typecheck and production
+  build pass, as do the 13 auth tests. The broader runtime fix passed 118 tests.
+  Lovable's project metadata confirms it has synced `2181eee7` despite the credit stop.
+- Historical snapshot check after 0227: 45,046 rows at `id <= 45061`, MD5
+  `b5dbd4e52fea14e715a15df0b5cec90d`, unchanged from before the work. The exact
+  checksum joins `id:youtube_video_id:view_count:observed_at` with `|`, ordered by id.
+
+### Final natural-run gate after 0227
+
+Root readback at 2026-12-12 23:37:49 UTC (2026-12-13 00:37:49 Europe/Budapest)
+confirmed the following real scheduled runs. Every row has `status=completed`,
+`attempts=1`, `scheduled=true`, `completed_work=true`, and no pipeline error.
+No manual invocation was used to satisfy this gate.
+
+| Worker | Scheduled UTC | Worker duration, seconds | Completed after scheduled time, seconds |
+| --- | --- | ---: | ---: |
+| discovery | 23:24:00 | 3.415 | 5.748 |
+| collector | 23:27:00 | 1.056 | 2.817 |
+| discovery | 23:29:00 | 3.091 | 4.658 |
+| collector | 23:32:00 | 1.128 | 3.675 |
+| discovery | 23:34:00 | 2.913 | 4.567 |
+| collector | 23:37:00 | 0.851 | 10.757 |
+
+The watchdog remained enabled, its latest natural tick was 23:37:00.226721 UTC,
+and `watchdog_stale=false`, overdue=0, exhausted=0. Across the existing slot
+ledger there were 5/5 completed collector slots and 8/8 discovery slots; those
+totals include slots before this final three-run gate. No live retry was required
+in this window. Failure recovery has separate isolated SQL/transport test coverage.
+
+The collector also stored real D1 observations at 23:32:03.479 UTC: video
+`V8VHO7O8AII` had 932 views, 1.725 minutes after its deadline; `vmyZ28tREUg` had
+4,455 views, 1.591 minutes after its deadline. These are actual observations with
+their original timestamps. The published anonymous Radar page was checked in a
+browser, including Balsai's 13,341 and Életjel's 517. The new private admin panels
+were not visually checked in an authenticated browser during this final pass.
+
+## Remaining deployment action
+
+When Lovable can execute a deployment again, sync current GitHub main and deploy
+only `trendradar-youtube-collector`, including `_shared/trendradar-claim-diagnostics.ts`.
+No additional implementation or migration is required. Leave jobs 283/291/301,
+their timeouts, the enabled watchdog and approval/access settings unchanged.
+Verify a genuine scheduled slot and its actual pipeline log include the stage
+timings and `completed_work=true`. Do not run the local-only enrollment/transport
+fault-injection suites on production. The published frontend was already checked;
+republishing it does not substitute for deploying this Edge function.
