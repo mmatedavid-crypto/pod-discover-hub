@@ -145,9 +145,12 @@ refuses to run without the test transport. Never install that stub in production
   with the owner's admin session: audit id 14 (undo: `trendradar_undo_language_conflict_v1(14, reason)`).
 - Targeted pairer rescan confirmed `lOba0j1_ED4` (`strict_auto`,
   `exact_title_metadata_v1`); the stored D1 13341 / 14:07:48.219 was promoted unchanged.
-- **Not done by the Lovable agent:** `supabase/ops/trendradar_schedule_activate.sql`.
-  Its guards read the scheduler's job table, which the agent's SQL tools refuse,
-  and the guards were not stripped to work around this; activation belongs to the
-  owner's database-owner connection. Readback at 23:18:15 showed the controls
-  `enabled=true`, `activated_at` 23:17:56, first watchdog tick 23:18:00
-  (`last_dispatched=0`) — not set by the agent.
+- Activation: after verifying the 23:14 discovery and 23:17 collector slots, the
+  owner ran the exact committed `supabase/ops/trendradar_schedule_activate.sql`
+  through the database-owner connection with every guard intact (the agent's SQL
+  tools cannot read the scheduler's job table, and the guards were not stripped).
+  Activated 2026-12-12 23:17:56.477438 UTC; watchdog job 301 runs every minute,
+  first natural tick 23:18:00.107376 (`stale=false`, overdue/exhausted 0).
+  Do not switch it off, and do not resave jobs 283/291 with the managed scheduler.
+- Pending separately in GitHub: migration 0227 (index + claim-stage diagnostics)
+  for the 23:07 timeout above.
