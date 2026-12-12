@@ -73,9 +73,16 @@ export async function youtubeGet(url: string, fetchImpl: typeof fetch = fetch, t
 
 /** The channel's uploads playlist (official mapping UC… → UU…). */
 export const uploadsPlaylistId = (channelId: string) => `UU${channelId.slice(2)}`;
-export function buildPlaylistItemsUrl(channelId: string, key: string): string {
-  const p = new URLSearchParams({ part: "contentDetails", playlistId: uploadsPlaylistId(channelId), maxResults: "50", key, fields: "items(contentDetails(videoId,videoPublishedAt))" });
+export function buildPlaylistItemsUrl(channelId: string, key: string, pageToken?: string | null): string {
+  const p = new URLSearchParams({ part: "contentDetails", playlistId: uploadsPlaylistId(channelId), maxResults: "50", key, fields: "nextPageToken,items(contentDetails(videoId,videoPublishedAt))" });
+  if (pageToken && /^[A-Za-z0-9_-]{1,300}$/.test(pageToken)) p.set("pageToken", pageToken);
   return `${YT_PLAYLIST_ITEMS_URL}?${p.toString()}`;
+}
+/** A usable page: an items array (possibly empty). Anything else is a failed read, never an empty channel. */
+export function readPlaylistPage(payload: unknown): { ok: true; items: { v: string; p: string | null }[]; next: string | null } | { ok: false } {
+  if (!payload || typeof payload !== "object" || !Array.isArray((payload as any).items)) return { ok: false };
+  const next = (payload as any).nextPageToken;
+  return { ok: true, items: playlistToIngestItems(payload), next: typeof next === "string" && /^[A-Za-z0-9_-]{1,300}$/.test(next) ? next : null };
 }
 export function playlistToIngestItems(payload: unknown) {
   const out: { v: string; p: string | null }[] = [];

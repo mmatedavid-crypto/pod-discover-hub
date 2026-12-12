@@ -27,6 +27,7 @@ Deno.serve(async (req) => {
   const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
   if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const started = Date.now();
 
   const guard = await checkBackgroundJobsAllowed(sb, JOB);
   if (guard.blocked) return json({ ok: false, skipped: guard.reason });
@@ -59,7 +60,11 @@ Deno.serve(async (req) => {
     const runToken = String((claim as any).token);
     const log = runLog(sb, JOB);
     await log.start({ mode: "milestones" });
+    // The claim attached every stored video-first value to its confirmed episode before choosing these rows.
+    const prePromote = (claim as any).pre_promote ?? null;
     const due = ((claim as any).rows ?? []) as ClaimedMilestone[];
+    const budgetMs = Math.min(Math.max(Number(mc.time_budget_ms) || 100000, 20000), 110000); // well inside the 300 s lease
+    let leaseLost = false, timeStop = false;
     // Video-first checkpoints (watched channels, no episode needed) share this run's lease, API calls and budget.
     const { data: dctl } = await sb.from("app_settings").select("value").eq("key", "trendradar_discovery_controls").maybeSingle();
     const dc: any = dctl?.value ?? {};
@@ -73,15 +78,19 @@ Deno.serve(async (req) => {
     const key = Deno.env.get("YOUTUBE_API_KEY");
     const tally = { valid: 0, retry: 0, closed: 0, late: 0, skipped: 0 };
     const vtally = { valid: 0, retry: 0, closed: 0, late: 0, skipped: 0 };
-    let apiCalls = 0, budgetStop = "";
+    let apiCalls = 0, budgetStop = "", vstale = 0;
     const ids = boundedVideosByDeadline(lim, due, vdue); // each video once, the nearest deadline first
     for (let i = 0; i < ids.length; i += 50) {
       const chunk = ids.slice(i, i + 50);
       if (!key) { lastError = "youtube_api_key_missing"; break; }
+      if (Date.now() - started > budgetMs) { timeStop = true; break; } // the rest stays claimable inside its window
       // one unit reserved before the call, under the lease: old and new checkpoints can never overrun or double-charge the cap
       const { data: rsv, error: rErr } = await sb.rpc("trendradar_stats_reserve_v1", { p_token: runToken, p_units: 1 });
       if (rErr) { lastError = `reserve_failed: ${rErr.message.slice(0, 120)}`; break; }
-      if ((rsv as any)?.ok !== true) { budgetStop = String((rsv as any)?.reason || "refused"); break; }
+      if ((rsv as any)?.ok !== true) {
+        if ((rsv as any)?.reason === "lease_not_held") { leaseLost = true; break; }
+        budgetStop = String((rsv as any)?.reason || "refused"); break;
+      }
       const res = await fetchVideoViewCounts(chunk, key);
       const observedAt = new Date(); // the real observation time, right after the answer
       apiCalls++;
@@ -93,20 +102,25 @@ Deno.serve(async (req) => {
       const inChunk = new Set(chunk);
       const rows = buildMilestoneResults(due.filter((d) => inChunk.has(d.youtube_video_id)), res, observedAt);
       if (rows.length) {
-        const { data: rec, error } = await sb.rpc("trendradar_milestone_record_v1", { p_rows: rows });
+        const { data: rec, error } = await sb.rpc("trendradar_milestone_record_v2", { p_token: runToken, p_rows: rows });
         if (error) { lastError = `record_failed: ${error.message.slice(0, 120)}`; break; }
+        if ((rec as any)?.lease_lost === true) { leaseLost = true; break; }
         for (const k of Object.keys(tally) as (keyof typeof tally)[]) tally[k] += Number((rec as any)?.[k]) || 0;
       }
       const vrows = buildMilestoneResults(vdue.filter((d) => inChunk.has(d.youtube_video_id)), res, observedAt);
       if (vrows.length) {
-        const { data: rec, error } = await sb.rpc("trendradar_video_obs_record_v1", { p_rows: vrows });
+        const { data: rec, error } = await sb.rpc("trendradar_video_obs_record_v2", { p_token: runToken, p_rows: vrows });
         if (error) { lastError = `video_record_failed: ${error.message.slice(0, 120)}`; break; }
+        if ((rec as any)?.lease_lost === true) { leaseLost = true; break; }
+        vstale += Number((rec as any)?.stale) || 0;
         for (const k of Object.keys(vtally) as (keyof typeof vtally)[]) vtally[k] += Number((rec as any)?.[k]) || 0;
       }
     }
     // Attach stored video-first values to episodes whose link is confirmed by now (idempotent, original time and count).
     let promote: unknown = null;
-    if (dc.enabled === true && dc.promote_enabled !== false) {
+    // A run that lost its lease writes nothing more: no record, no attachment, and it does not end another run's state.
+    if (leaseLost) lastError = "lease_lost";
+    if (!leaseLost && dc.enabled === true && dc.promote_enabled !== false) {
       const { data: pr, error: pErr } = await sb.rpc("trendradar_video_obs_promote_v1", { p_limit: 500 });
       if (pErr) { if (!lastError) lastError = `promote_failed: ${pErr.message.slice(0, 120)}`; } else promote = pr;
     }
@@ -116,7 +130,7 @@ Deno.serve(async (req) => {
         last_video_first_claimed: vdue.length, last_video_first_recorded: vtally.valid, last_budget_stop: budgetStop },
     });
     if (fErr && !lastError) lastError = `finish_failed: ${fErr.message.slice(0, 120)}`;
-    const summary = { mode: "milestones", claimed: due.length, videoFirstClaimed: vdue.length, videos: ids.length, ...tally, videoFirst: vtally, promote, apiCalls, budgetStop, lastError,
+    const summary = { mode: "milestones", claimed: due.length, videoFirstClaimed: vdue.length, videos: ids.length, ...tally, videoFirst: vtally, videoFirstStale: vstale, prePromote, promote, apiCalls, budgetStop, timeStop, leaseLost, lastError,
       dueNow: (state as any)?.milestone_due_now, videoFirstDueNow: (state as any)?.video_first_due_now, nextDueAt: (state as any)?.milestone_next_due_at };
     await log.finish(lastError ? "error" : "ok", summary, lastError || null);
     return json({ ok: !lastError, ...summary });

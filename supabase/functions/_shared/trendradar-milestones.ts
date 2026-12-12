@@ -5,8 +5,8 @@ export const MILESTONE_GRACE_MAX_MINUTES = 60;
 export const MILESTONE_DEFAULT_ACTIVE_HOURS = [24, 72, 168, 720];
 export const MILESTONE_DEFAULT_DISPLAY_HOURS = [24, 72, 168, 720, 1440, 2160, 2880];
 
-export type ClaimedMilestone = { id: number; youtube_video_id: string; milestone_hours: number; due_at: string; attempts: number };
-export type MilestoneResultRow = { id: number; v: string; r: "ok" | "missing" | "invalid"; n?: number; o: string };
+export type ClaimedMilestone = { id: number; youtube_video_id: string; milestone_hours: number; due_at: string; attempts: number; pub?: string };
+export type MilestoneResultRow = { id: number; v: string; r: "ok" | "missing" | "invalid"; n?: number; o: string; pub?: string };
 
 /** Exact checkpoint time: hours after the real YouTube publication time (no calendar-day rounding). */
 export function milestoneDueAt(publishedAt: string | Date, hours: number): Date {
@@ -46,8 +46,9 @@ export function buildMilestoneResults(
     if (seen.has(c.id)) continue;
     seen.add(c.id);
     const n = res.views.get(c.youtube_video_id);
-    if (n !== undefined) out.push({ id: c.id, v: c.youtube_video_id, r: "ok", n, o });
-    else out.push({ id: c.id, v: c.youtube_video_id, r: invalid.has(c.youtube_video_id) ? "invalid" : "missing", o });
+    const pub = c.pub ? { pub: c.pub } : {}; // the clock the row was claimed on: the database refuses the result if it moved
+    if (n !== undefined) out.push({ id: c.id, v: c.youtube_video_id, r: "ok", n, o, ...pub });
+    else out.push({ id: c.id, v: c.youtube_video_id, r: invalid.has(c.youtube_video_id) ? "invalid" : "missing", o, ...pub });
   }
   return out;
 }

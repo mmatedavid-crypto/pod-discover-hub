@@ -148,13 +148,21 @@ export async function handleWebsubRequest(req: Request, deps: WebsubDeps): Promi
     if (!challenge || challenge.length > 256 || !/^[\x21-\x7e]+$/.test(challenge)) return plain("not found", 404);
     const leaseRaw = url.searchParams.get("hub.lease_seconds");
     const lease = leaseRaw && /^\d{1,9}$/.test(leaseRaw) ? Number(leaseRaw) : null;
+    // a subscription without a real, positive lease is refused: no default is invented and nothing is rounded up
+    if (mode === "subscribe" && !(lease !== null && lease > 0)) return plain("not found", 404);
     if (!(await deps.verify(c, mode, lease))) return plain("not found", 404);
     return plain(challenge, 200);
   }
 
   if (!sub.active) return plain("gone", 410);
+  // A missing or malformed signature is discarded before a single body byte is read.
+  if (!parseHubSignature(req.headers.get("x-hub-signature"))) {
+    await req.body?.cancel().catch(() => {});
+    await deps.badSignature(c).catch(() => {});
+    return plain("ignored", 202);
+  }
   const len = Number(req.headers.get("content-length") ?? "0");
-  if (len > WEBSUB_MAX_BODY_BYTES) return plain("too large", 413);
+  if (len > WEBSUB_MAX_BODY_BYTES) { await req.body?.cancel().catch(() => {}); return plain("too large", 413); }
   const parts: Uint8Array[] = [];
   let bytes = 0;
   const reader = req.body?.getReader();
@@ -163,7 +171,7 @@ export async function handleWebsubRequest(req: Request, deps: WebsubDeps): Promi
       const { value, done } = await reader.read();
       if (done) break;
       bytes += value.length;
-      if (bytes > WEBSUB_MAX_BODY_BYTES) { await reader.cancel(); return plain("too large", 413); }
+      if (bytes > WEBSUB_MAX_BODY_BYTES) { await reader.cancel().catch(() => {}); return plain("too large", 413); }
       parts.push(value);
     }
   }

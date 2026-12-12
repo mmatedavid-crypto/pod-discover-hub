@@ -48,6 +48,7 @@ export async function fetchVideoViewCounts(
   ids: string[],
   key: string | undefined | null,
   fetchImpl: typeof fetch = fetch,
+  timeoutMs = 12000,
 ): Promise<BatchStatsResult> {
   if (!key) return { ok: false, status: 0, stop: true, error: "youtube_api_key_missing" };
   const batch = [...new Set(ids)];
@@ -55,9 +56,9 @@ export async function fetchVideoViewCounts(
   if (batch.length > YT_BATCH_STATS_MAX_IDS) return { ok: false, status: 0, stop: true, error: "youtube_batch_too_large" };
   let r: Response;
   try {
-    r = await fetchImpl(buildBatchStatsUrl(batch, key));
+    r = await fetchImpl(buildBatchStatsUrl(batch, key), { signal: AbortSignal.timeout(Math.min(Math.max(timeoutMs, 1000), 30000)) });
   } catch {
-    return { ok: false, status: 0, stop: false, error: "youtube_network_error" }; // message may hold the URL
+    return { ok: false, status: 0, stop: false, error: "youtube_network_error" }; // also a timeout; the message may hold the URL
   }
   if (!r.ok) {
     let reason = "";

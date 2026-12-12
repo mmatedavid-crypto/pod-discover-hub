@@ -11,7 +11,7 @@ import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { runLog } from "../_shared/runner-run-log.ts";
 import { WEBSUB_HUB_URL, atomToIngestItems, channelFeedUrl, parseYoutubeAtom } from "../_shared/trendradar-websub.ts";
-import { boundedPool, buildPlaylistItemsUrl, buildVerifyRows, buildVideosListUrl, feedHasGap, playlistToIngestItems, youtubeGet } from "../_shared/trendradar-discovery.ts";
+import { boundedPool, buildPlaylistItemsUrl, buildVerifyRows, buildVideosListUrl, feedHasGap, readPlaylistPage, youtubeGet } from "../_shared/trendradar-discovery.ts";
 
 const JOB = "trendradar-discovery";
 const Body = z.object({ lanes: z.array(z.enum(["subscribe", "feed", "uploads", "verify", "promote"])).max(5).optional() });
@@ -62,10 +62,11 @@ Deno.serve(async (req) => {
           try {
             const r = await fetch(WEBSUB_HUB_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form, signal: AbortSignal.timeout(8000) });
             await r.body?.cancel();
-            return { c: s.youtube_channel_id, ok: r.status === 202 || r.status === 204, status: r.status, err: r.status === 202 || r.status === 204 ? null : `hub_http_${r.status}` };
-          } catch { return { c: s.youtube_channel_id, ok: false, status: null, err: "hub_network_error" }; }
+            return { c: s.youtube_channel_id, g: s.request_gen, ok: r.status === 202 || r.status === 204, status: r.status, err: r.status === 202 || r.status === 204 ? null : `hub_http_${r.status}` };
+          } catch { return { c: s.youtube_channel_id, g: s.request_gen, ok: false, status: null, err: "hub_network_error" }; }
         }, () => Date.now() > deadline);
-        const rows = [...done, ...skipped.map((s: any) => ({ c: s.youtube_channel_id, ok: false, status: null, err: "not_reached_this_run" }))];
+        // requests never sent are handed back (no attempt, no backoff); every row names the request generation it belongs to
+        const rows = [...done, ...skipped.map((s: any) => ({ c: s.youtube_channel_id, g: s.request_gen, skip: true }))];
         const { data: res, error: rErr } = await sb.rpc("trendradar_websub_request_result_v1", { p_rows: rows });
         if (rErr) errors.push(`subscribe_result: ${rErr.message.slice(0, 120)}`);
         out.subscribe = { claimed: subs.length, renewals: (subs as any[]).filter((s) => s.renewal).length, ...(res as any) };
@@ -119,21 +120,30 @@ Deno.serve(async (req) => {
     // 3) Feed gap: one page of the channel's own uploads playlist (never search.list).
     if (want("uploads") && key && left() > 20000 && await laneOn("verify_enabled")) {
       const { data: chans } = await sb.rpc("trendradar_uploads_claim_v1", { p_limit: clamp(c.uploads_reconcile_per_run, 3, 1, 10) });
-      let pages = 0, found = 0;
-      for (const ch of (chans ?? []) as any[]) {
-        if (quotaStop || !(await reserve())) break;
-        const res = await youtubeGet(buildPlaylistItemsUrl(ch.youtube_channel_id, key));
-        pages++;
-        if (!res.ok) { await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: false }); await noteStop(res); if (res.stop) break; continue; }
-        const items = playlistToIngestItems(res.payload);
-        if (items.length) {
-          const { data, error } = await sb.rpc("trendradar_inventory_ingest_v1", { p_channel: ch.youtube_channel_id, p_source: "uploads", p_items: items });
-          if (error) { await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: false }); errors.push("uploads_ingest_failed"); continue; }
+      let pages = 0, found = 0, finished = 0, continuing = 0;
+      const perChannel = clamp(c.uploads_pages_per_channel, 2, 1, 5);
+      // The gap stays open until a page is really fetched and stored; a refused budget or a failed read leaves it for the next run.
+      outer: for (const ch of (chans ?? []) as any[]) {
+        let tokenNow: string | null = ch.page_token ?? null;
+        for (let n = 0; n < perChannel; n++) {
+          if (quotaStop || left() < 12000 || !(await reserve())) break outer; // not attempted: the claim lapses, nothing is counted as failed
+          const res = await youtubeGet(buildPlaylistItemsUrl(ch.youtube_channel_id, key, tokenNow));
+          pages++;
+          const page = res.ok ? readPlaylistPage(res.payload) : null;
+          if (!res.ok || !page || !page.ok) {
+            await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: false });
+            if (!res.ok) { await noteStop(res); if (res.stop) break outer; }
+            continue outer;
+          }
+          const { data, error } = await sb.rpc("trendradar_uploads_page_v1", { p_channel: ch.youtube_channel_id, p_items: page.items, p_next_token: page.next });
+          if (error) { await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: false }); errors.push("uploads_ingest_failed"); continue outer; }
           found += Number((data as any)?.new) || 0;
+          if ((data as any)?.done === true) { finished++; continue outer; }
+          tokenNow = page.next;
         }
-        await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: true });
+        continuing++; // more pages remain: the stored page token continues next run
       }
-      if (chans?.length) out.uploads = { channels: chans.length, pages, new_videos: found };
+      if (chans?.length) out.uploads = { channels: chans.length, pages, new_videos: found, finished, continuing };
     }
 
     // 4) Identity: the official metadata decides channel, visibility, type and the real publication clock.

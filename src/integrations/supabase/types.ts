@@ -15206,9 +15206,12 @@ export type Database = {
           sub_lease_expires_at: string | null
           sub_lease_seconds: number | null
           sub_next_attempt_at: string
+          sub_prev_status: string | null
+          sub_request_gen: number
           sub_requested_at: string | null
           sub_status: string
           sub_verified_at: string | null
+          sub_verified_gen: number
           sub_verify_count: number
           topic_url: string
           updated_at: string
@@ -15216,6 +15219,8 @@ export type Database = {
           uploads_claimed_until: string | null
           uploads_fail_count: number
           uploads_next_at: string
+          uploads_page_token: string | null
+          uploads_pages_done: number
           uploads_reconcile_needed: boolean
           youtube_channel_id: string
         }
@@ -15249,9 +15254,12 @@ export type Database = {
           sub_lease_expires_at?: string | null
           sub_lease_seconds?: number | null
           sub_next_attempt_at?: string
+          sub_prev_status?: string | null
+          sub_request_gen?: number
           sub_requested_at?: string | null
           sub_status?: string
           sub_verified_at?: string | null
+          sub_verified_gen?: number
           sub_verify_count?: number
           topic_url: string
           updated_at?: string
@@ -15259,6 +15267,8 @@ export type Database = {
           uploads_claimed_until?: string | null
           uploads_fail_count?: number
           uploads_next_at?: string
+          uploads_page_token?: string | null
+          uploads_pages_done?: number
           uploads_reconcile_needed?: boolean
           youtube_channel_id: string
         }
@@ -15291,9 +15301,12 @@ export type Database = {
           sub_lease_expires_at?: string | null
           sub_lease_seconds?: number | null
           sub_next_attempt_at?: string
+          sub_prev_status?: string | null
+          sub_request_gen?: number
           sub_requested_at?: string | null
           sub_status?: string
           sub_verified_at?: string | null
+          sub_verified_gen?: number
           sub_verify_count?: number
           topic_url?: string
           updated_at?: string
@@ -15301,8 +15314,47 @@ export type Database = {
           uploads_claimed_until?: string | null
           uploads_fail_count?: number
           uploads_next_at?: string
+          uploads_page_token?: string | null
+          uploads_pages_done?: number
           uploads_reconcile_needed?: boolean
           youtube_channel_id?: string
+        }
+        Relationships: []
+      }
+      trendradar_clock_revisions: {
+        Row: {
+          created_at: string
+          id: number
+          new_clock_source: string | null
+          new_published_at: string
+          old_clock_source: string | null
+          old_published_at: string
+          revision: number
+          superseded_checkpoints: number
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: number
+          new_clock_source?: string | null
+          new_published_at: string
+          old_clock_source?: string | null
+          old_published_at: string
+          revision: number
+          superseded_checkpoints?: number
+          youtube_video_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: number
+          new_clock_source?: string | null
+          new_published_at?: string
+          old_clock_source?: string | null
+          old_published_at?: string
+          revision?: number
+          superseded_checkpoints?: number
+          youtube_video_id?: string
         }
         Relationships: []
       }
@@ -15400,6 +15452,7 @@ export type Database = {
           attributed_episode_id: string | null
           attributed_link_id: string | null
           attributed_podcast_id: string | null
+          clock_revision: number
           clock_source: string | null
           content_class: string
           deleted_hint_at: string | null
@@ -15413,6 +15466,9 @@ export type Database = {
           live_broadcast_content: string | null
           privacy_status: string | null
           published_at: string | null
+          recheck_count: number
+          recheck_needed: boolean
+          reopen_count: number
           scheduled_start_at: string | null
           seen_count: number
           short_hint: boolean | null
@@ -15437,6 +15493,7 @@ export type Database = {
           attributed_episode_id?: string | null
           attributed_link_id?: string | null
           attributed_podcast_id?: string | null
+          clock_revision?: number
           clock_source?: string | null
           content_class?: string
           deleted_hint_at?: string | null
@@ -15450,6 +15507,9 @@ export type Database = {
           live_broadcast_content?: string | null
           privacy_status?: string | null
           published_at?: string | null
+          recheck_count?: number
+          recheck_needed?: boolean
+          reopen_count?: number
           scheduled_start_at?: string | null
           seen_count?: number
           short_hint?: boolean | null
@@ -15473,6 +15533,7 @@ export type Database = {
           attributed_episode_id?: string | null
           attributed_link_id?: string | null
           attributed_podcast_id?: string | null
+          clock_revision?: number
           clock_source?: string | null
           content_class?: string
           deleted_hint_at?: string | null
@@ -15486,6 +15547,9 @@ export type Database = {
           live_broadcast_content?: string | null
           privacy_status?: string | null
           published_at?: string | null
+          recheck_count?: number
+          recheck_needed?: boolean
+          reopen_count?: number
           scheduled_start_at?: string | null
           seen_count?: number
           short_hint?: boolean | null
@@ -15515,6 +15579,7 @@ export type Database = {
       trendradar_video_observations: {
         Row: {
           attempts: number
+          claim_token: string | null
           claimed_until: string | null
           created_at: string
           due_at: string
@@ -15537,6 +15602,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           attempts?: number
+          claim_token?: string | null
           claimed_until?: string | null
           created_at?: string
           due_at: string
@@ -15558,6 +15624,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          claim_token?: string | null
           claimed_until?: string | null
           created_at?: string
           due_at?: string
@@ -20223,6 +20290,10 @@ export type Database = {
         Returns: number[]
       }
       trendradar_milestone_record_v1: { Args: { p_rows: Json }; Returns: Json }
+      trendradar_milestone_record_v2: {
+        Args: { p_rows: Json; p_token: string }
+        Returns: Json
+      }
       trendradar_milestone_seed_from_snapshots_v1: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -20303,8 +20374,13 @@ export type Database = {
       trendradar_uploads_claim_v1: {
         Args: { p_limit: number }
         Returns: {
+          page_token: string
           youtube_channel_id: string
         }[]
+      }
+      trendradar_uploads_page_v1: {
+        Args: { p_channel: string; p_items: Json; p_next_token: string }
+        Returns: Json
       }
       trendradar_uploads_result_v1: {
         Args: { p_channel: string; p_ok: boolean }
@@ -20327,6 +20403,10 @@ export type Database = {
         Returns: Json
       }
       trendradar_video_obs_record_v1: { Args: { p_rows: Json }; Returns: Json }
+      trendradar_video_obs_record_v2: {
+        Args: { p_rows: Json; p_token: string }
+        Returns: Json
+      }
       trendradar_watch_reconcile_v1: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -20341,6 +20421,7 @@ export type Database = {
           callback_token: string
           hub_secret: string
           renewal: boolean
+          request_gen: number
           topic_url: string
           youtube_channel_id: string
         }[]

@@ -3,9 +3,11 @@ import {
   atomToIngestItems, channelTopicUrl, handleWebsubRequest, hmacHex, parseHubSignature, parseYoutubeAtom, timingSafeEqual, topicChannelId,
   verifyHubSignature, type IngestItem, type WebsubDeps,
 } from "./trendradar-websub.ts";
-import { boundedPool, buildVerifyRows, buildVideosListUrl, feedHasGap, parseIsoDuration, playlistToIngestItems, uploadsPlaylistId, youtubeGet } from "./trendradar-discovery.ts";
+import { boundedPool, buildVerifyRows, buildVideosListUrl, feedHasGap, parseIsoDuration, playlistToIngestItems, readPlaylistPage, buildPlaylistItemsUrl, uploadsPlaylistId, youtubeGet } from "./trendradar-discovery.ts";
 import { boundedVideosByDeadline, orderVideosByDeadline } from "./trendradar-milestones.ts";
 
+import { fetchVideoViewCounts } from "./youtube-batch-stats.ts";
+import { buildMilestoneResults } from "./trendradar-milestones.ts";
 const CH = "UCEFpEvuosfPGlV1VyUF6QOA", OTHER = "UCQAeX1_gw45xb3Cg-OwEFcw";
 const TOKEN = "a".repeat(64), SECRET = "b".repeat(64);
 const CB = `https://x.test/functions/v1/trendradar-websub-callback?c=${CH}&t=${TOKEN}`;
@@ -217,7 +219,7 @@ Deno.test("collector order: each video once, nearest deadline first across both 
 
 Deno.test("callback body: streamed oversized notification is refused before signature work", async () => {
   const { d, calls } = deps();
-  const r = await handleWebsubRequest(new Request(CB, { method: "POST", body: "x".repeat(1_000_001) }), d);
+  const r = await handleWebsubRequest(new Request(CB, { method: "POST", headers: { "x-hub-signature": `sha1=${"a".repeat(40)}` }, body: "x".repeat(1_000_001) }), d);
   assertEquals(r.status, 413);
   assertEquals(calls.notify.length, 0);
   assertEquals(calls.bad, 0);
@@ -232,4 +234,73 @@ Deno.test("collector combined cap: 500 old + 500 video-first never becomes a 100
   assertEquals(out[0],"new0");
   assertEquals(new Set(out).size,500);
   assertEquals(boundedVideosByDeadline(0,a,b),[]);
+});
+
+// ── independent-review corrections (2026-12-12) ──
+Deno.test("hub lease: a subscribe confirmation without a real positive lease is refused; the supplied lease is passed on unchanged", async () => {
+  const base = { "hub.mode": "subscribe", "hub.topic": channelTopicUrl(CH), "hub.challenge": "abc" };
+  for (const bad of [undefined, "0", "-5", "abc", "", "1e3"]) {
+    const { d, calls } = deps();
+    const r = await handleWebsubRequest(new Request(challengeUrl(bad === undefined ? base : { ...base, "hub.lease_seconds": bad })), d);
+    assertEquals(r.status, 404, `lease ${bad}`);
+    assertEquals(calls.verify.length, 0, `lease ${bad} must not reach the database`);
+  }
+  for (const good of [1800, 432000]) {
+    const { d, calls } = deps();
+    const r = await handleWebsubRequest(new Request(challengeUrl({ ...base, "hub.lease_seconds": String(good) })), d);
+    assertEquals(r.status, 200);
+    assertEquals(calls.verify, [{ c: CH, mode: "subscribe", lease: good }]);
+  }
+  // a repeated GET the database no longer recognises is not echoed
+  const { d } = deps({ verify: async () => false });
+  assertEquals((await handleWebsubRequest(new Request(challengeUrl({ ...base, "hub.lease_seconds": "432000" })), d)).status, 404);
+});
+
+Deno.test("callback bounds: a malformed signature is discarded before any body byte is read", async () => {
+  for (const sig of [null, "md5=abc", "sha1=xyz", "sha1=" + "a".repeat(39), "sha256=" + "a".repeat(40), "a".repeat(300)]) {
+    const { d, calls } = deps();
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({ pull(ctrl) { pulled++; ctrl.enqueue(new Uint8Array(65536)); } }); // endless, chunked, no Content-Length
+    const headers: Record<string, string> = sig === null ? {} : { "x-hub-signature": sig };
+    const r = await handleWebsubRequest(new Request(CB, { method: "POST", headers, body, duplex: "half" } as RequestInit), d);
+    assertEquals(r.status, 202);
+    assert(pulled <= 2, `body must not be consumed (pulled ${pulled})`);
+    assertEquals(calls.bad, 1);
+    assertEquals(calls.notify.length, 0);
+  }
+});
+
+Deno.test("callback bounds: an endless chunked body with a well-formed signature stops at the byte cap", async () => {
+  const { d, calls } = deps();
+  let sent = 0;
+  const body = new ReadableStream<Uint8Array>({ pull(ctrl) { sent += 65536; ctrl.enqueue(new Uint8Array(65536)); } });
+  const r = await handleWebsubRequest(new Request(CB, { method: "POST", headers: { "x-hub-signature": `sha1=${"a".repeat(40)}` }, body, duplex: "half" } as RequestInit), d);
+  assertEquals(r.status, 413);
+  assert(sent <= 1_000_000 + 4 * 65536, `read stopped near the cap (sent ${sent})`);
+  assertEquals(calls.notify.length, 0);
+});
+
+Deno.test("uploads paging: page token is carried, a response without an items array is a failed read", () => {
+  const u = new URL(buildPlaylistItemsUrl(CH, "k", "CDIQAA"));
+  assertEquals(u.searchParams.get("pageToken"), "CDIQAA");
+  assertEquals(u.searchParams.get("playlistId"), uploadsPlaylistId(CH));
+  assertEquals(new URL(buildPlaylistItemsUrl(CH, "k", "bad token!")).searchParams.get("pageToken"), null);
+  assertEquals(readPlaylistPage({ error: "x" }), { ok: false });
+  assertEquals(readPlaylistPage(null), { ok: false });
+  assertEquals(readPlaylistPage({ items: [] }), { ok: true, items: [], next: null });
+  const page = readPlaylistPage({ nextPageToken: "CDIQAA", items: [{ contentDetails: { videoId: "eDZD4VTgvnU", videoPublishedAt: "2026-12-12T08:00:00Z" } }] });
+  assert(page.ok && page.next === "CDIQAA" && page.items.length === 1);
+});
+
+Deno.test("collector: a hanging statistics call ends at the timeout and the claimed clock travels with every result row", async () => {
+  const hang = ((_u: string, init?: RequestInit) => new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted")))) ) as unknown as typeof fetch;
+  const t0 = Date.now();
+  const r = await fetchVideoViewCounts(["eDZD4VTgvnU"], "k", hang, 1000);
+  assert(!r.ok && r.error === "youtube_network_error" && r.stop === false);
+  assert(Date.now() - t0 < 5000);
+  const rows = buildMilestoneResults([{ id: 1, youtube_video_id: "aaaaaaaaaaa", milestone_hours: 24, due_at: "2026-12-12T10:00:00Z", attempts: 0, pub: "2026-12-11T10:00:00Z" },
+    { id: 2, youtube_video_id: "bbbbbbbbbbb", milestone_hours: 24, due_at: "2026-12-12T10:00:00Z", attempts: 0 }],
+    { views: new Map([["aaaaaaaaaaa", 0]]), missing: ["bbbbbbbbbbb"], invalid: [] }, new Date("2026-12-12T10:01:00Z"));
+  assertEquals(rows[0], { id: 1, v: "aaaaaaaaaaa", r: "ok", n: 0, o: "2026-12-12T10:01:00.000Z", pub: "2026-12-11T10:00:00Z" });
+  assertEquals(rows[1], { id: 2, v: "bbbbbbbbbbb", r: "missing", o: "2026-12-12T10:01:00.000Z" });
 });
