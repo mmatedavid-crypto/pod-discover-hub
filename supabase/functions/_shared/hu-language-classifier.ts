@@ -62,6 +62,14 @@ const HU_WORDS = new Set([
   "boldog","szomorú","nehéz","könnyű","fiatalok","idősek",
 ]);
 
+// Acceptance safeguard for an explicitly foreign RSS language. Shared accents
+// and homographs such as "este"/"ha" are not Hungarian-specific evidence.
+// Count distinct high-signal Hungarian words, never repeated title weighting.
+const HU_SPECIFIC_WORDS = new Set([
+  "hogy", "nem", "csak", "mert", "lehet", "kell", "vagy", "hogyan", "miért",
+  "magyar", "beszélgetés", "műsor", "adás", "epizód", "vendég", "évad", "kérdés", "válasz",
+]);
+
 // English function/content words. EXCLUDES loanwords also common in HU ("podcast",
 // "interview", "online", "tech", "sport", "business", "music", "film", "video").
 const EN_WORDS = new Set([
@@ -459,6 +467,19 @@ export function classifyHungarianPodcastCandidate(c: LanguageCandidate): Languag
     }
   }
 
+  // Do not turn a foreign RSS tag into a rejection. When acceptance rests
+  // only on accents shared with other languages or incidental homographs,
+  // retain uncertainty until actual Hungarian text/publisher evidence exists.
+  // Run after the drain rules so this safeguard cannot auto-reject a HU show.
+  const huSpecificWords = [...new Set(words.filter(w => HU_SPECIFIC_WORDS.has(w)))];
+  const hasHuDoubleAcute = /[őű]/iu.test(corpus);
+  const hasSpecificHuEvidence = !!huDomain || hasHuDoubleAcute || huSpecificWords.length >= 2;
+  const foreignRssNeedsHuEvidence = !!rssLang && rssLang !== "hu" && rssLang.length === 2;
+  if (decision === "accept_hungarian" && foreignRssNeedsHuEvidence && !hasSpecificHuEvidence) {
+    decision = "review_uncertain";
+    finalDetected = detected;
+    path.push("review:foreign_rss_without_specific_hu_evidence");
+  }
 
   return {
     language_decision: decision,
@@ -483,6 +504,9 @@ export function classifyHungarianPodcastCandidate(c: LanguageCandidate): Languag
       scripts: scripts.scripts,
       corpus_length: titleHeavy.length,
       episode_titles_count: epTitles.length,
+      hu_specific_words: huSpecificWords,
+      hu_double_acute_present: hasHuDoubleAcute,
+      specific_hu_evidence: hasSpecificHuEvidence,
     },
   };
 }

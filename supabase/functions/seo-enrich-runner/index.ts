@@ -406,8 +406,12 @@ Deno.serve(async (req) => {
           const { data: pLang } = await admin.from("podcasts").select("language,language_decision").eq("id", job.target_id).maybeSingle();
           const update: any = { seo_title, seo_description, ai_enriched_at: new Date().toISOString() };
           // Never let a model-side detected language overwrite our accepted-Hungarian decision.
-          if (detectedLang && detectedLang !== "mul" && !isAcceptedHungarian(pLang)) update.language = detectedLang;
           await admin.from("podcasts").update(update).eq("id", job.target_id);
+          // Separate, conditional write: the SEO fields above always land, the model-detected
+          // language never over an explicit human language decision (checked on the current row).
+          if (detectedLang && detectedLang !== "mul" && !isAcceptedHungarian(pLang)) {
+            await admin.from("podcasts").update({ language: detectedLang }).eq("id", job.target_id).or(NOT_MANUALLY_PRESERVED_OR);
+          }
         } else {
           const seo_title = trim(String(parsed.seo_title || ""), 70, false);
           const seo_description = trim(String(parsed.seo_description || ""), 160);

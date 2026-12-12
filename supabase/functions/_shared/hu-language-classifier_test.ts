@@ -1,5 +1,6 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { classifyHungarianPodcastCandidate } from "./hu-language-classifier.ts";
+import { CHILE, JUAN } from "./hu-language-fixtures.ts";
 
 Deno.test("HU podcast with empty RSS lang is accepted", () => {
   const r = classifyHungarianPodcastCandidate({
@@ -200,4 +201,48 @@ Deno.test("Mixed-language show with strong Hungarian text is never rejected", ()
     episode_titles: ["Hogyan építs céget Magyarországon?", "The future of work with a guest from London", "Miért nehéz befektetőt találni?", "Új évad, új vendégek és kérdések"],
   });
   if (r.language_decision === "reject_foreign") throw new Error("mixed HU show rejected");
+});
+
+// --- foreign RSS tag: accents/homographs shared with other languages are not Hungarian proof ---
+Deno.test("Spanish shows (este/ha + shared accents, rss=es) are review, never accepted, scores unchanged", () => {
+  for (const [show, hu, foreign] of [[CHILE, 39, 40], [JUAN, 39, 40]] as const) {
+    const r = classifyHungarianPodcastCandidate(show);
+    assertEquals(r.language_decision, "review_uncertain", show.title);
+    assertEquals([r.hungarian_score, r.foreign_score], [hu, foreign], show.title);
+    assertEquals(r.evidence.specific_hu_evidence, false);
+    assertEquals((r.evidence.decision_path as string[]).at(-1), "review:foreign_rss_without_specific_hu_evidence");
+    // a smaller sample of the same feed must not flip back to accept either
+    const small = classifyHungarianPodcastCandidate({ ...show, episode_titles: show.episode_titles.slice(0, 2), episode_descriptions: show.episode_descriptions.slice(0, 1) });
+    assert(small.language_decision !== "accept_hungarian", `${show.title} small sample`);
+  }
+});
+
+Deno.test("Hungarian shows mislabeled with a foreign RSS tag stay accepted (ő/ű or distinct Hungarian words)", () => {
+  const shows = [
+    { title: "Hétköznapi hősök", rss_language: "en", rss_url: "https://anchor.fm/s/abc/podcast/rss",
+      episode_titles: ["Az első lépés a legnehezebb", "Miért félünk a változástól?", "Beszélgetés egy tűzoltóval"] },
+    { title: "Anya vagyok", rss_language: "en-us", rss_url: "https://podcast.example.rs/feed.xml", website_url: "https://example.rs/anya",
+      episode_titles: ["Hogyan altassuk el a babát?", "Nem kell tökéletesnek lenni", "Vendég: egy védőnő"] },
+    { title: "Pénz és ész", rss_language: "de", rss_url: "https://feeds.buzzsprout.com/1.rss",
+      description: "Heti beszélgetés a pénzügyekről: hogyan spóroljunk, mibe érdemes befektetni, és miért nem kell félni a tőzsdétől.",
+      episode_titles: [] },
+  ];
+  for (const show of shows) {
+    const r = classifyHungarianPodcastCandidate(show);
+    assertEquals(r.language_decision, "accept_hungarian", show.title);
+    assertEquals(r.evidence.specific_hu_evidence, true, show.title);
+  }
+});
+
+Deno.test("Foreign-tag safeguard never creates a rejection and does not apply without a foreign tag", () => {
+  // short accented title + foreign tag, no content proof: the one intended uncertainty case
+  const short = classifyHungarianPodcastCandidate({ title: "Café Atlántico", rss_language: "es", rss_url: "https://anchor.fm/s/x/podcast/rss", episode_titles: ["Episodio único"] });
+  assert(short.language_decision !== "accept_hungarian");
+  // the same Spanish text without any RSS tag keeps whatever the classifier decided before this safeguard
+  const untagged = classifyHungarianPodcastCandidate({ ...JUAN, rss_language: "" });
+  assert(!(untagged.evidence.decision_path as string[]).includes("review:foreign_rss_without_specific_hu_evidence"));
+  // a .hu publisher domain is specific evidence even under a foreign tag
+  const huSite = classifyHungarianPodcastCandidate({ title: "Reggeli kávé", rss_language: "en", rss_url: "https://reggelikave.hu/feed", website_url: "https://reggelikave.hu",
+    episode_titles: ["Hétfő reggel", "Kedd reggel", "Szerda reggel"] });
+  assert(!(huSite.evidence.decision_path as string[]).includes("review:foreign_rss_without_specific_hu_evidence"));
 });

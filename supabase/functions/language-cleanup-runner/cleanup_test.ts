@@ -205,3 +205,51 @@ Deno.test("allow_cleanup:true releases a manually corrected show to the normal d
   assertEquals(s.podcasts_deleted, 1);
   assertEquals(footprint(db, "ordinary").podcasts, 1);
 });
+
+// ---- automatic language writers: the marker is enforced by the UPDATE itself ----
+import { applyLanguageReevaluation } from "../_shared/hu-language-reeval.ts";
+
+const SPANISH_FEED = {
+  rss_language: "es", channel_title: "Noticias del día", channel_description: "Las noticias más importantes de hoy, explicadas para todos los que quieren saber qué pasa en el mundo.",
+  episode_titles: ["Las noticias de hoy lunes", "Qué pasó esta semana en el mundo", "Entrevista con el presidente del gobierno", "Resumen de la semana"],
+  episode_descriptions: ["Todo lo que tienes que saber sobre las noticias de hoy.", "Un resumen de lo que pasó en el mundo durante esta semana."],
+};
+const stalePod = () => ({ id: "p", title: "Noticias del día", rss_url: "https://x.test/p.xml", language: "hu", language_decision: "accept_hungarian",
+  language_checked_at: "2026-12-01T00:00:00+00:00", language_evidence: { decision_path: ["rss=hu:+15", "accept:hu_signal_dominant"], rss_lang: "hu" } });
+
+Deno.test("feed re-evaluation: unprotected stale accept is rewritten (control)", async () => {
+  const db: Db = { podcasts: [stalePod()], podcast_language_review_queue: [] };
+  const r = await applyLanguageReevaluation(fakeAdmin(db), "p", SPANISH_FEED);
+  assert(r.action !== "skip", JSON.stringify(r));
+  assert(db.podcasts[0].language_decision !== "accept_hungarian");
+});
+
+Deno.test("feed re-evaluation: manual correction written between its read and its write is not overwritten, even with the decision unchanged", async () => {
+  for (const land of [
+    (p: any) => { p.language_evidence = { ...p.language_evidence, manual_correction: MARK }; },                    // same decision, same stamp
+    (p: any) => { p.language_checked_at = "2026-12-12T09:00:00+00:00"; p.language_evidence = { note: "other writer" }; }, // any other language write
+  ]) {
+    const db: Db = { podcasts: [stalePod()], podcast_language_review_queue: [] };
+    const frozen = { p: null as any };
+    const admin = fakeAdmin(db, (op, table, d) => {
+      if (op === "update" && table === "podcasts") { land(d.podcasts[0]); frozen.p = structuredClone(d.podcasts[0]); }
+    });
+    const r = await applyLanguageReevaluation(admin, "p", SPANISH_FEED);
+    assertEquals(r, { action: "skip", reason: "decision_changed_concurrently" });
+    assertEquals(db.podcasts[0], frozen.p);
+    assertEquals(db.podcast_language_review_queue.length, 0);
+  }
+});
+
+Deno.test("AI/heuristic writers: every language-writing UPDATE carries the marker condition", async () => {
+  const guardedUpdate = /\.update\((?:[^;]|;(?!\n))*?\)\s*\.eq\("id",[^;]*?\.or\(NOT_MANUALLY_PRESERVED_OR\)/s;
+  for (const [file, minWrites] of [["ai-language-verifier", 1], ["language-audit-runner", 1], ["pi-language-recheck", 1], ["seo-enrich-runner", 2]] as const) {
+    const src = await Deno.readTextFile(new URL(`../${file}/index.ts`, import.meta.url));
+    // each podcasts update statement that sets a language field must end in the conditional filter
+    const stmts = src.split(/(?=from\("podcasts"\)\s*\.update\()/).slice(1).map((s) => s.slice(0, s.indexOf(";") + 1));
+    const langWrites = stmts.filter((s) => /\b(language|language_decision|is_hungarian|language_evidence)\s*:|update\(patch\)/.test(s));
+    assert(langWrites.length >= minWrites, `${file}: expected ${minWrites} language write(s), found ${langWrites.length}`);
+    for (const s of langWrites) assert(s.includes(".or(NOT_MANUALLY_PRESERVED_OR)"), `${file}: unguarded language write: ${s.slice(0, 120)}`);
+    assert(guardedUpdate.test(src) || src.includes(".or(NOT_MANUALLY_PRESERVED_OR)"));
+  }
+});

@@ -197,7 +197,7 @@ export function planLanguageReevaluation(stored: StoredLanguageState, feed: Feed
   };
 }
 
-const STATE_COLUMNS = "id,title,description,language,rss_url,website_url,category,spotify_languages,spotify_description,language_decision,language_evidence";
+const STATE_COLUMNS = "id,title,description,language,rss_url,website_url,category,spotify_languages,spotify_description,language_decision,language_evidence,language_checked_at";
 
 /** Reads the current state, plans and writes. Never throws: language upkeep must not block ingestion. */
 export async function applyLanguageReevaluation(supabase: any, podcastId: string, feed: FeedLanguageInput): Promise<{ action: string; reason: string; decision?: string; language?: string }> {
@@ -210,7 +210,9 @@ export async function applyLanguageReevaluation(supabase: any, podcastId: string
     // Compare-and-set on the decision just read: a concurrent (manual) correction wins.
     let q = supabase.from("podcasts").update(plan.update).eq("id", podcastId);
     q = stored.language_decision ? q.eq("language_decision", stored.language_decision) : q.is("language_decision", null);
-    // …and a manual correction written since the read (even one keeping the same decision) wins too.
+    // …and so does any language write since the read, including a manual correction that keeps
+    // the same decision: the check stamp must be unchanged and the row not preserved right now.
+    q = stored.language_checked_at ? q.eq("language_checked_at", stored.language_checked_at) : q.is("language_checked_at", null);
     q = q.or(NOT_MANUALLY_PRESERVED_OR);
     const { data: written, error: wErr } = await q.select("id");
     if (wErr || !written?.length) return { action: "skip", reason: wErr ? "write_failed" : "decision_changed_concurrently" };
