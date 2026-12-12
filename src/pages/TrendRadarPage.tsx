@@ -20,7 +20,7 @@ type Coverage = {
     discovery_unhealthy: boolean; collection_unhealthy: boolean; watched_channels: number; subscriptions_verified: number; subscriptions_failed: number;
     feed_fresh_channels: number; feed_overdue_channels: number; feed_interval_minutes: number;
     videos_unmatched_30d: number; videos_waiting_identity_check: number;
-    video_first_measurements: number; attached_to_episodes: number;
+    video_first_measurements: number; video_first_measurements_unmatched: number; attached_to_episodes: number;
     d1_eligible: number; d1_captured: number; d1_missed: number; d1_settling_hours: number;
     discovery_latency_median_minutes: number | null; discovery_latency_videos: number;
     last_collection_run_at: string | null; last_discovery_run_at: string | null; last_measurement_at: string | null;
@@ -138,7 +138,7 @@ export default function TrendRadarPage() {
               <Stat label="Google által visszaigazolt értesítések" value={`${nf.format(c.discovery.subscriptions_verified)} / ${nf.format(c.discovery.watched_channels)}`} hint={`${nf.format(c.discovery.subscriptions_failed)} sikertelen vagy lejárt; a kérést nem számoljuk visszaigazolásnak`} />
               <Stat label="Frissen ellenőrzött csatornák" value={`${nf.format(c.discovery.feed_fresh_channels)} / ${nf.format(c.discovery.watched_channels)}`} hint={`${nf.format(c.discovery.feed_overdue_channels)} elavult vagy még nem ellenőrzött; cél: ${c.discovery.feed_interval_minutes} perc (25 perces elosztás + legfeljebb 5 perc ütemezés)`} />
               <Stat label="Még nem párosított videók" value={nf.format(c.discovery.videos_unmatched_30d)} hint={`${nf.format(c.discovery.videos_waiting_identity_check)} videó személyazonosság- és nyilvánosság-ellenőrzésre vár`} />
-              <Stat label="Epizód előtt gyűjtött mérések" value={nf.format(c.discovery.video_first_measurements)} hint={`${nf.format(c.discovery.attached_to_episodes)} mérés kapcsolódott már epizódhoz, eredeti időponttal és számmal`} />
+              <Stat label="Videóalapú mérések" value={nf.format(c.discovery.video_first_measurements)} hint={`${nf.format(c.discovery.video_first_measurements_unmatched)} még epizód nélkül; ${nf.format(c.discovery.attached_to_episodes)} epizódhoz rendelve vagy egyező, eredeti időponttal és számmal`} />
               <Stat label="D1 rögzítve" value={`${nf.format(c.discovery.d1_captured)} / ${nf.format(c.discovery.d1_eligible)}`} hint={`Az újonnan figyelt időszak utolsó 7 napja; csak a ${c.discovery.d1_settling_hours} órás ablak lezárása után számoljuk. ${nf.format(c.discovery.d1_missed)} lekésett.`} />
               <Stat label="Felfedezés medián késése" value={c.discovery.discovery_latency_median_minutes == null ? "—" : `${nf.format(c.discovery.discovery_latency_median_minutes)} perc`} hint={`${nf.format(c.discovery.discovery_latency_videos)} új normál feltöltés alapján; az indulás előtti archívum nélkül`} />
               <Stat label="Utolsó sikeres felfedező futás" value={fmtDate(c.discovery.last_discovery_run_at)} hint="a valóban befejezett munkafolyamat időpontja" />
