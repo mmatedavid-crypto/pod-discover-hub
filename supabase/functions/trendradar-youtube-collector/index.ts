@@ -16,6 +16,7 @@ import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { fetchVideoViewCounts } from "../_shared/youtube-batch-stats.ts";
 import { buildMilestoneResults, boundedVideosByDeadline, type ClaimedMilestone } from "../_shared/trendradar-milestones.ts";
 import { withTrendradarRun } from "../_shared/trendradar-run-slots.ts";
+import { readClaimDiagnostics } from "../_shared/trendradar-claim-diagnostics.ts";
 
 const JOB = "trendradar-youtube-collector";
 const Body = z.object({ mode: z.enum(["milestones", "collect", "cleanup"]).default("milestones"), limit: z.number().int().min(1).max(1500).optional(), schedule: z.object({ scheduled_for: z.string().datetime({ offset: true }), attempt_token: z.string().uuid() }).optional() });
@@ -70,9 +71,10 @@ Deno.serve(async (req) => {
     // A failed claim is visible and retried by the durable slot watchdog.
     await log.beat("claim");
     const { data: claim, error: mErr } = await sb.rpc("trendradar_milestone_claim_v2", { p_limit: lim, p_lease_seconds: 300 });
-    if (mErr) return reply({ ok: false, error: mErr.message }, 500);
+    if (mErr) return reply({ ok: false, error: mErr.message, ...readClaimDiagnostics(mErr.details) }, 500);
+    const claimDiagnostics = readClaimDiagnostics(claim);
     // Another run holds the lease: step aside and leave its lease, claims and state alone.
-    if ((claim as any)?.acquired !== true) return reply({ ok: true, mode: "milestones", skipped: "lease_held" });
+    if ((claim as any)?.acquired !== true) return reply({ ok: true, mode: "milestones", skipped: "lease_held", ...claimDiagnostics });
     const runToken = String((claim as any).token);
     ownedToken = runToken;
     // The claim attached every stored video-first value to its confirmed episode before choosing these rows.
@@ -146,7 +148,7 @@ Deno.serve(async (req) => {
         last_video_first_claimed: vdue.length, last_video_first_recorded: vtally.valid, last_budget_stop: budgetStop },
     });
     if (fErr && !lastError) lastError = `finish_failed: ${fErr.message.slice(0, 120)}`;
-    const summary = { mode: "milestones", claimed: due.length, videoFirstClaimed: vdue.length, videos: ids.length, ...tally, videoFirst: vtally, stale, videoFirstStale: vstale, prePromote, promote, apiCalls, budgetStop, timeStop, leaseLost, lastError,
+    const summary = { mode: "milestones", ...claimDiagnostics, claimed: due.length, videoFirstClaimed: vdue.length, videos: ids.length, ...tally, videoFirst: vtally, stale, videoFirstStale: vstale, prePromote, promote, apiCalls, budgetStop, timeStop, leaseLost, lastError,
       dueNow: (state as any)?.milestone_due_now, videoFirstDueNow: (state as any)?.video_first_due_now, nextDueAt: (state as any)?.milestone_next_due_at };
     ownedToken = null;
     return reply({ ok: !lastError, ...summary }, lastError ? 500 : 200);
