@@ -34,7 +34,17 @@ function adminClient() {
   return cachedAdmin;
 }
 
+const verifiedSchedulerRequests = new WeakSet<Request>();
+
+/** Read the provenance established by this request's normal authorization guard.
+ * No second credential read can fail and turn a verified cron into manual work.
+ */
+export function isTrustedSchedulerCaller(req: Request): boolean {
+  return verifiedSchedulerRequests.has(req);
+}
+
 export async function isTrustedCaller(req: Request, job: string): Promise<boolean> {
+  verifiedSchedulerRequests.delete(req);
   const admin = adminClient();
   const given = req.headers.get("x-internal-token") || "";
   if (given) {
@@ -42,9 +52,14 @@ export async function isTrustedCaller(req: Request, job: string): Promise<boolea
       .from("internal_job_tokens")
       .select("job,token")
       .in("job", [job, SCHEDULER_TOKEN_JOB]);
-    for (const row of (data || []) as Array<{ token: string }>) {
-      if (sameToken(String(row?.token || ""), given)) return true;
+    let tokenTrusted = false;
+    for (const row of (data || []) as Array<{ job: string; token: string }>) {
+      if (sameToken(String(row?.token || ""), given)) {
+        tokenTrusted = true;
+        if (row.job === SCHEDULER_TOKEN_JOB) verifiedSchedulerRequests.add(req);
+      }
     }
+    if (tokenTrusted) return true;
   }
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!jwt) return false;
