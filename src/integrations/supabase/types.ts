@@ -15222,6 +15222,7 @@ export type Database = {
           uploads_page_token: string | null
           uploads_pages_done: number
           uploads_reconcile_needed: boolean
+          uploads_reconcile_started_at: string | null
           youtube_channel_id: string
         }
         ComputedFields: never
@@ -15270,6 +15271,7 @@ export type Database = {
           uploads_page_token?: string | null
           uploads_pages_done?: number
           uploads_reconcile_needed?: boolean
+          uploads_reconcile_started_at?: string | null
           youtube_channel_id: string
         }
         Update: {
@@ -15317,6 +15319,7 @@ export type Database = {
           uploads_page_token?: string | null
           uploads_pages_done?: number
           uploads_reconcile_needed?: boolean
+          uploads_reconcile_started_at?: string | null
           youtube_channel_id?: string
         }
         Relationships: []
@@ -15383,6 +15386,7 @@ export type Database = {
       trendradar_milestones: {
         Row: {
           attempts: number
+          claim_token: string | null
           claimed_until: string | null
           created_at: string
           due_at: string
@@ -15404,6 +15408,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           attempts?: number
+          claim_token?: string | null
           claimed_until?: string | null
           created_at?: string
           due_at: string
@@ -15424,6 +15429,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          claim_token?: string | null
           claimed_until?: string | null
           created_at?: string
           due_at?: string
