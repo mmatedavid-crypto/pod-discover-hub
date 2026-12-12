@@ -1,8 +1,9 @@
 ## TrendRadar early discovery (owner-approved 2026-12-12)
 - [x] Private channel registry, inventory, exact video checkpoints and immutable attribution; tracked migrations and rollback-only SQL tests.
 - [x] WebSub callback, bounded fallback, metadata validation, shared quotas and collector integration; focused tests.
-- [ ] Finish real rollout: full fallback sweep, real subscription confirmations, due-video measurements, scheduled completion and independent validation.
-- [ ] Verify aggregate radar UI and final deployment; document exact live evidence and limitations.
+- [x] Full real fallback sweep (713/713 attempted, 710 successful), Google-confirmed subscriptions, unmatched D1 collection, original observations/conflicts and independent review exercised. Registry automatically grew to 714; 711 successful feeds.
+- [x] Aggregate radar UI verified in preview and on podiverzum.hu; three functions deployed, 16 Deno + 15 Vitest tests and rollback-only SQL suite passed.
+- [ ] Final indexed-attribution correction: verify three real scheduled completions after migration 0214 (17:44 / 17:49 / 17:54 UTC); then sign off. Live newly confirmed later-episode promotion still awaits a genuine link; 30 existing identical observations acknowledged, 5 conflicts protected.
 
 # Traffic-led improvements
 
