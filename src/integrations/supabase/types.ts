@@ -20197,6 +20197,10 @@ export type Database = {
         }[]
       }
       transcript_source_class_v1: { Args: { p_model: string }; Returns: string }
+      trendradar_backfill_same_attribution_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       trendradar_backoff_v1: {
         Args: {
           p_attempts: number

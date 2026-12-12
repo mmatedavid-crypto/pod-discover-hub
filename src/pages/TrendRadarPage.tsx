@@ -137,9 +137,9 @@ export default function TrendRadarPage() {
               <Stat label="Figyelt csatornák" value={nf.format(c.discovery.watched_channels)} hint="igazolt magyar műsorok megerősített YouTube-csatornái" />
               <Stat label="Google által visszaigazolt értesítések" value={`${nf.format(c.discovery.subscriptions_verified)} / ${nf.format(c.discovery.watched_channels)}`} hint={`${nf.format(c.discovery.subscriptions_failed)} sikertelen vagy lejárt; a kérést nem számoljuk visszaigazolásnak`} />
               <Stat label="Frissen ellenőrzött csatornák" value={`${nf.format(c.discovery.feed_fresh_channels)} / ${nf.format(c.discovery.watched_channels)}`} hint={`${nf.format(c.discovery.feed_overdue_channels)} elavult vagy még nem ellenőrzött; cél: ${c.discovery.feed_interval_minutes} perc (25 perces elosztás + legfeljebb 5 perc ütemezés)`} />
-              <Stat label="Még nem párosított videók" value={nf.format(c.discovery.videos_unmatched_30d)} hint={`${nf.format(c.discovery.videos_waiting_identity_check)} videó személyazonosság- és nyilvánosság-ellenőrzésre vár`} />
+              <Stat label="Még nem párosított videók" value={nf.format(c.discovery.videos_unmatched_30d)} hint={`${nf.format(c.discovery.videos_waiting_identity_check)} videó a videóazonosító és a nyilvános elérhetőség ellenőrzésére vár`} />
               <Stat label="Videóalapú mérések" value={nf.format(c.discovery.video_first_measurements)} hint={`${nf.format(c.discovery.video_first_measurements_unmatched)} még epizód nélkül; ${nf.format(c.discovery.attached_to_episodes)} epizódhoz rendelve vagy egyező, eredeti időponttal és számmal`} />
-              <Stat label="D1 rögzítve" value={`${nf.format(c.discovery.d1_captured)} / ${nf.format(c.discovery.d1_eligible)}`} hint={`Az újonnan figyelt időszak utolsó 7 napja; csak a ${c.discovery.d1_settling_hours} órás ablak lezárása után számoljuk. ${nf.format(c.discovery.d1_missed)} lekésett.`} />
+              <Stat label="D1-lefedettség" value={c.discovery.d1_eligible > 0 ? `${nf.format(c.discovery.d1_captured)} / ${nf.format(c.discovery.d1_eligible)}` : "Mérés alatt"} hint={c.discovery.d1_eligible > 0 ? `Az elmúlt 7 napban frissen felfedezett videók közül azok, amelyeknek az egynapos mérési ablaka (${c.discovery.d1_settling_hours} óra) már lezárult. ${nf.format(c.discovery.d1_missed)} lekésett. Ez arány, nem az összes eddig mentett egynapos mérés száma.` : `Még nincs lezárt időablak: a frissen felfedezett videók egynapos mérési ablaka (${c.discovery.d1_settling_hours} óra) még nem zárult le. Ez arány lesz, nem az összes eddig mentett egynapos mérés száma.`} />
               <Stat label="Felfedezés medián késése" value={c.discovery.discovery_latency_median_minutes == null ? "—" : `${nf.format(c.discovery.discovery_latency_median_minutes)} perc`} hint={`${nf.format(c.discovery.discovery_latency_videos)} új normál feltöltés alapján; az indulás előtti archívum nélkül`} />
               <Stat label="Utolsó sikeres felfedező futás" value={fmtDate(c.discovery.last_discovery_run_at)} hint="a valóban befejezett munkafolyamat időpontja" />
             </div>
@@ -228,7 +228,7 @@ export default function TrendRadarPage() {
             <h2 className="text-base font-semibold">Módszertan</h2>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
               <li>Csak a Podiverzum által igazoltan párosított, magyar podcast-epizódhoz tartozó YouTube-videók számítanak – nem csak a nagy csatornák.</li>
-              <li>Minden videó nyilvános nézetszámát naponta egyszer rögzítjük a YouTube hivatalos adatfelületéről, MI nélkül.</li>
+              <li>Egy videó nyilvános nézetszámát a közzététel után 1, 3, 7 és 30 nappal rögzítjük a YouTube hivatalos adatfelületéről, MI nélkül. Öt percenként ellenőrizzük, melyik mérés esedékes; egy mérés a saját időpontja utáni 60 percben készülhet el, utána kimarad, és nem pótoljuk későbbi számmal.</li>
               <li>Törölt, privát vagy elrejtett nézetszámú videóhoz nem rögzítünk számot.</li>
               <li>A témák és szereplők csak a katalógus ellenőrzött adataiból jönnek; az okot nem találgatjuk.</li>
             </ul>

@@ -1541,6 +1541,20 @@
       "when": 1797101208686,
       "tag": "0219_trendradar_feed_failure_uploads_fallback",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1797107970166,
+      "tag": "0220_trendradar_closeout_retry_and_attribution_repair",
+      "breakpoints": true
+    },
+    {
+      "idx": 221,
+      "version": "7",
+      "when": 1797107998773,
+      "tag": "0221_trendradar_closeout_attribution_backfill_run",
+      "breakpoints": true
     }
   ]
 }
