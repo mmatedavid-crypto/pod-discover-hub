@@ -115,3 +115,23 @@ the complete deployed schema. A production build is a separate prerequisite.
 `supabase/tests/trendradar_schedule_transport.sql` is specifically for the isolated
 HTTP stub: it exercises actual watchdog SQL without sending network traffic and
 refuses to run without the test transport. Never install that stub in production.
+
+## Deployment record (2026-12-12 UTC)
+
+- Source: GitHub main `2c807d18` (tree `ce803325`). Migrations 0223–0225 were
+  applied in journal order at 22:54 by the migration workflow; `0226` is a
+  comment-only marker entry that the workflow needs in order to run pending files.
+- Workers `trendradar-youtube-collector`, `trendradar-discovery` and
+  `youtube-episode-pairer` deployed 22:55; first natural runs of the new code:
+  collector 22:57:02 ok, discovery 22:59:03 ok.
+- Rollback suites `trendradar_schedule.sql`, `trendradar_video_classification.sql`
+  and `trendradar_daily_editions.sql` each ended in their `ALL_PASS` exception;
+  zero `tstVR_`/`tstDY_` fixtures remained.
+- Életjel language repair ran through `trendradar_resolve_language_conflict_v1`
+  with the owner's admin session: audit id 14 (undo: `trendradar_undo_language_conflict_v1(14, reason)`).
+- Targeted pairer rescan confirmed `lOba0j1_ED4` (`strict_auto`,
+  `exact_title_metadata_v1`); the stored D1 13341 / 14:07:48.219 was promoted unchanged.
+- **Not done by the Lovable agent:** `supabase/ops/trendradar_schedule_activate.sql`.
+  Its guards read the scheduler's job table, which the agent's SQL tools refuse.
+  The watchdog stays disabled until the owner runs that script with database
+  owner access. The guards were not stripped to work around this.
