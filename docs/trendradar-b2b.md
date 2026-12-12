@@ -56,3 +56,6 @@ A napi teljes újramérés helyett a gyűjtő csak azt a videót kérdezi le, am
 
 ## Korai YouTube-felfedezés (2026-12-12)
 A csatorna új videóit már az RSS/epizód párosítása előtt figyeljük. Google WebSub + célzott, 30 perces Atom-ellenőrzés; privát videóalapú D1/D3/D7/D30 mérések, változatlan 60 perces ablakban. Az eredeti mérés később a megerősített epizódhoz kapcsolható, ha a csatorna és a publikációs idő pontosan megegyezik. Nincs kitalált epizód/párosítás; rangsor és megőrzés változatlan. Aktív gyűjtő: 283-as job, `2-59/5`; felfedezés: 291-es job, `4-59/5`. Részletes szerződés, tesztek és visszaállítás: [trendradar-early-discovery.md](trendradar-early-discovery.md). A fenti napi/óránkénti ütemleírás történeti, nem a jelenlegi működés.
+
+## Tulajdonosi tesztrangsor – 2026-12-12
+A tulajdonos kérésére a jóváhagyásra váró figyelmeztetés eltűnt. A meglévő rangsor bejelentkezett adminoknak tesztelésre hozzáférhető a `trendradar_can_rank_v1()` közös, szerveroldali hozzáférés-ellenőrzésén keresztül (0222). A nyilvános Google-jóváhagyási érték változatlan; más látogatók csak nyers adatokat kapnak. A számítás, megőrzés, mérési előzmények és a 283/291/284 ütemezés változatlan. Visszaállítás: a rangsor guardja ismét kizárólag a korábbi approval feltételt ellenőrizze; mérési adatot nem kell módosítani.

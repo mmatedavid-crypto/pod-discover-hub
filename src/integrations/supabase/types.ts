@@ -20209,6 +20209,10 @@ export type Database = {
         }
         Returns: string
       }
+      trendradar_can_rank_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       trendradar_claim_batch_v1: {
         Args: { p_lease_seconds?: number; p_limit: number }
         Returns: {

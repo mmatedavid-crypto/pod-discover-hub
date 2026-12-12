@@ -1,13 +1,14 @@
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertTriangle, Download, ExternalLink, Lock, Radar, Search } from "lucide-react";
+import { Activity, AlertTriangle, Download, ExternalLink, Radar, Search } from "lucide-react";
 import Layout from "@/components/Layout";
 import { setSeo } from "@/lib/seo";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/hooks/useAuth";
 import { SPIKE_PRIOR, MIN_COMPARATORS } from "@/lib/trendradarScoring";
 
 type Coverage = {
@@ -74,11 +75,21 @@ export default function TrendRadarPage() {
     queryFn: async () => { const { data, error } = await rpc("trendradar_coverage_v1"); if (error) throw error; return data as Coverage; },
     staleTime: 60_000,
   });
-  const approved = cov.data?.approved === true;
+  const { user, loading: authLoading } = useAuth();
+  const access = useQuery({
+    queryKey: ["trendradar-ranking-access", user?.id ?? "anonymous"],
+    enabled: !authLoading,
+    queryFn: async () => {
+      const { data, error } = await rpc("trendradar_can_rank_v1");
+      if (error) throw error;
+      return data === true;
+    },
+  });
+  const approved = access.data === true;
 
   const raw = useQuery({
     queryKey: ["trendradar-raw", days, q],
-    enabled: cov.isSuccess && !approved,
+    enabled: cov.isSuccess && !authLoading && access.isSuccess && !approved,
     queryFn: async () => {
       const { data, error } = await rpc("trendradar_raw_recent_v1", { p_days: days, p_search: q || null, p_limit: 100, p_offset: 0 });
       if (error) throw error; return (data ?? []) as RawRow[];
@@ -109,7 +120,7 @@ export default function TrendRadarPage() {
             A YouTube-videók 1, 3, 7 és 30 napos nézettsége: a megerősített magyar csatornák új videóit már az epizód párosítása előtt figyeljük. A listába csak igazolt podcast-epizódok kerülnek.
             Forrás: YouTube nézettség, nem a Podiverzum saját forgalma.
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">Ez egy nem listázott, közvetlen linken megosztható oldal – nem privát: aki ismeri a címet, megnyithatja.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Nem listázott tesztoldal. A kísérleti kiugrás-rangsort bejelentkezett adminként használhatod; más látogatók csak a nyers mérési adatokat látják.</p>
         </div>
       </section>
 
@@ -146,20 +157,6 @@ export default function TrendRadarPage() {
           </section>
         )}
 
-        {c && !approved && (
-          <div className="flex gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
-            <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <div className="font-medium">A kiugrás-rangsor jóváhagyásra vár</div>
-              <p className="mt-1 text-muted-foreground">
-                A YouTube szabályai szerint saját, csatornák közötti származtatott mutatót (pontszámot, rangsort) csak a Google külön auditált jóváhagyása után közölhetünk.
-                Ezért most csak nyers, a YouTube által mutatott nézetszámokat és a lefedettséget látod, megjelenés szerint rendezve – nem nézettség szerint.
-                A jóváhagyás után itt jelenik meg a relatív kiugrás-rangsor.
-              </p>
-            </div>
-          </div>
-        )}
-
         <section>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -193,7 +190,7 @@ export default function TrendRadarPage() {
 
           <div className="mt-4 space-y-2">
             {list.isLoading && Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
-            {list.isError && <div role="alert" className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"><AlertTriangle className="h-4 w-4" /> A lista most nem tölthető be.</div>}
+            {(list.isError || access.isError) && <div role="alert" className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"><AlertTriangle className="h-4 w-4" /> A lista most nem tölthető be.</div>}
             {list.isSuccess && !rows.length && (
               <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
                 <Activity className="mx-auto mb-2 h-5 w-5" />
@@ -234,7 +231,7 @@ export default function TrendRadarPage() {
             </ul>
           </div>
           <div>
-            <h2 className="text-base font-semibold">Kiugrás-számítás (jóváhagyás után)</h2>
+            <h2 className="text-base font-semibold">Kísérleti kiugrás-számítás</h2>
             <p className="mt-2 text-muted-foreground">
               Egy epizód 7 napos (±1 nap) nézetszámát ugyanannak a műsornak az előző 8–12, legalább 10 perces részének azonos korú mediánjához mérjük.
               Stabilizált kiugrás = (nézés + {SPIKE_PRIOR}) / (alapmedián + {SPIKE_PRIOR}); ez tompítja a kis számok zaját. Legalább {MIN_COMPARATORS} összehasonlító rész és valódi többletnézés kell,
