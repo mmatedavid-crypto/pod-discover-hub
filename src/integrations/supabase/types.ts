@@ -15361,6 +15361,31 @@ export type Database = {
         }
         Relationships: []
       }
+      trendradar_daily_editions: {
+        Row: {
+          content_hash: string
+          payload: NonNullable<Json>
+          publication_day: string
+          revision: number
+          saved_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_hash: string
+          payload: NonNullable<Json>
+          publication_day: string
+          revision: number
+          saved_at?: string
+        }
+        Update: {
+          content_hash?: string
+          payload?: NonNullable<Json>
+          publication_day?: string
+          revision?: number
+          saved_at?: string
+        }
+        Relationships: []
+      }
       trendradar_discovery_quota: {
         Row: {
           blocked_reason: string | null
@@ -15450,6 +15475,247 @@ export type Database = {
         }
         Relationships: []
       }
+      trendradar_review_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_role: string
+          after_state: NonNullable<Json>
+          before_state: Json | null
+          created_at: string
+          id: number
+          reason: string
+          target_id: string
+          target_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_role: string
+          after_state: NonNullable<Json>
+          before_state?: Json | null
+          created_at?: string
+          id?: never
+          reason: string
+          target_id: string
+          target_kind: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_role?: string
+          after_state?: NonNullable<Json>
+          before_state?: Json | null
+          created_at?: string
+          id?: never
+          reason?: string
+          target_id?: string
+          target_kind?: string
+        }
+        Relationships: []
+      }
+      trendradar_run_slot_attempts: {
+        Row: {
+          attempt: number
+          attempt_token: string
+          dispatched_at: string | null
+          error: string | null
+          finished_at: string | null
+          pipeline_run_id: string | null
+          request_id: number | null
+          runner: string
+          scheduled_for: string
+          started_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt: number
+          attempt_token: string
+          dispatched_at?: string | null
+          error?: string | null
+          finished_at?: string | null
+          pipeline_run_id?: string | null
+          request_id?: number | null
+          runner: string
+          scheduled_for: string
+          started_at?: string | null
+          status: string
+        }
+        Update: {
+          attempt?: number
+          attempt_token?: string
+          dispatched_at?: string | null
+          error?: string | null
+          finished_at?: string | null
+          pipeline_run_id?: string | null
+          request_id?: number | null
+          runner?: string
+          scheduled_for?: string
+          started_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trendradar_run_slot_attempts_runner_scheduled_for_fkey"
+            columns: ["runner", "scheduled_for"]
+            isOneToOne: false
+            referencedRelation: "trendradar_run_slots"
+            referencedColumns: ["runner", "scheduled_for"]
+          },
+        ]
+      }
+      trendradar_run_slots: {
+        Row: {
+          attempt_token: string | null
+          attempts: number
+          completed_at: string | null
+          created_at: string
+          first_started_at: string | null
+          last_error: string | null
+          last_started_at: string | null
+          lease_until: string | null
+          next_attempt_at: string
+          runner: string
+          scheduled_for: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_token?: string | null
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          first_started_at?: string | null
+          last_error?: string | null
+          last_started_at?: string | null
+          lease_until?: string | null
+          next_attempt_at: string
+          runner: string
+          scheduled_for: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempt_token?: string | null
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          first_started_at?: string | null
+          last_error?: string | null
+          last_started_at?: string | null
+          lease_until?: string | null
+          next_attempt_at?: string
+          runner?: string
+          scheduled_for?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      trendradar_series_rules: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          hungarian_evidence: string
+          id: string
+          match_kind: string
+          playlist_id: string | null
+          podcast_id: string
+          revision: number
+          series_title: string
+          source_quote: string
+          source_url: string
+          title_marker: string | null
+          updated_at: string
+          updated_by: string | null
+          youtube_channel_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          hungarian_evidence: string
+          id?: string
+          match_kind: string
+          playlist_id?: string | null
+          podcast_id: string
+          revision?: number
+          series_title: string
+          source_quote: string
+          source_url: string
+          title_marker?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          youtube_channel_id: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          hungarian_evidence?: string
+          id?: string
+          match_kind?: string
+          playlist_id?: string | null
+          podcast_id?: string
+          revision?: number
+          series_title?: string
+          source_quote?: string
+          source_url?: string
+          title_marker?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          youtube_channel_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trendradar_series_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_series_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_series_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trendradar_series_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_series_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_series_rules_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+        ]
+      }
       trendradar_video_inventory: {
         Row: {
           actual_end_at: string | null
@@ -15490,8 +15756,12 @@ export type Database = {
           video_kind: string | null
           youtube_channel_id: string
           youtube_video_id: string
+          trendradar_video_block_reason_v1: string | null
+          trendradar_video_fingerprint_v1: string | null
         }
-        ComputedFields: never
+        ComputedFields:
+          | "trendradar_video_block_reason_v1"
+          | "trendradar_video_fingerprint_v1"
         Insert: {
           actual_end_at?: string | null
           actual_start_at?: string | null
@@ -15655,6 +15925,126 @@ export type Database = {
             foreignKeyName: "trendradar_video_observations_youtube_video_id_fkey"
             columns: ["youtube_video_id"]
             isOneToOne: false
+            referencedRelation: "trendradar_verified_video_episodes_v1"
+            referencedColumns: ["youtube_video_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_observations_youtube_video_id_fkey"
+            columns: ["youtube_video_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_video_inventory"
+            referencedColumns: ["youtube_video_id"]
+          },
+        ]
+      }
+      trendradar_video_reviews: {
+        Row: {
+          evidence: NonNullable<Json>
+          id: string
+          metadata_fingerprint: string | null
+          podcast_id: string | null
+          reason: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          revision: number
+          rule_id: string | null
+          rule_revision: number | null
+          status: string
+          updated_at: string
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          evidence?: NonNullable<Json>
+          id?: string
+          metadata_fingerprint?: string | null
+          podcast_id?: string | null
+          reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          revision?: number
+          rule_id?: string | null
+          rule_revision?: number | null
+          status?: string
+          updated_at?: string
+          youtube_video_id: string
+        }
+        Update: {
+          evidence?: NonNullable<Json>
+          id?: string
+          metadata_fingerprint?: string | null
+          podcast_id?: string | null
+          reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          revision?: number
+          rule_id?: string | null
+          rule_revision?: number | null
+          status?: string
+          updated_at?: string
+          youtube_video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_series_rules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_youtube_video_id_fkey"
+            columns: ["youtube_video_id"]
+            isOneToOne: true
+            referencedRelation: "trendradar_verified_video_episodes_v1"
+            referencedColumns: ["youtube_video_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_youtube_video_id_fkey"
+            columns: ["youtube_video_id"]
+            isOneToOne: true
             referencedRelation: "trendradar_video_inventory"
             referencedColumns: ["youtube_video_id"]
           },
@@ -16900,6 +17290,82 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: []
+      }
+      trendradar_verified_video_episodes_v1: {
+        Row: {
+          duration_seconds: number | null
+          episode_title: string | null
+          podcast_id: string | null
+          podcast_slug: string | null
+          podcast_title: string | null
+          published_at: string | null
+          review_revision: number | null
+          reviewed_at: string | null
+          rule_id: string | null
+          source_url: string | null
+          verification_id: string | null
+          youtube_channel_id: string | null
+          youtube_video_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "trendradar_video_inventory_youtube_channel_id_fkey"
+            columns: ["youtube_channel_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_channel_watch"
+            referencedColumns: ["youtube_channel_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "podcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_milestone_channels_v1"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_hu_archive_completeness"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_podcast_id_fkey"
+            columns: ["podcast_id"]
+            isOneToOne: false
+            referencedRelation: "v_youtube_native_transcript_candidates"
+            referencedColumns: ["podcast_id"]
+          },
+          {
+            foreignKeyName: "trendradar_video_reviews_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "trendradar_series_rules"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       v_canonical_topic_aliases: {
         Row: {
@@ -20229,6 +20695,19 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      trendradar_daily_archive_tick_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      trendradar_daily_compute_v1: {
+        Args: { p_day: string; p_now?: string }
+        Returns: Json
+      }
+      trendradar_daily_refresh_v1: { Args: { p_day: string }; Returns: Json }
+      trendradar_daily_top_v1: {
+        Args: { p_day: string; p_limit?: number }
+        Returns: Json
+      }
       trendradar_discovery_begin_v1: {
         Args: { p_lease_seconds?: number }
         Returns: Json
@@ -20244,6 +20723,19 @@ export type Database = {
       trendradar_discovery_metrics_v1: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      trendradar_dispatch_http_v1: {
+        Args: {
+          body?: Json
+          headers?: Json
+          p_attempt_token: string
+          p_runner: string
+          p_scheduled_for: string
+          params?: Json
+          timeout_milliseconds?: number
+          url: string
+        }
+        Returns: number
       }
       trendradar_feed_claim_v1: {
         Args: { p_limit: number }
@@ -20285,6 +20777,10 @@ export type Database = {
       }
       trendradar_milestone_claim_v2: {
         Args: { p_lease_seconds?: number; p_limit: number }
+        Returns: Json
+      }
+      trendradar_milestone_enroll_due_v1: {
+        Args: { p_limit?: number }
         Returns: Json
       }
       trendradar_milestone_enroll_v1: {
@@ -20365,14 +20861,72 @@ export type Database = {
         Args: { p_rows: Json }
         Returns: number
       }
+      trendradar_resolve_language_conflict_v1: {
+        Args: {
+          p_evidence: Json
+          p_expected_language: string
+          p_expected_updated_at: string
+          p_podcast_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       trendradar_retention_days_v1: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      trendradar_review_allowed_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      trendradar_run_slot_begin_v1: {
+        Args: {
+          p_attempt_token?: string
+          p_pipeline_run_id?: string
+          p_runner: string
+          p_scheduled_for?: string
+        }
+        Returns: Json
+      }
+      trendradar_run_slot_finish_v1: {
+        Args: {
+          p_attempt_token: string
+          p_error?: string
+          p_outcome: string
+          p_runner: string
+          p_scheduled_for: string
+        }
+        Returns: Json
       }
       trendradar_runner_unhealthy_v1: {
         Args: { p_runner: string }
         Returns: boolean
       }
+      trendradar_schedule_health_admin_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      trendradar_schedule_health_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      trendradar_schedule_slot_v1: {
+        Args: { p_at?: string; p_runner: string }
+        Returns: string
+      }
+      trendradar_schedule_tick_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      trendradar_series_rule_save_v1: {
+        Args: { p_expected_revision?: number; p_rule: Json }
+        Returns: Json
+      }
+      trendradar_series_title_matches_v1: {
+        Args: { p_marker: string; p_title: string }
+        Returns: boolean
+      }
+      trendradar_series_words_v1: { Args: { p_text: string }; Returns: string }
       trendradar_stats_reserve_v1: {
         Args: { p_token: string; p_units: number }
         Returns: Json
@@ -20385,6 +20939,10 @@ export type Database = {
         }[]
       }
       trendradar_ts_v1: { Args: { p: string }; Returns: string }
+      trendradar_undo_language_conflict_v1: {
+        Args: { p_audit_id: number; p_reason: string }
+        Returns: Json
+      }
       trendradar_uploads_claim_v1: {
         Args: { p_limit: number }
         Returns: {
@@ -20408,6 +20966,24 @@ export type Database = {
           youtube_video_id: string
         }[]
       }
+      trendradar_video_block_reason_v1: {
+        Args: {
+          p_video: Omit<
+            Database["public"]["Tables"]["trendradar_video_inventory"]["Row"],
+            Database["public"]["Tables"]["trendradar_video_inventory"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      trendradar_video_fingerprint_v1: {
+        Args: {
+          p_video: Omit<
+            Database["public"]["Tables"]["trendradar_video_inventory"]["Row"],
+            Database["public"]["Tables"]["trendradar_video_inventory"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
       trendradar_video_obs_claim_v1: {
         Args: { p_lease_seconds?: number; p_limit: number; p_token: string }
         Returns: Json
@@ -20420,6 +20996,25 @@ export type Database = {
       trendradar_video_obs_record_v2: {
         Args: { p_rows: Json; p_token: string }
         Returns: Json
+      }
+      trendradar_video_review_queue_v1: {
+        Args: { p_limit?: number; p_offset?: number; p_status?: string }
+        Returns: Json
+      }
+      trendradar_video_review_v1: {
+        Args: {
+          p_evidence?: Json
+          p_expected_revision: number
+          p_reason?: string
+          p_rule_id?: string
+          p_status: string
+          p_video_id: string
+        }
+        Returns: Json
+      }
+      trendradar_video_source_matches_v1: {
+        Args: { p_url: string; p_video: string }
+        Returns: boolean
       }
       trendradar_watch_reconcile_v1: {
         Args: Record<PropertyKey, never>

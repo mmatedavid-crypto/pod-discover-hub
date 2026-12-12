@@ -1583,6 +1583,13 @@
       "when": 1797115099696,
       "tag": "0225_trendradar_daily_editions",
       "breakpoints": true
+    },
+    {
+      "idx": 226,
+      "version": "7",
+      "when": 1797116083741,
+      "tag": "0226_trendradar_reliable_schedule_applied_marker",
+      "breakpoints": true
     }
   ]
 }
