@@ -1,0 +1,60 @@
+# TrendRadar early discovery — production rollout 2026-12-12
+
+## Contract
+
+New public videos on every trusted, paired YouTube channel of accepted Hungarian shows enter a **private** video inventory before RSS/episode matching. This is raw video discovery, not a new-show decision, episode creation, full-episode classification or ranking eligibility. Original measurements remain immutable; only a current confirmed episode link with the same channel and **exact publication clock** can receive one.
+
+- Registry: `trendradar_channel_watch` (one row/channel; subscription capability and HMAC secret private).
+- Inventory: `trendradar_video_inventory` (first sighting, official metadata, public/unknown/upcoming/unavailable state, upload/live/premiere clock, attachment).
+- Checkpoints: `trendradar_video_observations` (video + configured hour unique, nullable raw count, exact original observed time, attempts, immutable valid records).
+- Attachment audit: `trendradar_attribution_log` (promotion, identical existing value, conflict or clock mismatch).
+- Metadata budget: `trendradar_discovery_quota` (Pacific day).
+- All new tables use RLS, no visitor policies, revoked anon/authenticated/PUBLIC grants, explicit service-role grants. No private row, channel ID, token or API key appears in coverage.
+
+## Detection and collection
+
+`trendradar-websub-callback` is the only external-webhook endpoint. Google intent validation checks capability, topic and a recently requested known subscription; plain-text challenge + nosniff. Signed POSTs use HMAC SHA1/256/384/512 over bounded exact body bytes and constant-time comparison. Unsupported/invalid signatures are discarded and acknowledged (WebSub behaviour), never queued. DOCTYPE/entities and foreign/malformed identities are refused; no payload URL is fetched. Duplicate/title/description notifications never move first_seen, publication clocks or samples.
+
+`trendradar-discovery`: bounded registry reconciliation, WebSub request/renewal, Atom fallback, uploads playlist for actual feed gaps, metadata validation, stored-observation attribution. Only a hub callback makes a subscription verified; request acceptance is separate. Expiration/denial/no-handshake retry are recorded. Renew before expiry, keep a current subscription valid during renewal.
+
+Fallback: 220 channels/run, concurrency 12, 8s fetch timeout, a 50s lane budget. Each channel has a fixed phase in a 25-minute cycle, so the five-minute scheduler checks within the 30-minute target without clustering the previous sweep’s batches. Capacity is **1,320 attempts/30min**, above 713 channels; actual freshness and failures are exposed, not inferred from capacity. First successful check baselines the channel; feed gaps keep an uploads reconciliation pending until both API and ingestion succeed. Only fixed YouTube feed/topic/API URLs built from validated IDs are fetched.
+
+Metadata: `videos.list` with snippet/contentDetails/status/liveStreamingDetails, **no statistics**; ≤50 IDs/call. Matching actual channel and public state required. The ordinary clock is snippet publishedAt; live/premiere uses actualStartTime and keeps announcement/scheduled times separately. Upcoming events are not closed just for waiting. Even an old feed timestamp must undergo one official identity check; no ongoing whole-archive statistics rescans.
+
+`trendradar-youtube-collector` keeps statistics-only `videos:batchGetStats` through the existing shared helper. Episode and video ledgers share one run lease, a combined configured ID cap, deadline-prioritized deduplicated batches and an atomic pre-call unit reservation. The existing **2,000 stats-unit/day** cap is unchanged. No number for missing/invalid responses; real zero remains valid. Current-time recording guard and checkpoint..+60min rule unchanged. 403/429 stops the run.
+
+Metadata own allowance: **300 units/day**, ≤6 video-metadata calls/run plus ≤3 uploads calls/run, charged against the existing scout shared other-unit cap too. Reservations serialize against the scout run lease; if it is busy they wait for another discovery run. No search.list, AI call, quota/cap increase or pairing write.
+
+Attribution is bounded/idempotent, reads stored observations only, never calls the live recorder with forged history. It preserves time/value/source, logs conflicts, never replaces a differing valid/expired old milestone or an existing daily row. Publication-clock mismatches remain unpromoted; a later corrected confirmed link can retry. Shared channels/many links use existing deterministic eligible-link ordering.
+
+## Operations and rollback
+
+- Existing collector job **283**: `2-59/5 * * * *`, existing internal scheduler auth and `timeout_milliseconds=120000`. The historical job name contains “hourly”; its real cadence and page labels are five minutes.
+- New managed discovery job **291**, `trendradar-early-discovery-5min`: `4-59/5 * * * *`, authenticated managed callback. Each worker runs 288 times/day; frequent checks keep Cloud active even when idle.
+- Existing cleanup job **284** unchanged. Retention and ranking approval unchanged.
+- Real start/finish/outcome and per-lane counts live in `pipeline_runner_runs`; killed or failed runs are not called success. Feed/subscription failures have bounded backoff. Coverage/page shows safe totals and freshness, unmatched verified videos, actual collection time, settled D1 numerator/denominator, discovery delay.
+- Disable early discovery with `trendradar_discovery_controls.enabled=false`; pause job291 using the supported schedule tool. Existing episode collector still works. Restore job283 to `2-59/15 * * * *` if reverting the faster cadence. No table or measurement deletion. To roll back the worker, deploy the previous collector; existing live recorder was not weakened.
+
+## Validation
+
+- `DENO_NO_PACKAGE_JSON=1 deno check` the three functions.
+- `DENO_NO_PACKAGE_JSON=1 deno test -A _shared/trendradar-websub_test.ts` (callback/challenge/HMAC/topic/channel/XML/body limits, metadata/live, feed gap, bounded concurrency, collector dedupe).
+- `bun run test -- run src/test/trendradarMilestones.test.ts src/test/youtubeBatchStats.test.ts --maxWorkers=2` (existing exact-window/missing-count tests).
+- `supabase/tests/trendradar_video_first.sql`: rollback-only SQL integration checks. Expected final exception `ALL_PASS`; fixtures never commit. Covers registry/trust removal, handshake/renewal, duplicates, conditional feed success/backoff, gap retry, metadata/old hint/upcoming/live, reservations/concurrent claims, unmatched D1/real zero/no fake numbers, immutable time/value, later attribution/conflicts/clock mismatch/multiple links and privacy.
+- Browser: actual `/intelligence/trendradar` aggregate metrics and Hungarian operation labels, no private IDs.
+- Live rollout measurements are listed below after readback; pure tests are not claimed as real Google observations.
+
+### Independent validation and fixes
+The independent code read covered the diff from `a52dd003`, not merely uncommitted files. Confirmed findings fixed: gap flag no longer clears on claim, old feed timestamps no longer skip metadata, upcoming events are not exhausted after 80 checks, the collector enforces one combined ID cap, zero remaining trusted channels deactivate the watch. Real rollout additionally exposed an empty-attribution timeout: attribution now skips empty work and limits matching to stored candidate IDs. One metadata apply timed out during concurrent rollback validation; subsequent scheduled execution is checked separately before sign-off.
+
+### Real production evidence (first rollout readback)
+- Bootstrap: 713 distinct trusted channels from 827 paired accepted-HU shows.
+- First full fallback sweep: 713/713 attempted in four bounded batches; 710 successful, 3 HTTP404. No channel decision changed for the unavailable feeds (autórádió, Visszhang, the shared RoadMovie channel).
+- Hub confirms actual subscriptions, not just accepted requests: 600/713 confirmed by 14:09 UTC; remaining initial requests continue boundedly.
+- First real signed WebSub notification: video `uOS9rS_xOWA`, published 14:07:23 UTC, first seen 14:07:35.475 UTC (12.475s), subsequently identity-verified through official metadata. No artificial notification was sent to production.
+- First video-first collection: HTTP200, 19 actual checkpoints stored at 14:07:48.219 UTC. Unmatched D1 examples: `n5jLDT5-cgI` (due 13:12:31, 504 views), `bfvJI1ySuc4` (due 13:15:02, 295 views), and `uRbrtfvK9Bk` (due 13:59:14, real 0). The observation times remain exactly as recorded.
+- One already-matched Brain Bar video had an existing differing valid episode measurement: attachment correctly logged a conflict and kept the old value unchanged.
+- Scheduled collector at 14:12 UTC: completed successfully, one additional video-first checkpoint stored. Scheduled discovery at 14:09 UTC: completed successfully, 299 additional public videos verified, no errors. Later scheduled completions are read again at sign-off.
+- Live due-claim EXPLAIN on the actual inventory/checkpoint tables used `trvo_status_due` and primary-key lookups; execution 8.712ms.
+- Public callback wrong-capability check: HTTP404 (not JWT401), no challenge echo. No anonymous access to the inventory is granted.
+- No actual later RSS-to-episode attachment of one of the new unmatched examples has happened yet; value/time-preserving attachment is exercised by rollback-only SQL fixtures. Nothing is fabricated to claim that live step.

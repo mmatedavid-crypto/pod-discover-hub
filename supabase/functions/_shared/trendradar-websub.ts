@@ -155,8 +155,21 @@ export async function handleWebsubRequest(req: Request, deps: WebsubDeps): Promi
   if (!sub.active) return plain("gone", 410);
   const len = Number(req.headers.get("content-length") ?? "0");
   if (len > WEBSUB_MAX_BODY_BYTES) return plain("too large", 413);
-  const body = new Uint8Array(await req.arrayBuffer());
-  if (body.length > WEBSUB_MAX_BODY_BYTES) return plain("too large", 413);
+  const parts: Uint8Array[] = [];
+  let bytes = 0;
+  const reader = req.body?.getReader();
+  if (reader) {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.length;
+      if (bytes > WEBSUB_MAX_BODY_BYTES) { await reader.cancel(); return plain("too large", 413); }
+      parts.push(value);
+    }
+  }
+  const body = new Uint8Array(bytes);
+  let at = 0;
+  for (const p of parts) { body.set(p, at); at += p.length; }
   // An unsigned or wrongly signed notification is acknowledged and discarded (WebSub §5.3): nothing is queued.
   if (!(await verifyHubSignature(req.headers.get("x-hub-signature"), sub.hub_secret, body))) {
     await deps.badSignature(c).catch(() => {});

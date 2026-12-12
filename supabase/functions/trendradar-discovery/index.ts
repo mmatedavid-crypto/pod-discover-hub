@@ -7,6 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.23.8";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { runLog } from "../_shared/runner-run-log.ts";
 import { WEBSUB_HUB_URL, atomToIngestItems, channelFeedUrl, parseYoutubeAtom } from "../_shared/trendradar-websub.ts";
@@ -18,7 +19,7 @@ const clamp = (v: unknown, d: number, lo: number, hi: number) => Math.min(Math.m
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const denied = await denyUntrustedCaller(req, JOB);
+  const denied = authenticateCronRequest(req) === null ? null : await denyUntrustedCaller(req, JOB);
   if (denied) return denied;
   const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
   if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
@@ -123,12 +124,14 @@ Deno.serve(async (req) => {
         if (quotaStop || !(await reserve())) break;
         const res = await youtubeGet(buildPlaylistItemsUrl(ch.youtube_channel_id, key));
         pages++;
-        if (!res.ok) { await noteStop(res); if (res.stop) break; continue; }
+        if (!res.ok) { await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: false }); await noteStop(res); if (res.stop) break; continue; }
         const items = playlistToIngestItems(res.payload);
         if (items.length) {
-          const { data } = await sb.rpc("trendradar_inventory_ingest_v1", { p_channel: ch.youtube_channel_id, p_source: "uploads", p_items: items });
+          const { data, error } = await sb.rpc("trendradar_inventory_ingest_v1", { p_channel: ch.youtube_channel_id, p_source: "uploads", p_items: items });
+          if (error) { await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: false }); errors.push("uploads_ingest_failed"); continue; }
           found += Number((data as any)?.new) || 0;
         }
+        await sb.rpc("trendradar_uploads_result_v1", { p_channel: ch.youtube_channel_id, p_ok: true });
       }
       if (chans?.length) out.uploads = { channels: chans.length, pages, new_videos: found };
     }

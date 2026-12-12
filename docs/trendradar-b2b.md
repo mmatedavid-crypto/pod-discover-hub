@@ -9,7 +9,7 @@ Cím: `https://podiverzum.hu/intelligence/trendradar` – nem listázott (nincs 
 - Tár: `trendradar_youtube_view_snapshots` – csak `service_role` éri el (RLS, nincs policy).
 - Vezérlés: `app_settings.trendradar_collector_controls` (`enabled`, `batch_videos`=1000, `max_batch_videos`≤1500, `daily_quota_units`=2000, `recent_days`=45).
 - Állapot: `trendradar_collector_state` (`last_run_at`, `last_claimed/recorded/not_found`, `last_error`, `pending_today`, `last_complete_cycle`, `quota{day,units}`).
-- Cron: `trendradar-youtube-collector-hourly` (`17 * * * *`, ~13 futás alatt minden videó naponta egyszer, kb. 250 egység/nap), `trendradar-youtube-cleanup-daily` (`41 2 * * *`). Régi jobok változatlanok.
+- Történeti induló ütem (már nem aktív): `trendradar-youtube-collector-hourly` (`17 * * * *`, teljes napi újramérés), `trendradar-youtube-cleanup-daily` (`41 2 * * *`). Régi jobok változatlanok.
 - Első minta 2026-12-07: 300 videó lekérve, 297 rögzítve, 3 nem elérhető, 132 podcast, 6 kvótaegység.
 
 ## YouTube-szabályok
@@ -53,3 +53,6 @@ A napi teljes újramérés helyett a gyűjtő csak azt a videót kérdezi le, am
 - Múltbeli (pl. vidIQ) adat elfogadott tűrése: D1, D3 és D7 ±12 óra, D30 ±2 nap; forrás és tényleges mérési idő megjelölésével, „közelítő" jelzéssel, becslés/interpoláció nélkül. A D1 ±12 órát a tulajdonos 2026-12-09-én külön jóváhagyta. Az élő mérés szabálya (határidő + legfeljebb 60 perc) változatlan. Az import még nincs megépítve.
 - Élő vidIQ-minta 2026-12-09: 20 külön csatorna egy-egy legfrissebb, legalább 35 napos videója, 100 kredit. 19 videóhoz volt történeti adat. A korábbi D1 ±6 órás tűréssel 54/80 mérföldkő (67,5%) volt tölthető: D1 4/20 (20%), D3 17/20 (85%), D7 14/20 (70%), D30 19/20 (95%). Az új D1 ±12 órás szabállyal a D1 lefedettség ezen a mintán becsülten kb. 18/20 (90%), az összes mérföldkőé kb. 68/80 (85%). Az adatokat nem írtuk a radarba; 10 kredit maradt.
 - Kreditigény a tényleges katalógusra változatlanul 5 kredit/videó: csatornánként 5 videó = 1 632 videó / 8 160 kredit, csatornánként 10 = 2 810 / 14 050, teljes 16 418 videó = 82 090. A minta arányai csak becslést adnak a kitölthető mérföldkövekre, nem garantált lefedettséget.
+
+## Korai YouTube-felfedezés (2026-12-12)
+A csatorna új videóit már az RSS/epizód párosítása előtt figyeljük. Google WebSub + célzott, 30 perces Atom-ellenőrzés; privát videóalapú D1/D3/D7/D30 mérések, változatlan 60 perces ablakban. Az eredeti mérés később a megerősített epizódhoz kapcsolható, ha a csatorna és a publikációs idő pontosan megegyezik. Nincs kitalált epizód/párosítás; rangsor és megőrzés változatlan. Aktív gyűjtő: 283-as job, `2-59/5`; felfedezés: 291-es job, `4-59/5`. Részletes szerződés, tesztek és visszaállítás: [trendradar-early-discovery.md](trendradar-early-discovery.md). A fenti napi/óránkénti ütemleírás történeti, nem a jelenlegi működés.

@@ -1,3 +1,9 @@
+## TrendRadar early discovery (owner-approved 2026-12-12)
+- [x] Private channel registry, inventory, exact video checkpoints and immutable attribution; tracked migrations and rollback-only SQL tests.
+- [x] WebSub callback, bounded fallback, metadata validation, shared quotas and collector integration; focused tests.
+- [ ] Finish real rollout: full fallback sweep, real subscription confirmations, due-video measurements, scheduled completion and independent validation.
+- [ ] Verify aggregate radar UI and final deployment; document exact live evidence and limitations.
+
 # Traffic-led improvements
 
 ## Owner-approved production fixes (2026-12-01)

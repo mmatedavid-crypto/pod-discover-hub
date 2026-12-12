@@ -15213,6 +15213,9 @@ export type Database = {
           topic_url: string
           updated_at: string
           uploads_checked_at: string | null
+          uploads_claimed_until: string | null
+          uploads_fail_count: number
+          uploads_next_at: string
           uploads_reconcile_needed: boolean
           youtube_channel_id: string
         }
@@ -15253,6 +15256,9 @@ export type Database = {
           topic_url: string
           updated_at?: string
           uploads_checked_at?: string | null
+          uploads_claimed_until?: string | null
+          uploads_fail_count?: number
+          uploads_next_at?: string
           uploads_reconcile_needed?: boolean
           youtube_channel_id: string
         }
@@ -15292,6 +15298,9 @@ export type Database = {
           topic_url?: string
           updated_at?: string
           uploads_checked_at?: string | null
+          uploads_claimed_until?: string | null
+          uploads_fail_count?: number
+          uploads_next_at?: string
           uploads_reconcile_needed?: boolean
           youtube_channel_id?: string
         }
@@ -20165,6 +20174,10 @@ export type Database = {
           youtube_channel_id: string
         }[]
       }
+      trendradar_feed_next_v1: {
+        Args: { p_channel: string; p_interval_minutes: number }
+        Returns: string
+      }
       trendradar_feed_result_v1: { Args: { p_rows: Json }; Returns: Json }
       trendradar_finish_run_v1: { Args: { p_patch: Json }; Returns: Json }
       trendradar_inventory_ingest_v1: {
@@ -20271,6 +20284,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      trendradar_runner_unhealthy_v1: {
+        Args: { p_runner: string }
+        Returns: boolean
+      }
       trendradar_stats_reserve_v1: {
         Args: { p_token: string; p_units: number }
         Returns: Json
@@ -20288,6 +20305,10 @@ export type Database = {
         Returns: {
           youtube_channel_id: string
         }[]
+      }
+      trendradar_uploads_result_v1: {
+        Args: { p_channel: string; p_ok: boolean }
+        Returns: undefined
       }
       trendradar_verify_apply_v1: { Args: { p_rows: Json }; Returns: Json }
       trendradar_verify_claim_v1: {

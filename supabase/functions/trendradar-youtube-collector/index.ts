@@ -11,9 +11,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.23.8";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { fetchVideoViewCounts } from "../_shared/youtube-batch-stats.ts";
-import { buildMilestoneResults, orderVideosByDeadline, type ClaimedMilestone } from "../_shared/trendradar-milestones.ts";
+import { buildMilestoneResults, boundedVideosByDeadline, type ClaimedMilestone } from "../_shared/trendradar-milestones.ts";
 import { runLog } from "../_shared/runner-run-log.ts";
 
 const JOB = "trendradar-youtube-collector";
@@ -21,7 +22,7 @@ const Body = z.object({ mode: z.enum(["milestones", "collect", "cleanup"]).defau
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const denied = await denyUntrustedCaller(req, JOB);
+  const denied = authenticateCronRequest(req) === null ? null : await denyUntrustedCaller(req, JOB);
   if (denied) return denied;
   const parsed = Body.safeParse(req.method === "POST" ? await req.json().catch(() => ({})) : {});
   if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
     const tally = { valid: 0, retry: 0, closed: 0, late: 0, skipped: 0 };
     const vtally = { valid: 0, retry: 0, closed: 0, late: 0, skipped: 0 };
     let apiCalls = 0, budgetStop = "";
-    const ids = orderVideosByDeadline(due, vdue); // each video once, the nearest deadline first
+    const ids = boundedVideosByDeadline(lim, due, vdue); // each video once, the nearest deadline first
     for (let i = 0; i < ids.length; i += 50) {
       const chunk = ids.slice(i, i + 50);
       if (!key) { lastError = "youtube_api_key_missing"; break; }

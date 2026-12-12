@@ -1450,6 +1450,48 @@
       "when": 1797080561714,
       "tag": "0206_trendradar_video_first_discovery",
       "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1797083952217,
+      "tag": "0207_trendradar_metadata_shared_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1797084249166,
+      "tag": "0208_trendradar_discovery_retry_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 209,
+      "version": "7",
+      "when": 1797084353486,
+      "tag": "0209_trendradar_attribution_clock",
+      "breakpoints": true
+    },
+    {
+      "idx": 210,
+      "version": "7",
+      "when": 1797084388001,
+      "tag": "0210_trendradar_attribution_bounded",
+      "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1797084658323,
+      "tag": "0211_trendradar_feed_phases",
+      "breakpoints": true
+    },
+    {
+      "idx": 212,
+      "version": "7",
+      "when": 1797084737539,
+      "tag": "0212_trendradar_health_metrics",
+      "breakpoints": true
     }
   ]
 }

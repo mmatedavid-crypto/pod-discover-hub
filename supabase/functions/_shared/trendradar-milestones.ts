@@ -62,3 +62,8 @@ export function orderVideosByDeadline(...lists: ClaimedMilestone[][]): string[] 
   }
   return [...first.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map((e) => e[0]);
 }
+
+/** One combined per-run video cap for both ledgers (not one allowance per ledger). */
+export function boundedVideosByDeadline(limit: number, ...lists: ClaimedMilestone[][]): string[] {
+  return orderVideosByDeadline(...lists).slice(0, Math.max(0, Math.floor(limit)));
+}

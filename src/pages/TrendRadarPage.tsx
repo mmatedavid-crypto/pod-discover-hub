@@ -16,6 +16,15 @@ type Coverage = {
   first_observed_on: string | null; last_observed_at: string | null; history_days: number;
   last_run_at: string | null; last_complete_cycle: string | null; pending_today: number | null;
   last_run_had_error: boolean; approved: boolean; retention_days: number;
+  discovery?: {
+    discovery_unhealthy: boolean; collection_unhealthy: boolean; watched_channels: number; subscriptions_verified: number; subscriptions_failed: number;
+    feed_fresh_channels: number; feed_overdue_channels: number; feed_interval_minutes: number;
+    videos_unmatched_30d: number; videos_waiting_identity_check: number;
+    video_first_measurements: number; attached_to_episodes: number;
+    d1_eligible: number; d1_captured: number; d1_missed: number; d1_settling_hours: number;
+    discovery_latency_median_minutes: number | null; discovery_latency_videos: number;
+    last_collection_run_at: string | null; last_discovery_run_at: string | null; last_measurement_at: string | null;
+  };
 };
 type RawRow = {
   youtube_video_id: string; youtube_title: string | null; youtube_published_at: string; view_count: number; observed_at: string;
@@ -97,7 +106,7 @@ export default function TrendRadarPage() {
           </div>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Mely magyar podcast-epizódok mozdulnak meg YouTube-on?</h1>
           <p className="mt-3 max-w-2xl text-muted-foreground">
-            Napi nyilvános YouTube-nézettség minden olyan magyar podcast-epizódra, amelynek YouTube-videóját a Podiverzum igazoltan összepárosította.
+            A YouTube-videók 1, 3, 7 és 30 napos nézettsége: a megerősített magyar csatornák új videóit már az epizód párosítása előtt figyeljük. A listába csak igazolt podcast-epizódok kerülnek.
             Forrás: YouTube nézettség, nem a Podiverzum saját forgalma.
           </p>
           <p className="mt-2 text-xs text-muted-foreground">Ez egy nem listázott, közvetlen linken megosztható oldal – nem privát: aki ismeri a címet, megnyithatja.</p>
@@ -113,11 +122,29 @@ export default function TrendRadarPage() {
             <Stat label="Ma mért videók" value={nf.format(c.videos_observed_today)} hint={c.pending_today != null ? `ma még hátra: ${nf.format(c.pending_today)}` : undefined} />
             <Stat label="Mért podcastok" value={nf.format(c.podcasts_with_data)} hint="legalább egy pillanatképpel" />
             <Stat label="Mérési napok" value={nf.format(c.history_days)} hint={`első: ${fmtDay(c.first_observed_on)}`} />
-            <Stat label="Utolsó gyűjtés" value={fmtDate(c.last_run_at)} hint={c.last_run_had_error ? "az utolsó futás hibát jelzett, a következő folytatja" : "óránkénti gyűjtés"} />
-            <Stat label="Utolsó teljes napi kör" value={fmtDay(c.last_complete_cycle)} />
+            <Stat label="Utolsó gyűjtés" value={fmtDate(c.last_run_at)} hint={c.last_run_had_error ? "az utolsó futás hibát jelzett, a következő folytatja" : "5 percenként ellenőrizzük az esedékes mérföldköveket"} />
+            <Stat label="Utolsó tényleges mérés" value={fmtDate(c.discovery?.last_measurement_at ?? c.last_observed_at)} hint="valódi megfigyelés, nem ütemezési visszajelzés" />
             <Stat label="Adatmegőrzés" value={c.retention_days >= 36500 ? "Korlátlan" : `${c.retention_days} nap`} hint={c.retention_days >= 36500 ? "a mérések nem törlődnek" : "régebbi pillanatképek automatikusan törlődnek"} />
           </>}
         </div>
+
+        {c?.discovery && (
+          <section aria-label="Korai videófelfedezés" className="space-y-3">
+            <h2 className="text-lg font-semibold">Korai videófelfedezés</h2>
+            {(c.discovery.discovery_unhealthy || c.discovery.collection_unhealthy) && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">A felfedezés vagy mérés két egymást követő hibát, elakadt futást vagy késést mutat. A meglévő adatok megmaradnak; a következő korlátozott futás újrapróbálkozik.</p>}
+            <p className="text-xs text-muted-foreground">Csak összesített működési adatok. A még nem párosított videók nem lesznek automatikusan podcastok vagy rangsorolt epizódok.</p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Stat label="Figyelt csatornák" value={nf.format(c.discovery.watched_channels)} hint="igazolt magyar műsorok megerősített YouTube-csatornái" />
+              <Stat label="Google által visszaigazolt értesítések" value={`${nf.format(c.discovery.subscriptions_verified)} / ${nf.format(c.discovery.watched_channels)}`} hint={`${nf.format(c.discovery.subscriptions_failed)} sikertelen vagy lejárt; a kérést nem számoljuk visszaigazolásnak`} />
+              <Stat label="Frissen ellenőrzött csatornák" value={`${nf.format(c.discovery.feed_fresh_channels)} / ${nf.format(c.discovery.watched_channels)}`} hint={`${nf.format(c.discovery.feed_overdue_channels)} elavult vagy még nem ellenőrzött; cél: ${c.discovery.feed_interval_minutes} perc, 5 perc ütemezési türelemmel`} />
+              <Stat label="Még nem párosított videók" value={nf.format(c.discovery.videos_unmatched_30d)} hint={`${nf.format(c.discovery.videos_waiting_identity_check)} videó személyazonosság- és nyilvánosság-ellenőrzésre vár`} />
+              <Stat label="Epizód előtt gyűjtött mérések" value={nf.format(c.discovery.video_first_measurements)} hint={`${nf.format(c.discovery.attached_to_episodes)} mérés kapcsolódott már epizódhoz, eredeti időponttal és számmal`} />
+              <Stat label="D1 rögzítve" value={`${nf.format(c.discovery.d1_captured)} / ${nf.format(c.discovery.d1_eligible)}`} hint={`Az újonnan figyelt időszak utolsó 7 napja; csak a ${c.discovery.d1_settling_hours} órás ablak lezárása után számoljuk. ${nf.format(c.discovery.d1_missed)} lekésett.`} />
+              <Stat label="Felfedezés medián késése" value={c.discovery.discovery_latency_median_minutes == null ? "—" : `${nf.format(c.discovery.discovery_latency_median_minutes)} perc`} hint={`${nf.format(c.discovery.discovery_latency_videos)} új normál feltöltés alapján; az indulás előtti archívum nélkül`} />
+              <Stat label="Utolsó sikeres felfedező futás" value={fmtDate(c.discovery.last_discovery_run_at)} hint="a valóban befejezett munkafolyamat időpontja" />
+            </div>
+          </section>
+        )}
 
         {c && !approved && (
           <div className="flex gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">

@@ -4,7 +4,7 @@ import {
   verifyHubSignature, type IngestItem, type WebsubDeps,
 } from "./trendradar-websub.ts";
 import { boundedPool, buildVerifyRows, buildVideosListUrl, feedHasGap, parseIsoDuration, playlistToIngestItems, uploadsPlaylistId, youtubeGet } from "./trendradar-discovery.ts";
-import { orderVideosByDeadline } from "./trendradar-milestones.ts";
+import { boundedVideosByDeadline, orderVideosByDeadline } from "./trendradar-milestones.ts";
 
 const CH = "UCEFpEvuosfPGlV1VyUF6QOA", OTHER = "UCQAeX1_gw45xb3Cg-OwEFcw";
 const TOKEN = "a".repeat(64), SECRET = "b".repeat(64);
@@ -213,4 +213,23 @@ Deno.test("collector order: each video once, nearest deadline first across both 
   const m = (v: string, due: string, id = 1) => ({ id, youtube_video_id: v, milestone_hours: 24, due_at: due, attempts: 0 });
   assertEquals(orderVideosByDeadline([m("b", "2026-12-12T10:10:00Z"), m("a", "2026-12-12T10:30:00Z")], [m("a", "2026-12-12T10:00:00Z"), m("c", "2026-12-12T10:20:00Z")]), ["a", "b", "c"]);
   assertEquals(orderVideosByDeadline([], []), []);
+});
+
+Deno.test("callback body: streamed oversized notification is refused before signature work", async () => {
+  const { d, calls } = deps();
+  const r = await handleWebsubRequest(new Request(CB, { method: "POST", body: "x".repeat(1_000_001) }), d);
+  assertEquals(r.status, 413);
+  assertEquals(calls.notify.length, 0);
+  assertEquals(calls.bad, 0);
+});
+
+Deno.test("collector combined cap: 500 old + 500 video-first never becomes a 1000-video run", () => {
+  const mk = (prefix: string, n: number, offset: number) => Array.from({length:n},(_,i)=>({id:i,youtube_video_id:prefix+i,milestone_hours:24,
+    due_at:new Date(Date.parse("2026-12-12T10:00:00Z")+(i+offset)*1000).toISOString(),attempts:0}));
+  const a=mk("old",500,0),b=mk("new",500,-1);
+  const out=boundedVideosByDeadline(500,a,b);
+  assertEquals(out.length,500);
+  assertEquals(out[0],"new0");
+  assertEquals(new Set(out).size,500);
+  assertEquals(boundedVideosByDeadline(0,a,b),[]);
 });
