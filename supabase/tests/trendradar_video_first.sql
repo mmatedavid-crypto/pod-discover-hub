@@ -1,4 +1,4 @@
--- TrendRadar video-first discovery checks (run with supabase--run_sql; everything is rolled back by the final RAISE).
+-- TrendRadar video-first discovery checks (run through the migration tool with this file as source; everything is rolled back by the final RAISE).
 -- Expected result: ERROR "ALL_PASS ..." — any other error names the failing check. No fixture survives.
 DO $t$
 DECLARE
@@ -6,7 +6,8 @@ DECLARE
   legacy_before text; legacy_after text; ap_before jsonb; ctl_before jsonb; cap int; r record; ok boolean;
   vA text := 'tstVF_upl01'; vB text := 'tstVF_old01'; vC text := 'tstVF_upc01'; vD text := 'tstVF_prv01'; vE text := 'tstVF_gon01'; vF text := 'tstVF_mis01';
   vG text := 'tstVF_due01'; vH text := 'tstVF_zer01'; vI text := 'tstVF_inv01'; vK text := 'tstVF_cnf01'; vL text := 'tstVF_win01'; vM text := 'tstVF_cnd01';
-  vN text := 'tstVF_new01'; vO text := 'tstVF_anc01';
+  vN text := 'tstVF_new01'; vO text := 'tstVF_anc01'; vP text := 'tstVF_rev01'; vQ text := 'tstVF_pre01'; vR text := 'tstVF_exc01'; vS text := 'tstVF_idn01';
+  g1 bigint; g2 bigint; epR uuid; epS uuid; epH uuid;
 BEGIN
   SELECT value INTO ap_before FROM app_settings WHERE key = 'trendradar_analytics_approval';
   SELECT value INTO ctl_before FROM app_settings WHERE key = 'trendradar_collector_controls';
@@ -53,11 +54,36 @@ BEGIN
   ASSERT (SELECT sub_status = 'verified' FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 stays verified while renewing';
   ASSERT trendradar_websub_verify_v1(ch, 'subscribe', 864000), 'T2 renewal handshake';
   ASSERT (SELECT sub_verify_count = 2 AND sub_lease_expires_at = T + interval '864000 seconds' FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 lease extended';
-  UPDATE trendradar_channel_watch SET sub_lease_expires_at = T - interval '1 minute', sub_claimed_until = NULL WHERE youtube_channel_id = ch;
+  -- review #4: real lease, idempotent confirmation, request generations
+  ASSERT trendradar_websub_verify_v1(ch, 'subscribe', 2592000), 'T2 a repeated GET for a confirmed subscription is answered';
+  ASSERT (SELECT sub_verify_count = 2 AND sub_lease_seconds = 864000 AND sub_lease_expires_at = T + interval '864000 seconds' FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 a repeated GET extends nothing';
+  ASSERT NOT trendradar_websub_verify_v1(ch, 'subscribe', NULL) AND NOT trendradar_websub_verify_v1(ch, 'subscribe', 0) AND NOT trendradar_websub_verify_v1(ch, 'subscribe', -30), 'T2 missing / non-positive lease refused';
+  UPDATE trendradar_channel_watch SET sub_lease_expires_at = T + interval '10 minutes', sub_next_attempt_at = T WHERE youtube_channel_id = ch;
+  SELECT request_gen INTO g1 FROM trendradar_websub_claim_v1(300, 36) WHERE youtube_channel_id = ch AND renewal;
+  ASSERT g1 IS NOT NULL, 'T2 renewal carries a request generation';
+  ASSERT NOT trendradar_websub_verify_v1(ch, 'subscribe', 0), 'T2 zero lease refused even for an open request';
+  ASSERT trendradar_websub_verify_v1(ch, 'subscribe', 1800), 'T2 short lease accepted';
+  ASSERT (SELECT sub_lease_seconds = 1800 AND sub_lease_expires_at = T + interval '1800 seconds' AND sub_verify_count = 3 AND sub_verified_gen = g1 FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 1800 s stored exactly, not rounded up';
+  ASSERT (SELECT count(*) FROM trendradar_websub_claim_v1(300, 36)) = 0, 'T2 a short lease is not renewed in a loop (half-lease rule)';
+  UPDATE trendradar_channel_watch SET sub_lease_expires_at = T + interval '10 minutes', sub_next_attempt_at = T WHERE youtube_channel_id = ch;
+  SELECT request_gen INTO g2 FROM trendradar_websub_claim_v1(300, 36) WHERE youtube_channel_id = ch;
+  ASSERT g2 = g1 + 1, 'T2 every claim is a new generation';
+  res := trendradar_websub_request_result_v1(jsonb_build_array(jsonb_build_object('c', ch, 'g', g1, 'ok', false, 'status', 500, 'err', 'hub_http_500')));
+  ASSERT (res->>'stale')::int = 1 AND (SELECT sub_claimed_until IS NOT NULL AND sub_last_error IS NULL AND sub_status = 'verified' FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 a delayed result of an older request changes nothing';
+  res := trendradar_websub_request_result_v1(jsonb_build_array(jsonb_build_object('c', ch, 'g', g2, 'skip', true)));
+  ASSERT (res->>'released')::int = 1 AND (res->>'failed')::int = 0
+     AND (SELECT sub_claimed_until IS NULL AND sub_attempts = 0 AND sub_status = 'verified' AND sub_last_error IS NULL AND sub_next_attempt_at = T AND sub_requested_at IS NULL FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 an unsent request is released, not failed';
+  ASSERT trendradar_websub_verify_v1(ch, 'subscribe', 5000) AND (SELECT sub_lease_seconds = 1800 AND sub_verify_count = 3 FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 an unsent request cannot be confirmed into a new lease';
+  UPDATE trendradar_channel_watch SET sub_status = 'none', sub_next_attempt_at = T WHERE youtube_channel_id = ch;
+  SELECT request_gen INTO g2 FROM trendradar_websub_claim_v1(300, 36) WHERE youtube_channel_id = ch;
+  res := trendradar_websub_request_result_v1(jsonb_build_array(jsonb_build_object('c', ch, 'g', g2, 'skip', true)));
+  ASSERT (SELECT sub_status = 'none' AND sub_attempts = 0 FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 an unsent first request returns to its earlier state without backoff';
+  UPDATE trendradar_channel_watch SET sub_status = 'verified', sub_lease_expires_at = T - interval '1 minute', sub_claimed_until = NULL WHERE youtube_channel_id = ch;
   ASSERT (SELECT count(*) = 1 AND bool_and(NOT renewal) FROM trendradar_websub_claim_v1(300, 36)), 'T2 lapsed lease is requested again';
   UPDATE trendradar_channel_watch SET sub_requested_at = T - interval '31 minutes', sub_claimed_until = NULL WHERE youtube_channel_id = ch;
   PERFORM trendradar_websub_claim_v1(300, 36);
   ASSERT (SELECT sub_status = 'failed' AND sub_last_error = 'hub_did_not_verify' AND sub_next_attempt_at > T FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T2 unconfirmed request fails with backoff';
+  UPDATE trendradar_channel_watch SET sub_request_gen = sub_verified_gen + 1 WHERE youtube_channel_id = ch2;
   PERFORM trendradar_websub_request_result_v1(jsonb_build_array(jsonb_build_object('c', ch2, 'ok', false, 'status', 503, 'err', 'hub_http_503')));
   ASSERT (SELECT sub_last_error = 'hub_http_503' AND sub_next_attempt_at > T AND sub_verified_at IS NULL FROM trendradar_channel_watch WHERE youtube_channel_id = ch2), 'T2 hub refusal recorded with backoff';
   ASSERT trendradar_websub_verify_v1(ch2, 'denied', NULL), 'T2 denial accepted';
@@ -104,14 +130,29 @@ BEGIN
   ASSERT (SELECT uploads_reconcile_needed AND uploads_fail_count=1 AND uploads_next_at>T FROM trendradar_channel_watch WHERE youtube_channel_id=ch),'T4 failure retains gap with backoff';
   PERFORM trendradar_uploads_result_v1(ch,true);
   ASSERT (SELECT NOT uploads_reconcile_needed FROM trendradar_channel_watch WHERE youtube_channel_id=ch),'T4 only success clears the gap';
+  -- review #5: a long gap continues over pages; it closes only when a fetched page reaches a known video
+  UPDATE trendradar_channel_watch SET uploads_reconcile_needed = true, uploads_next_at = T, uploads_claimed_until = NULL WHERE youtube_channel_id = ch;
+  ASSERT (SELECT count(*) = 1 AND bool_and(page_token IS NULL) FROM trendradar_uploads_claim_v1(3)), 'T4 gap claimed from the newest page';
+  ASSERT (SELECT uploads_reconcile_needed FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T4 a claim alone never clears the gap (budget refusal / timeout keeps it)';
+  res := trendradar_uploads_page_v1(ch, jsonb_build_array(jsonb_build_object('v', 'tstVF_pg001', 'p', T - interval '1 hour'), jsonb_build_object('v', 'tstVF_pg002', 'p', T - interval '2 hours')), 'TOKEN2');
+  ASSERT res->>'done' = 'false' AND (res->>'new')::int = 2
+     AND (SELECT uploads_reconcile_needed AND uploads_page_token = 'TOKEN2' AND uploads_pages_done = 1 FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T4 unfinished gap keeps its continuation ' || res::text;
+  UPDATE trendradar_channel_watch SET uploads_claimed_until = T - interval '1 minute' WHERE youtube_channel_id = ch;
+  ASSERT (SELECT page_token FROM trendradar_uploads_claim_v1(3)) = 'TOKEN2', 'T4 the next run continues at the stored page';
+  PERFORM trendradar_uploads_result_v1(ch, false);
+  ASSERT (SELECT uploads_reconcile_needed AND uploads_page_token = 'TOKEN2' FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T4 one failed page keeps the continuation';
+  UPDATE trendradar_channel_watch SET uploads_claimed_until = NULL, uploads_next_at = T WHERE youtube_channel_id = ch;
+  res := trendradar_uploads_page_v1(ch, jsonb_build_array(jsonb_build_object('v', 'tstVF_pg003', 'p', T - interval '3 hours'), jsonb_build_object('v', 'tstVF_pg001', 'p', T - interval '1 hour')), 'TOKEN3');
+  ASSERT res->>'done' = 'true' AND res->>'reason' = 'reached_known_video' AND (res->>'new')::int = 1
+     AND (SELECT NOT uploads_reconcile_needed AND uploads_page_token IS NULL AND uploads_pages_done = 0 FROM trendradar_channel_watch WHERE youtube_channel_id = ch), 'T4 gap closed at the overlap ' || res::text;
 
   ASSERT (SELECT max(buckets.bucket_count)<=220 FROM (SELECT count(*) bucket_count FROM trendradar_channel_watch WHERE active
      GROUP BY floor(extract(epoch from trendradar_feed_next_v1(youtube_channel_id,30))/300)) buckets), 'T4 fixed channel phases fit the 220-check budget per 5min';
 
   -- 5) identity check: real publication clock, upcoming/live/private/unavailable kept apart, late discovery marked missed
-  PERFORM trendradar_inventory_ingest_v1(ch, 'feed', (SELECT jsonb_agg(jsonb_build_object('v', v)) FROM unnest(ARRAY[vB, vC, vD, vE, vF, vG, vH, vI, vK, vL, vM, vO]) v));
+  PERFORM trendradar_inventory_ingest_v1(ch, 'feed', (SELECT jsonb_agg(jsonb_build_object('v', v)) FROM unnest(ARRAY[vB, vC, vD, vE, vF, vG, vH, vI, vK, vL, vM, vO, vP, vQ, vR, vS]) v));
   UPDATE trendradar_video_inventory SET verify_next_at=T+interval '2 days' WHERE youtube_video_id NOT LIKE 'tstVF_%';
-  ASSERT (SELECT count(*) FROM trendradar_verify_claim_v1(500) WHERE youtube_video_id LIKE 'tstVF_%') = 15, 'T5 queued videos claimed';
+  ASSERT (SELECT count(*) FROM trendradar_verify_claim_v1(500) WHERE youtube_video_id LIKE 'tstVF_%') = 22, 'T5 queued videos claimed';
   res := trendradar_verify_apply_v1(jsonb_build_array(
     jsonb_build_object('v', vA, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '23 hours 30 minutes', 'dur', 3600, 'title', 'Adás'),
     jsonb_build_object('v', vB, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '2 days', 'dur', 40),
@@ -125,9 +166,13 @@ BEGIN
     jsonb_build_object('v', vK, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 10 minutes'),
     jsonb_build_object('v', vL, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 5 minutes'),
     jsonb_build_object('v', vM, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 5 minutes'),
+    jsonb_build_object('v', vP, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 10 minutes'),
+    jsonb_build_object('v', vQ, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 5 minutes'),
+    jsonb_build_object('v', vR, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 5 minutes'),
+    jsonb_build_object('v', vS, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 5 minutes'),
     -- a finished stream: announced 3 days ago, really started 24h05m ago
     jsonb_build_object('v', vO, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '3 days', 'sched', T - interval '24 hours 6 minutes', 'start', T - interval '24 hours 5 minutes', 'end', T - interval '23 hours')));
-  ASSERT (res->>'verified')::int = 9 AND (res->>'upcoming')::int = 1 AND (res->>'not_public')::int = 1 AND (res->>'unavailable')::int = 1 AND (res->>'channel_mismatch')::int = 1, 'T5 outcome counts ' || res::text;
+  ASSERT (res->>'verified')::int = 13 AND (res->>'upcoming')::int = 1 AND (res->>'not_public')::int = 1 AND (res->>'unavailable')::int = 1 AND (res->>'channel_mismatch')::int = 1, 'T5 outcome counts ' || res::text;
   ASSERT (SELECT verify_state = 'verified' AND published_at = T - interval '23 hours 30 minutes' AND clock_source = 'snippet_published_at' AND video_kind = 'upload' AND content_class = 'pending'
           FROM trendradar_video_inventory WHERE youtube_video_id = vA), 'T5 upload verified, classification still pending';
   ASSERT (SELECT array_agg(milestone_hours || ':' || status ORDER BY milestone_hours) = ARRAY['24:pending','72:pending','168:pending','720:pending'] FROM trendradar_video_observations WHERE youtube_video_id = vA), 'T5 all checkpoints scheduled without an episode';
@@ -149,7 +194,28 @@ BEGIN
   res := trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v', vA, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '5 hours')));
   ASSERT (res->>'verified')::int = 0 AND (SELECT published_at = T - interval '23 hours 30 minutes' FROM trendradar_video_inventory WHERE youtube_video_id = vA), 'T5 a verified clock is not re-decided';
   BEGIN UPDATE trendradar_video_inventory SET published_at = T WHERE youtube_video_id = vA; ok := false; EXCEPTION WHEN others THEN ok := true; END;
-  ASSERT ok, 'T5 verified clock immutable';
+  ASSERT ok, 'T5 a verified clock cannot be rewritten directly';
+  -- review #9: bounded, metadata-backed, audited clock revision (open checkpoints follow, old claims die)
+  res := trendradar_inventory_ingest_v1(ch, 'feed', jsonb_build_array(jsonb_build_object('v', vA, 'p', T - interval '22 hours')));
+  ASSERT (res->>'recheck_requested')::int = 1 AND (SELECT recheck_needed AND published_at = T - interval '23 hours 30 minutes' FROM trendradar_video_inventory WHERE youtube_video_id = vA), 'T5 a changed feed time only asks for a re-check';
+  ASSERT EXISTS (SELECT 1 FROM trendradar_verify_claim_v1(500) WHERE youtube_video_id = vA), 'T5 re-check is claimed';
+  UPDATE trendradar_video_observations SET claimed_until = T + interval '5 minutes', claim_token = 'tok-old' WHERE youtube_video_id = vA AND milestone_hours = 24;
+  res := trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v', vA, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '22 hours')));
+  ASSERT (res->>'clock_revised')::int = 1 AND (res->>'verified')::int = 0, 'T5 clock revised ' || res::text;
+  ASSERT (SELECT published_at = T - interval '22 hours' AND clock_revision = 1 AND NOT recheck_needed AND recheck_count = 1 AND verify_state = 'verified' FROM trendradar_video_inventory WHERE youtube_video_id = vA), 'T5 inventory carries the revised clock';
+  ASSERT (SELECT revision = 1 AND old_published_at = T - interval '23 hours 30 minutes' AND new_published_at = T - interval '22 hours' AND superseded_checkpoints = 4 FROM trendradar_clock_revisions WHERE youtube_video_id = vA), 'T5 revision audited';
+  ASSERT (SELECT count(*) = 4 AND bool_and(status = 'missed' AND last_reason = 'clock_superseded' AND claimed_until IS NULL AND claim_token IS NULL)
+            FROM trendradar_video_observations WHERE youtube_video_id = vA AND published_at = T - interval '23 hours 30 minutes'), 'T5 old open checkpoints closed, their claims invalidated';
+  ASSERT (SELECT count(*) = 4 AND bool_and(status = 'pending') AND min(due_at) = T + interval '2 hours'
+            FROM trendradar_video_observations WHERE youtube_video_id = vA AND published_at = T - interval '22 hours'), 'T5 pending checkpoints follow the new clock';
+  res := trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v', vA, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '5 hours')));
+  ASSERT (res->>'clock_revised')::int = 0 AND (SELECT published_at = T - interval '22 hours' FROM trendradar_video_inventory WHERE youtube_video_id = vA), 'T5 no revision without a requested re-check';
+  UPDATE trendradar_video_inventory SET recheck_needed = true WHERE youtube_video_id = vA;
+  res := trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v', vA, 'found', true, 'ch', ch, 'privacy', 'private', 'lbc', 'none', 'pub', T - interval '5 hours')));
+  ASSERT (res->>'clock_confirmed')::int = 1 AND (SELECT published_at = T - interval '22 hours' AND clock_revision = 1 AND NOT recheck_needed FROM trendradar_video_inventory WHERE youtube_video_id = vA), 'T5 an incomplete answer never revises a clock';
+  UPDATE trendradar_video_inventory SET recheck_count = 3 WHERE youtube_video_id = vA;
+  res := trendradar_inventory_ingest_v1(ch, 'feed', jsonb_build_array(jsonb_build_object('v', vA, 'p', T - interval '20 hours')));
+  ASSERT (res->>'recheck_requested')::int = 0, 'T5 re-checks are bounded per video';
 
   -- 6) budgets: reserved before the call, only by the lease holder, never past the existing cap
   cap := LEAST(COALESCE((ctl_before->>'daily_quota_units')::int, 2000), 9000);
@@ -180,26 +246,30 @@ BEGIN
   UPDATE app_settings SET value = value || jsonb_build_object('quota', jsonb_build_object('day', (T AT TIME ZONE 'UTC')::date, 'units', 0)) WHERE key = 'trendradar_collector_state';
   ASSERT (trendradar_video_obs_claim_v1('tok-other', 1500)->>'acquired') = 'false', 'T7 claim needs the run lease';
   res := trendradar_video_obs_claim_v1('tok-run', 1500);
-  CREATE TEMP TABLE tvc ON COMMIT DROP AS SELECT * FROM jsonb_to_recordset(res->'rows') AS x(id bigint, youtube_video_id text, milestone_hours int, due_at timestamptz, attempts int);
-  ASSERT (SELECT count(*) = 7 AND bool_and(milestone_hours = 24) FROM tvc WHERE youtube_video_id IN (vG, vH, vI, vK, vL, vM, vO)), 'T7 due D1 rows claimed';
+  CREATE TEMP TABLE tvc ON COMMIT DROP AS SELECT * FROM jsonb_to_recordset(res->'rows') AS x(id bigint, youtube_video_id text, milestone_hours int, due_at timestamptz, attempts int, pub timestamptz);
+  ASSERT (SELECT count(*) = 11 AND bool_and(milestone_hours = 24 AND pub IS NOT NULL) FROM tvc WHERE youtube_video_id IN (vG, vH, vI, vK, vL, vM, vO, vP, vQ, vR, vS)), 'T7 due D1 rows claimed with their clock';
   ASSERT NOT EXISTS (SELECT 1 FROM tvc WHERE youtube_video_id IN (vA, vB, vC, vD, vE, vF)), 'T7 not due / missed / unverified never claimed';
   ASSERT (SELECT jsonb_array_length(trendradar_video_obs_claim_v1('tok-run', 1500)->'rows')) = (SELECT 0), 'T7 claimed rows are not handed out twice';
-  res := trendradar_video_obs_record_v1((SELECT jsonb_agg(CASE youtube_video_id
+  res := trendradar_video_obs_record_v2('tok-run', (SELECT jsonb_agg(jsonb_build_object('pub', pub) || CASE youtube_video_id
       WHEN vG THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 1234, 'o', T)
       WHEN vH THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 0, 'o', T)
       WHEN vI THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'missing', 'o', T)
       WHEN vK THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 500, 'o', T)
       WHEN vL THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 77, 'o', T)
+      WHEN vP THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 4242, 'o', T)
+      WHEN vQ THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 3131, 'o', T)
+      WHEN vR THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 2121, 'o', T)
+      WHEN vS THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 1111, 'o', T)
       WHEN vM THEN jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 'abc', 'o', T)
       ELSE jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 9, 'o', T - interval '3 hours') END) FROM tvc WHERE youtube_video_id LIKE 'tstVF_%'));
-  ASSERT (res->>'valid')::int = 4 AND (res->>'retry')::int = 2 AND (res->>'skipped')::int = 1, 'T7 record counts ' || res::text;
+  ASSERT (res->>'valid')::int = 8 AND (res->>'retry')::int = 2 AND (res->>'skipped')::int = 1 AND res->>'lease_lost' = 'false', 'T7 record counts ' || res::text;
   ASSERT (SELECT status = 'valid' AND view_count = 1234 AND observed_at = T AND provenance = 'youtube_batch_get_stats_v1' AND promotion_state IS NULL FROM trendradar_video_observations WHERE youtube_video_id = vG AND milestone_hours = 24), 'T7 D1 captured for an unmatched video';
   ASSERT (SELECT status = 'valid' AND view_count = 0 FROM trendradar_video_observations WHERE youtube_video_id = vH AND milestone_hours = 24), 'T7 a real zero is a value';
   ASSERT (SELECT bool_and(status = 'pending' AND view_count IS NULL AND attempts = 1) FROM trendradar_video_observations WHERE youtube_video_id IN (vI, vM) AND milestone_hours = 24), 'T7 missing / unusable count is never a number';
   ASSERT (SELECT status = 'pending' AND view_count IS NULL AND attempts = 0 FROM trendradar_video_observations WHERE youtube_video_id = vO AND milestone_hours = 24), 'T7 a count with an old time is refused';
   ASSERT NOT EXISTS (SELECT 1 FROM trendradar_milestones WHERE youtube_video_id LIKE 'tstVF_%') AND NOT EXISTS (SELECT 1 FROM trendradar_youtube_view_snapshots WHERE youtube_video_id LIKE 'tstVF_%')
      AND NOT EXISTS (SELECT 1 FROM episode_youtube_links WHERE youtube_video_id LIKE 'tstVF_%'), 'T7 nothing invented in the episode ledger, daily table or links';
-  res := trendradar_video_obs_record_v1((SELECT jsonb_agg(jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 99999, 'o', T)) FROM tvc WHERE youtube_video_id = vG));
+  res := trendradar_video_obs_record_v2('tok-run', (SELECT jsonb_agg(jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 99999, 'o', T, 'pub', pub)) FROM tvc WHERE youtube_video_id = vG));
   ASSERT (res->>'skipped')::int = 1 AND (SELECT view_count = 1234 FROM trendradar_video_observations WHERE youtube_video_id = vG AND milestone_hours = 24), 'T7 a captured value cannot be re-recorded';
   BEGIN UPDATE trendradar_video_observations SET view_count = 1 WHERE youtube_video_id = vG AND milestone_hours = 24; ok := false; EXCEPTION WHEN others THEN ok := true; END;
   ASSERT ok, 'T7 captured value immutable';
@@ -207,9 +277,44 @@ BEGIN
   ASSERT ok, 'T7 captured time immutable';
   BEGIN DELETE FROM trendradar_video_observations WHERE youtube_video_id = vG AND milestone_hours = 24; ok := false; EXCEPTION WHEN others THEN ok := true; END;
   ASSERT ok, 'T7 captured value cannot be deleted';
+  -- review #8: run A claims, its lease expires, run B claims, A's late answer arrives
+  res := trendradar_video_obs_claim_v1('tok-run', 1500);
+  ASSERT EXISTS (SELECT 1 FROM jsonb_array_elements(res->'rows') x WHERE x->>'youtube_video_id' = vI), 'T7 run A re-claims the still open row';
+  UPDATE trendradar_video_observations SET claimed_until = T - interval '1 second' WHERE claim_token = 'tok-run' AND status = 'pending';
+  UPDATE app_settings SET value = value || jsonb_build_object('lease_token', 'tok-B', 'lease_until', T + interval '5 minutes') WHERE key = 'trendradar_collector_state';
+  ASSERT (trendradar_video_obs_claim_v1('tok-run', 1500)->>'acquired') = 'false', 'T7 run A can no longer claim';
+  res := trendradar_video_obs_claim_v1('tok-B', 1500);
+  ASSERT EXISTS (SELECT 1 FROM jsonb_array_elements(res->'rows') x WHERE x->>'youtube_video_id' = vI), 'T7 run B claims the row';
+  res := trendradar_video_obs_record_v2('tok-run', (SELECT jsonb_agg(jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 555, 'o', T, 'pub', pub)) FROM tvc WHERE youtube_video_id = vI));
+  ASSERT res->>'lease_lost' = 'true' AND (res->>'valid')::int = 0, 'T7 a late answer of the expired run is refused';
+  ASSERT (SELECT status = 'pending' AND view_count IS NULL AND claim_token = 'tok-B' AND claimed_until > T AND attempts = 1 FROM trendradar_video_observations WHERE youtube_video_id = vI AND milestone_hours = 24), 'T7 ... and leaves run B''s claim untouched';
+  ASSERT (trendradar_milestone_record_v2('tok-run', '[]'::jsonb)->>'lease_lost') = 'true' AND (trendradar_stats_reserve_v1('tok-run', 1)->>'reason') = 'lease_not_held', 'T7 the expired run can neither record nor spend';
+  -- a third run that holds the lease but never claimed the row, and the owner with a moved clock, are both refused per row
+  UPDATE app_settings SET value = value || jsonb_build_object('lease_token', 'tok-C') WHERE key = 'trendradar_collector_state';
+  res := trendradar_video_obs_record_v2('tok-C', (SELECT jsonb_agg(jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 555, 'o', T, 'pub', pub)) FROM tvc WHERE youtube_video_id = vI));
+  ASSERT (res->>'stale')::int = 1 AND (SELECT claim_token = 'tok-B' AND status = 'pending' FROM trendradar_video_observations WHERE youtube_video_id = vI AND milestone_hours = 24), 'T7 a row claimed by another run is not written';
+  UPDATE app_settings SET value = value || jsonb_build_object('lease_token', 'tok-B') WHERE key = 'trendradar_collector_state';
+  res := trendradar_video_obs_record_v2('tok-B', (SELECT jsonb_agg(jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 555, 'o', T, 'pub', pub - interval '1 hour')) FROM tvc WHERE youtube_video_id = vI));
+  ASSERT (res->>'stale')::int = 1 AND (SELECT status = 'pending' AND claim_token = 'tok-B' FROM trendradar_video_observations WHERE youtube_video_id = vI AND milestone_hours = 24), 'T7 a result for another publication clock is not written';
+  res := trendradar_video_obs_record_v2('tok-B', (SELECT jsonb_agg(jsonb_build_object('id', id, 'v', youtube_video_id, 'r', 'ok', 'n', 555, 'o', T, 'pub', pub)) FROM tvc WHERE youtube_video_id = vI));
+  ASSERT (res->>'valid')::int = 1 AND (SELECT status = 'valid' AND view_count = 555 AND claim_token IS NULL FROM trendradar_video_observations WHERE youtube_video_id = vI AND milestone_hours = 24), 'T7 the owning run records normally';
+  UPDATE app_settings SET value = value || jsonb_build_object('lease_token', 'tok-run') WHERE key = 'trendradar_collector_state';
+  -- review #9: a captured value survives a clock revision untouched and counts only where it fits
+  UPDATE trendradar_video_inventory SET recheck_needed = true WHERE youtube_video_id = vP;
+  res := trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v', vP, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '24 hours 30 minutes')));
+  ASSERT (res->>'clock_revised')::int = 1, 'T7 clock revised after capture';
+  ASSERT (SELECT count(*) = 1 AND bool_and(status = 'valid' AND view_count = 4242 AND observed_at = T AND published_at = T - interval '24 hours 10 minutes') FROM trendradar_video_observations WHERE youtube_video_id = vP AND milestone_hours = 24),
+         'T7 the captured D1 is unchanged and, fitting the new window, is not scheduled again';
+  ASSERT (SELECT count(*) = 3 AND bool_and(status = 'pending') FROM trendradar_video_observations WHERE youtube_video_id = vP AND published_at = T - interval '24 hours 30 minutes'), 'T7 later checkpoints move to the new clock';
+  UPDATE trendradar_video_inventory SET recheck_needed = true WHERE youtube_video_id = vP;
+  res := trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v', vP, 'found', true, 'ch', ch, 'privacy', 'public', 'lbc', 'none', 'pub', T - interval '26 hours')));
+  ASSERT (SELECT clock_revision = 2 FROM trendradar_video_inventory WHERE youtube_video_id = vP)
+     AND (SELECT status = 'valid' AND view_count = 4242 AND observed_at = T FROM trendradar_video_observations WHERE youtube_video_id = vP AND milestone_hours = 24 AND published_at = T - interval '24 hours 10 minutes')
+     AND (SELECT status = 'missed' AND view_count IS NULL FROM trendradar_video_observations WHERE youtube_video_id = vP AND milestone_hours = 24 AND published_at = T - interval '26 hours'),
+         'T7 on an incompatible clock the old value stays what it was and the new clock''s D1 is honestly missed';
   res := trendradar_milestone_finish_run_v1('{"run_token": "tok-run", "api_calls": 0, "last_error": ""}'::jsonb);
   ASSERT res->>'released' = 'true' AND NOT EXISTS (SELECT 1 FROM trendradar_video_observations WHERE youtube_video_id LIKE 'tstVF_%' AND claimed_until IS NOT NULL), 'T7 the run releases its video-first claims';
-  ASSERT (res->>'video_first_due_now')::int >= 3, 'T7 still-due video-first rows are reported';
+  ASSERT (res->>'video_first_due_now')::int >= 2, 'T7 still-due video-first rows are reported';
 
   -- 8) later attribution: original value and time, deterministic, idempotent, never over a differing value
   res := trendradar_video_obs_promote_v1(500);
@@ -228,6 +333,8 @@ BEGIN
   PERFORM trendradar_milestone_enroll_v1();
   ASSERT (SELECT status = 'pending' FROM trendradar_milestones WHERE youtube_video_id = vH AND milestone_hours = 24), 'T8 fixture: open episode checkpoint';
   UPDATE trendradar_milestones SET status = 'valid', view_count = 999, observed_at = T - interval '2 minutes', provenance = 'youtube_batch_get_stats_v1' WHERE youtube_video_id = vK AND milestone_hours = 24;
+  SELECT episode_id INTO epH FROM episode_youtube_links WHERE youtube_video_id = vH;
+  UPDATE trendradar_milestones SET episode_id = ep2 WHERE youtube_video_id = vH AND milestone_hours = 24;  -- an open row that points at another episode
   res := trendradar_video_obs_promote_v1(500);
   ASSERT (res->>'promoted')::int = 2 AND (res->>'conflict')::int = 1 AND (res->>'window_mismatch')::int = 1 AND (res->>'already_same')::int = 0, 'T8 promotion counts ' || res::text;
   ASSERT (SELECT count(*) = 1 AND bool_and(status = 'valid' AND view_count = 1234 AND observed_at = T AND episode_id = ep AND podcast_id = pod AND youtube_channel_id = ch
@@ -235,6 +342,9 @@ BEGIN
           FROM trendradar_milestones WHERE youtube_video_id = vG AND milestone_hours = 24), 'T8 exact count, original time, source and first-link episode';
   ASSERT (SELECT count(*) = 1 AND bool_and(view_count = 1234 AND observed_at = T AND episode_id = ep) FROM trendradar_youtube_view_snapshots WHERE youtube_video_id = vG), 'T8 daily consumer gets the same observation';
   ASSERT (SELECT status = 'valid' AND view_count = 0 AND observed_at = T FROM trendradar_milestones WHERE youtube_video_id = vH AND milestone_hours = 24), 'T8 open checkpoint filled with the stored real zero';
+  ASSERT (SELECT episode_id = epH AND podcast_id = pod AND youtube_channel_id = ch FROM trendradar_milestones WHERE youtube_video_id = vH AND milestone_hours = 24), 'T8 the filled row belongs to the currently confirmed link';
+  ASSERT (SELECT detail->>'replaced_status' = 'pending' AND detail->'previous_assignment'->>'episode_id' = ep2::text AND detail->'previous_assignment'->>'changed' = 'true'
+            FROM trendradar_attribution_log WHERE youtube_video_id = vH AND action = 'promoted'), 'T8 the previous assignment is audited';
   ASSERT (SELECT view_count = 999 AND observed_at = T - interval '2 minutes' AND provenance = 'youtube_batch_get_stats_v1' FROM trendradar_milestones WHERE youtube_video_id = vK AND milestone_hours = 24), 'T8 a differing captured value is never overwritten';
   ASSERT (SELECT promotion_state = 'conflict' FROM trendradar_video_observations WHERE youtube_video_id = vK AND milestone_hours = 24)
      AND (SELECT detail->>'kept_view_count' = '999' AND view_count = 500 FROM trendradar_attribution_log WHERE youtube_video_id = vK AND action = 'conflict'), 'T8 conflict logged with both values';
@@ -255,19 +365,76 @@ BEGIN
     FROM trendradar_milestones WHERE status = 'valid' AND youtube_video_id NOT LIKE 'tstVF_%';
   ASSERT legacy_after = legacy_before, 'T8 every previously captured episode measurement is unchanged';
 
+  -- review #1: the collector attaches a stored value BEFORE it chooses anything for the API.
+  -- Exact order: D1 saved at 24h+5m (above), confirmed link arrives later, next collector run.
+  FOR r IN SELECT * FROM (VALUES (vQ)) AS x(v) LOOP
+    INSERT INTO episodes (podcast_id, title, slug, published_at) VALUES (pod, 'VF teszt ' || r.v, 'vf-test-' || gen_random_uuid(), T - interval '1 hour') RETURNING id INTO ep2;
+    INSERT INTO episode_youtube_links (episode_id, podcast_id, youtube_video_id, youtube_channel_id, youtube_title, youtube_published_at, youtube_duration_seconds, status, created_at)
+      VALUES (ep2, pod, r.v, ch, 'Videó ' || r.v, T - interval '24 hours 5 minutes', 3600, 'confirmed', T);
+  END LOOP;
+  UPDATE app_settings SET value = value - 'lease_until' - 'lease_token' WHERE key = 'trendradar_collector_state';
+  res := trendradar_milestone_claim_v2(1500, 300);
+  ASSERT res->>'acquired' = 'true' AND (res->'pre_promote'->>'promoted')::int >= 1, 'T10 the claim attaches stored values first ' || (res->'pre_promote')::text;
+  ASSERT NOT EXISTS (SELECT 1 FROM jsonb_array_elements(res->'rows') x WHERE x->>'youtube_video_id' = vQ), 'T10 the satisfied checkpoint is not fetched again';
+  ASSERT (SELECT status = 'valid' AND view_count = 3131 AND observed_at = T AND provenance = 'video_first_v1+youtube_batch_get_stats_v1' FROM trendradar_milestones WHERE youtube_video_id = vQ AND milestone_hours = 24)
+     AND NOT EXISTS (SELECT 1 FROM trendradar_attribution_log WHERE youtube_video_id = vQ AND action = 'conflict'), 'T10 the original count reaches the episode, no self-made conflict';
+  -- vR, vS: attachment switched off for this run → the stored value must still keep the checkpoint out of the API batch
+  FOR r IN SELECT * FROM (VALUES (vR), (vS)) AS x(v) LOOP
+    INSERT INTO episodes (podcast_id, title, slug, published_at) VALUES (pod, 'VF teszt ' || r.v, 'vf-test-' || gen_random_uuid(), T - interval '1 hour') RETURNING id INTO ep2;
+    INSERT INTO episode_youtube_links (episode_id, podcast_id, youtube_video_id, youtube_channel_id, youtube_title, youtube_published_at, youtube_duration_seconds, status, created_at)
+      VALUES (ep2, pod, r.v, ch, 'Videó ' || r.v, T - interval '24 hours 5 minutes', 3600, 'confirmed', T);
+  END LOOP;
+  SELECT episode_id INTO epR FROM episode_youtube_links WHERE youtube_video_id = vR;
+  SELECT episode_id INTO epS FROM episode_youtube_links WHERE youtube_video_id = vS;
+  UPDATE app_settings SET value = value || '{"promote_enabled": false}'::jsonb WHERE key = 'trendradar_discovery_controls';
+  UPDATE app_settings SET value = value - 'lease_until' - 'lease_token' WHERE key = 'trendradar_collector_state';
+  res := trendradar_milestone_claim_v2(1500, 300);
+  ASSERT res->'pre_promote' = 'null'::jsonb AND (SELECT status = 'pending' FROM trendradar_milestones WHERE youtube_video_id = vR AND milestone_hours = 24)
+     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(res->'rows') x WHERE x->>'youtube_video_id' IN (vR, vS)), 'T10 a stored, not yet attached value keeps its checkpoint out of the batch';
+  UPDATE app_settings SET value = value || '{"promote_enabled": true}'::jsonb WHERE key = 'trendradar_discovery_controls';
+  -- review #2: same value + same owner = already_same and still finalised; same value + another owner = recorded disagreement
+  UPDATE trendradar_milestones SET status = 'valid', view_count = 2121, observed_at = T, provenance = 'youtube_batch_get_stats_v1' WHERE youtube_video_id = vR AND milestone_hours = 24;
+  UPDATE trendradar_milestones SET status = 'valid', view_count = 1111, observed_at = T, provenance = 'youtube_batch_get_stats_v1', episode_id = epR WHERE youtube_video_id = vS AND milestone_hours = 24;
+  res := trendradar_video_obs_promote_v1(500);
+  ASSERT (res->>'already_same')::int = 1 AND (res->>'conflict')::int = 1 AND (res->>'promoted')::int = 0, 'T10 identity is part of "same" ' || res::text;
+  ASSERT (SELECT attributed_episode_id = epR AND attributed_at = T FROM trendradar_video_inventory WHERE youtube_video_id = vR), 'T10 already_same is finalised on the inventory too';
+  ASSERT (SELECT promotion_state = 'conflict' FROM trendradar_video_observations WHERE youtube_video_id = vS AND milestone_hours = 24)
+     AND (SELECT detail->>'identity_differs' = 'true' AND detail->>'link_episode_id' = epS::text AND episode_id = epR FROM trendradar_attribution_log WHERE youtube_video_id = vS AND action = 'conflict')
+     AND (SELECT episode_id = epR AND view_count = 1111 FROM trendradar_milestones WHERE youtube_video_id = vS AND milestone_hours = 24)
+     AND (SELECT attributed_episode_id IS NULL FROM trendradar_video_inventory WHERE youtube_video_id = vS), 'T10 an owner disagreement is logged, the captured row untouched';
+  UPDATE app_settings SET value = value - 'lease_until' - 'lease_token' WHERE key = 'trendradar_collector_state';
+
   -- Future events are never closed just because 80 verification attempts passed.
   PERFORM trendradar_inventory_ingest_v1(ch,'feed',jsonb_build_array(jsonb_build_object('v','tstVF_long1','p',T-interval '40 days')));
   UPDATE trendradar_video_inventory SET verify_attempts=100 WHERE youtube_video_id='tstVF_long1';
   PERFORM trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v','tstVF_long1','found',true,'ch',ch,'privacy','public','lbc','upcoming','sched',T+interval '60 days','pub',T-interval '40 days')));
-  ASSERT (SELECT verify_state='upcoming' AND published_at IS NULL FROM trendradar_video_inventory WHERE youtube_video_id='tstVF_long1'), 'future still waiting after 100 attempts';
+  ASSERT (SELECT verify_state='upcoming' AND published_at IS NULL AND verify_attempts=100 AND verify_next_at=T+interval '24 hours' FROM trendradar_video_inventory WHERE youtube_video_id='tstVF_long1'), 'future still waiting after 100 attempts, waiting costs no attempt';
+  -- review #10: overdue start backs off; a never-started announcement closes; only a new trusted event reopens, a bounded number of times
+  PERFORM trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v','tstVF_long1','found',true,'ch',ch,'privacy','public','lbc','upcoming','sched',T-interval '2 hours','pub',T-interval '40 days')));
+  ASSERT (SELECT verify_state='upcoming' AND verify_attempts=101 AND verify_next_at=T+interval '24 hours' FROM trendradar_video_inventory WHERE youtube_video_id='tstVF_long1'), 'overdue start is re-checked with a pause';
+  res := trendradar_verify_apply_v1(jsonb_build_array(jsonb_build_object('v','tstVF_long1','found',true,'ch',ch,'privacy','public','lbc','upcoming','sched',T-interval '15 days','pub',T-interval '40 days')));
+  ASSERT (res->>'closed')::int=1 AND (SELECT verify_state='closed' AND verify_reason='premiere_never_started' FROM trendradar_video_inventory WHERE youtube_video_id='tstVF_long1'), 'never-started announcement closes';
+  res := trendradar_inventory_ingest_v1(ch,'feed',jsonb_build_array(jsonb_build_object('v','tstVF_long1','p',T-interval '40 days')));
+  ASSERT (res->>'reopened')::int=0 AND (SELECT verify_state='closed' FROM trendradar_video_inventory WHERE youtube_video_id='tstVF_long1'), 'a plain repeat sighting does not reopen';
+  res := trendradar_inventory_ingest_v1(ch,'websub',jsonb_build_array(jsonb_build_object('v','tstVF_long1','u',T)));
+  ASSERT (res->>'reopened')::int=1 AND (SELECT verify_state='queued' AND verify_attempts=0 AND reopen_count=1 AND verify_next_at=T FROM trendradar_video_inventory WHERE youtube_video_id='tstVF_long1'), 'a new event reopens once';
+  UPDATE trendradar_video_inventory SET verify_state='closed' WHERE youtube_video_id='tstVF_long1';
+  res := trendradar_inventory_ingest_v1(ch,'feed',jsonb_build_array(jsonb_build_object('v','tstVF_long1','u',T)));
+  ASSERT (res->>'reopened')::int=0, 'the same event does not reopen again';
+  PERFORM trendradar_inventory_ingest_v1(ch,'feed',jsonb_build_array(jsonb_build_object('v','tstVF_long1','u',T+interval '1 minute')));
+  UPDATE trendradar_video_inventory SET verify_state='closed' WHERE youtube_video_id='tstVF_long1';
+  res := trendradar_inventory_ingest_v1(ch,'feed',jsonb_build_array(jsonb_build_object('v','tstVF_long1','u',T+interval '2 minutes')));
+  ASSERT (res->>'reopened')::int=0 AND (SELECT reopen_count=2 AND verify_state='closed' FROM trendradar_video_inventory WHERE youtube_video_id='tstVF_long1'), 'reopening is bounded';
+  PERFORM trendradar_inventory_ingest_v1(ch,'websub',jsonb_build_array(jsonb_build_object('v',vF,'u',T+interval '3 minutes')));
+  ASSERT (SELECT verify_state='channel_mismatch' FROM trendradar_video_inventory WHERE youtube_video_id=vF), 'a proven identity mismatch is never reopened';
 
   -- 9) privacy and unchanged gates
-  ASSERT NOT EXISTS (SELECT 1 FROM unnest(ARRAY['trendradar_channel_watch','trendradar_video_inventory','trendradar_video_observations','trendradar_attribution_log','trendradar_discovery_quota']) tbl
+  ASSERT NOT EXISTS (SELECT 1 FROM unnest(ARRAY['trendradar_channel_watch','trendradar_video_inventory','trendradar_video_observations','trendradar_attribution_log','trendradar_discovery_quota','trendradar_clock_revisions']) tbl
                       CROSS JOIN unnest(ARRAY['anon','authenticated']) ro WHERE has_table_privilege(ro, 'public.' || tbl, 'SELECT') OR has_table_privilege(ro, 'public.' || tbl, 'INSERT')), 'T9 tables closed to visitors';
   ASSERT (SELECT bool_and(c.relrowsecurity) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname IN ('trendradar_channel_watch','trendradar_video_inventory','trendradar_video_observations','trendradar_attribution_log','trendradar_discovery_quota')), 'T9 RLS on';
   ASSERT NOT EXISTS (SELECT 1 FROM pg_proc p CROSS JOIN unnest(ARRAY['anon','authenticated']) ro WHERE p.pronamespace = 'public'::regnamespace
       AND (p.proname LIKE 'trendradar_websub%' OR p.proname LIKE 'trendradar_video_obs%' OR p.proname LIKE 'trendradar_verify%' OR p.proname LIKE 'trendradar_feed%' OR p.proname LIKE 'trendradar_discovery%'
-           OR p.proname LIKE 'trendradar_metadata%' OR p.proname LIKE 'trendradar_inventory%' OR p.proname LIKE 'trendradar_watch%' OR p.proname LIKE 'trendradar_stats%' OR p.proname LIKE 'trendradar_uploads%' OR p.proname LIKE 'trendradar_trusted%')
+           OR p.proname LIKE 'trendradar_metadata%' OR p.proname LIKE 'trendradar_inventory%' OR p.proname LIKE 'trendradar_watch%' OR p.proname LIKE 'trendradar_stats%' OR p.proname LIKE 'trendradar_uploads%' OR p.proname LIKE 'trendradar_trusted%' OR p.proname LIKE 'trendradar_milestone_record%' OR p.proname LIKE 'trendradar_milestone_claim%')
       AND has_function_privilege(ro, p.oid, 'EXECUTE')), 'T9 functions closed to visitors';
   res := trendradar_coverage_v1()->'discovery';
   ASSERT (res->>'watched_channels')::int = (SELECT count(*) FROM trendradar_channel_watch WHERE active) AND res ? 'd1_eligible' AND res ? 'feed_overdue_channels' AND res ? 'discovery_latency_median_minutes', 'T9 aggregate figures present';
@@ -285,5 +452,5 @@ BEGIN
   PERFORM trendradar_watch_reconcile_v1();
   ASSERT NOT EXISTS(SELECT 1 FROM trendradar_channel_watch WHERE active),'zero trusted channels clears all active watches';
 
-  RAISE EXCEPTION 'ALL_PASS trendradar video-first: registry, websub, sightings, feed, identity, budgets, unmatched D1, attribution, privacy';
+  RAISE EXCEPTION 'ALL_PASS trendradar video-first: registry, websub (lease/generation/release), sightings, feed, uploads paging, identity, clock revision, budgets, unmatched D1, stale-run refusal, attribution (identity/audit), pre-promotion order, upcoming/reopen, privacy';
 END $t$;

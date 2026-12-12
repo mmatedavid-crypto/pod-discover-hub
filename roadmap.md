@@ -3,7 +3,9 @@
 - [x] WebSub callback, bounded fallback, metadata validation, shared quotas and collector integration; focused tests.
 - [x] Full real fallback sweep (713/713 attempted, 710 successful), Google-confirmed subscriptions, unmatched D1 collection, original observations/conflicts and independent review exercised. Registry automatically grew to 714; 711 successful feeds.
 - [x] Aggregate radar UI verified in preview and on podiverzum.hu; three functions deployed, 16 Deno + 15 Vitest tests and rollback-only SQL suite passed.
-- [ ] Final indexed-attribution correction: verify three real scheduled completions after migration 0214 (17:44 / 17:49 / 17:54 UTC); then sign off. Live newly confirmed later-episode promotion still awaits a genuine link; 30 existing identical observations acknowledged, 5 conflicts protected.
+- [x] Indexed attribution (0213/0214): scheduled runs after it completed without the earlier timeout.
+- [x] Independent-review correction pass (0215/0216, 11 findings): 21 Deno tests + rollback SQL suite ALL_PASS; three functions redeployed. See docs/trendradar-early-discovery.md.
+- [ ] Still unobserved live: a genuinely new later-episode promotion, a real lease renewal (first leases expire ~2026-12-22), a real clock revision and a real multi-page uploads gap. Waits on real events; covered by rollback tests only.
 
 # Traffic-led improvements
 
