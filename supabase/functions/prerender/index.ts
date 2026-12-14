@@ -15,6 +15,7 @@
 //   anything else                  → 404 (Worker will fall back to origin)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
+import { parseRssChapters } from "./rss-chapters.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
 import { formatPersonPage } from "../_shared/person-page-copy.ts";
@@ -1158,24 +1159,7 @@ async function buildEpisode(
   // sentence split + length filter cut short pieces such as a leading "Dr.").
   const bodyParas = bodyParagraphs(bodyChunk);
 
-  // Chapter/timestamp extraction from raw description
-  // (e.g. "(00:00) Intro" or "01:23 Guest arrives"). Free structured content
-  // that dramatically thickens body and gives Google jump-to markers.
-  const chapterRe = /(?:^|\n|\s)[\(\[]?(\d{1,2}:\d{2}(?::\d{2})?)[\)\]]?\s*[-–—:]?\s*([^\n]{3,140})/g;
-  const chapters: Array<{ ts: string; label: string; sec: number }> = [];
-  const seenTs = new Set<number>();
-  let m: RegExpExecArray | null;
-  const chapterSrc = rawDescText.replace(/\.\s+/g, ".\n");
-  while ((m = chapterRe.exec(chapterSrc)) !== null) {
-    const parts = m[1].split(":").map((n) => parseInt(n, 10));
-    const sec = parts.length === 2 ? parts[0] * 60 + parts[1] : parts[0] * 3600 + parts[1] * 60 + parts[2];
-    if (!Number.isFinite(sec) || seenTs.has(sec)) continue;
-    const label = m[2].trim().replace(/^[-–—:]+\s*/, "").replace(/\s+/g, " ");
-    if (!label || /^https?:\/\//i.test(label)) continue;
-    seenTs.add(sec);
-    chapters.push({ ts: m[1], label: label.slice(0, 120), sec });
-    if (chapters.length >= 20) break;
-  }
+  const chapters = parseRssChapters(ep.description);
   const hasChapters = chapters.length >= 2 && chapters[0].sec <= 600;
   const chaptersHtml = hasChapters
     ? `<section><h2>Fejezetek</h2><ol>${chapters
