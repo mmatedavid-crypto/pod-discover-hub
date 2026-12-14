@@ -31,8 +31,7 @@ function isUnsafeTemporalPerson(person: any): boolean {
 // Merged/renamed topics → canonical slugs (301-style client redirect)
 const SLUG_REDIRECTS: Record<string, string> = {
   ai: "mesterseges-intelligencia",
-  foci: "labdarugas",
-  futball: "labdarugas",
+  futball: "foci",
 };
 
 function topicFallbackIntro(topicName: string, epCount: number, podCount: number): string {
