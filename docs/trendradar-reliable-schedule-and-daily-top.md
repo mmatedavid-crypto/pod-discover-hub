@@ -207,13 +207,54 @@ their original timestamps. The published anonymous Radar page was checked in a
 browser, including Balsai's 13,341 and Életjel's 517. The new private admin panels
 were not visually checked in an authenticated browser during this final pass.
 
-## Remaining deployment action
+## Diagnostics adapter deployment (2026-12-14 UTC)
 
-When Lovable can execute a deployment again, sync current GitHub main and deploy
-only `trendradar-youtube-collector`, including `_shared/trendradar-claim-diagnostics.ts`.
-No additional implementation or migration is required. Leave jobs 283/291/301,
-their timeouts, the enabled watchdog and approval/access settings unchanged.
-Verify a genuine scheduled slot and its actual pipeline log include the stage
-timings and `completed_work=true`. Do not run the local-only enrollment/transport
-fault-injection suites on production. The published frontend was already checked;
-republishing it does not substitute for deploying this Edge function.
+- Synced source: `17d4c9de5975e8acbd1f49d02c5378b04360bd70`, containing
+  reviewed PR #13 (`0985713c`) and the typed test-import follow-up. The working
+  tree was clean. Migrations 0227/0228 were already applied and committed;
+  no additional migration or runtime implementation change was needed.
+- Deployed only `trendradar-youtube-collector` at approximately 07:44 UTC,
+  including `_shared/trendradar-claim-diagnostics.ts`. The managed deployment
+  returned success and submitted source SHA-256
+  `2ebdaa70f57ac73b241386976904aa4029e1c30b181974a44d47fa5a5ea7d5c2`.
+  Discovery, WebSub, pairer and frontend were not redeployed.
+- Targeted diagnostics, schedule and scheduler-auth suites: **35/35 PASS**.
+  Latest platform app check: **build OK** (07:44 UTC).
+- Live readback: publication index valid/ready, old index absent; claim body MD5
+  `4c76b719bb920edc99cc14d6919bc167`; anon/authenticated execution false,
+  service-role execution true. Historical 45,046-row checksum remains
+  `b5dbd4e52fea14e715a15df0b5cec90d`.
+- Owner-authenticated browser check against the running app, using live Cloud:
+  private daily top, scheduled-run health and relative ranking rendered. The
+  second fresh visit returned HTTP 200 for all seven Radar RPCs, including
+  coverage/review; daily top showed 4 measured / 13 eligible, 9 waiting, 0 missed.
+  The first visit had transient HTTP 500 responses before daily/ranking retries
+  succeeded; this does not establish that intermittent read failures are fixed.
+- At 07:46 UTC, health showed 288/288 completed slots for each worker over the
+  preceding 24 hours, zero overdue/exhausted, watchdog enabled and not stale.
+  Jobs 283/291/301, timeouts, activation, approval/access settings were untouched;
+  public analytics approval remains false. No production fault-injection suites
+  or synthetic measurements were run. No frontend publication was required.
+- The exact cause of the historical 23:07 timeout remains unproven. No collector
+  errors were found in the preceding 24 hours; this is not a reconstruction of
+  the earlier failure.
+
+- Read-only near-D1 SELECT uses `eyl_trendradar_confirmed_published_v2` via an
+  Index Only Scan with both publication bounds in `Index Cond`: 1.663 ms execution,
+  29.194 ms planning, 4 shared hits / 2 reads. This is a SELECT, not total RPC time.
+- The existing published anonymous `https://podiverzum.hu/intelligence/trendradar`
+  rendered in a real browser with HTTP 200 and the raw-video heading; the private
+  daily top stayed hidden. No new frontend publication was performed.
+
+### First natural collector run with deployed diagnostics
+
+The 2026-12-14 07:47:00 UTC slot completed at 07:47:03.249969 with one
+attempt. Its pipeline run started 07:47:02.517832 and finished 07:47:03.253:
+`scheduled=true`, `completed_work=true`, outcome `ok`, no error. Actual logged
+`claim_stage_ms`: lease_check 1.735, enroll 47.917, pre_promote 92.885,
+state_lock 1.222, due_claim 5.361; total 149.352 ms. The adapter is therefore
+verified in a genuine scheduled invocation, not just a manual call or deployment
+acknowledgment. This run stored no new valid measurement (video-first retry 1,
+valid 0); it must not be reported as new D1 progress. This is one post-adapter
+natural run, not three; the previously documented three-run SQL/auth rollout gate
+is separate. No new claim timeout was observed.

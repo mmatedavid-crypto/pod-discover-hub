@@ -105,3 +105,13 @@ Actual observations after the SQL rollout include D1 counts of 932 and 4,455,
 both observed at 23:32:03.479 UTC, respectively 1.725 and 1.591 minutes after
 their real D1 deadlines. These are stored measurements, not replayed test values
 or backdated counts. The historical 45,046-row snapshot checksum remains unchanged.
+
+### Diagnostics deployment completion, 2026-12-14 UTC
+
+The pending collector adapter was deployed from `17d4c9de` at approximately
+07:44 UTC through the managed deployment workflow. No SQL or runtime source was
+changed. The targeted diagnostics/schedule/auth tests passed 35/35. Live index,
+claim-body hash, service-only grants and the 45,046-row historical checksum still
+match the prior rollout. See the main deployment record for natural-run timings
+and the authenticated private-page verification. The historical 23:07 timeout's
+cause is still not retrospectively established.
