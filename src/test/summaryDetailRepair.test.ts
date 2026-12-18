@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgeDetailRepair, namedItems } from "../../supabase/functions/_shared/summary-detail-repair.ts";
+import { detailVerifyPasses, judgeDetailRepair, namedItems } from "../../supabase/functions/_shared/summary-detail-repair.ts";
 
 const src = {
   title: "Kerüljünk képbe, avagy beszéljünk a képregényekről!",
@@ -54,5 +54,14 @@ describe("detail repair of a generic summary", () => {
 
   it("does not treat an ordinary sentence-initial word as a name", () => {
     expect(namedItems("Elemzik a helyzetet. Emellett szó van a Mausról.").names).toEqual(["mausrol"]);
+  });
+
+  it("second opinion passes only on a clean, well-formed answer", () => {
+    expect(detailVerifyPasses({ unsupported_statements: [], promo_or_listener_call: false })).toEqual({ ok: true });
+    expect(detailVerifyPasses({ unsupported_statements: ["A PFS-Partners Kft. tevékenysége kapcsán"], promo_or_listener_call: false }))
+      .toMatchObject({ ok: false, reason: "unsupported_claim" });
+    expect(detailVerifyPasses({ unsupported_statements: [], promo_or_listener_call: true })).toMatchObject({ ok: false, reason: "promo_or_listener_call" });
+    expect(detailVerifyPasses(null)).toMatchObject({ ok: false, reason: "verifier_malformed" });
+    expect(detailVerifyPasses({ unsupported_statements: "none" })).toMatchObject({ ok: false, reason: "verifier_malformed" });
   });
 });

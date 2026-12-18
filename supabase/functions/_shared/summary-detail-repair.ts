@@ -117,3 +117,45 @@ export function judgeDetailRepair(oldSummary: string, newSummary: string, src: D
   if (newCov.length < oldCov.length + 2) return { ok: false, reason: "not_more_specific", detail: `${oldCov.length}->${newCov.length}` };
   return { ok: true, gained: newCov.length - oldCov.length, oldCovered: oldCov.length, newCovered: newCov.length };
 }
+
+// ---- Second opinion: a stricter model checks every statement of the new summary against the source.
+// The text check above proves names and numbers exist in the source; it cannot see an invented
+// relation ("X tevékenysége kapcsán"), a genre label or a repeated listener call. Fail closed.
+
+export const DETAIL_VERIFY_MODEL = "gemini-2.5-flash";
+
+export const DETAIL_VERIFY_TOOL = {
+  type: "function",
+  function: {
+    name: "summary_support_check",
+    description: "Check a podcast episode summary against its only allowed source.",
+    parameters: {
+      type: "object",
+      properties: {
+        unsupported_statements: { type: "array", items: { type: "string" }, description: "Every statement, relation, role, qualifier, genre label or number in SUMMARY that SOURCE does not state. Quote the summary fragment. Empty if all is supported." },
+        promo_or_listener_call: { type: "boolean", description: "true if SUMMARY repeats a call to listeners, a promotion, support request, publisher credit or boilerplate rather than episode content." },
+      },
+      required: ["unsupported_statements", "promo_or_listener_call"],
+      additionalProperties: false,
+    },
+  },
+};
+
+export const DETAIL_VERIFY_SYSTEM =
+  "You are a strict fact checker. SOURCE is the only evidence. A statement in SUMMARY is supported only if SOURCE states it; " +
+  "general knowledge, plausible inference and reworded framing that adds a new relation between things do not count. " +
+  "Ignore parts of SOURCE that are not Hungarian. Be strict: when unsure, list it as unsupported.";
+
+export function detailVerifyUserPrompt(src: DetailRepairSource, summary: string): string {
+  return `SOURCE\nShow: ${src.podcast}\nEpisode: ${src.title}\nText:\n"""\n${String(src.cleanText || "").slice(0, 6000)}\n"""\n\nSUMMARY\n"""\n${summary}\n"""`;
+}
+
+/** Passes only on a well-formed answer with nothing unsupported and no promo; anything else is a refusal. */
+export function detailVerifyPasses(args: unknown): { ok: true } | { ok: false; reason: string; detail?: string } {
+  const a = args as { unsupported_statements?: unknown; promo_or_listener_call?: unknown } | null;
+  if (!a || !Array.isArray(a.unsupported_statements) || typeof a.promo_or_listener_call !== "boolean") return { ok: false, reason: "verifier_malformed" };
+  const bad = a.unsupported_statements.map((x) => String(x ?? "").trim()).filter(Boolean);
+  if (bad.length) return { ok: false, reason: "unsupported_claim", detail: bad[0].slice(0, 160) };
+  if (a.promo_or_listener_call) return { ok: false, reason: "promo_or_listener_call" };
+  return { ok: true };
+}

@@ -6,7 +6,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // - Writes seo_title/seo_description (and ai_summary for episodes).
 // - Never overwrites title or description.
 import { normalizeSummary } from "../_shared/summary-text.ts";
-import { DETAIL_REPAIR_PROMPT_SUFFIX, judgeDetailRepair, type DetailRepairSource } from "../_shared/summary-detail-repair.ts";
+import { DETAIL_REPAIR_PROMPT_SUFFIX, DETAIL_VERIFY_MODEL, DETAIL_VERIFY_SYSTEM, DETAIL_VERIFY_TOOL, detailVerifyPasses, detailVerifyUserPrompt, judgeDetailRepair, type DetailRepairSource } from "../_shared/summary-detail-repair.ts";
 import { NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
@@ -476,8 +476,29 @@ Deno.serve(async (req) => {
           // check against the stored source passes; otherwise the stored summary stays as it is.
           const detailMode = repairExpected != null && job.result?.summary_repair?.mode === "detail";
           const detailSrc = (job as any).__detail_src as DetailRepairSource | undefined;
-          const detailVerdict = !detailMode ? null
+          let detailVerdict: { ok: boolean; reason?: string; detail?: string; [k: string]: unknown } | null = !detailMode ? null
             : detailSrc ? judgeDetailRepair(repairExpected!, ai_summary, detailSrc) : { ok: false as const, reason: "no_source" };
+          if (detailVerdict?.ok && detailSrc) {
+            // Second opinion by a stricter model: any unsupported statement or listener call refuses the write.
+            const vr = await callLovableAI({
+              model: DETAIL_VERIFY_MODEL,
+              messages: [{ role: "system", content: DETAIL_VERIFY_SYSTEM }, { role: "user", content: detailVerifyUserPrompt(detailSrc, ai_summary) }],
+              tools: [DETAIL_VERIFY_TOOL],
+              tool_choice: { type: "function", function: { name: "summary_support_check" } },
+              job_type: "seo_episode", target_type: "episode", target_id: job.target_id,
+              prompt_version: "summary_detail_verify_v1", skip_input_validation: true,
+            });
+            if (!vr.ok && vr.status === 429) throw new Error("rate_limited");
+            if (!vr.ok && vr.status === 402) throw new Error("budget_exhausted_provider");
+            const vu = vr.data?.usage || {};
+            const vIn = Number(vu.prompt_tokens || 0);
+            const vOut = Number(vu.completion_tokens || 0) + Number(vu.completion_tokens_details?.reasoning_tokens || 0);
+            inTok += vIn; outTok += vOut; cost += chatTokenCostUsd(DETAIL_VERIFY_MODEL, vIn, vOut);
+            let vArgs: unknown = null;
+            try { vArgs = JSON.parse(vr.data?.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments || "null"); } catch { vArgs = null; }
+            const vv = vr.ok ? detailVerifyPasses(vArgs) : { ok: false as const, reason: "verifier_unavailable" };
+            detailVerdict = vv.ok ? { ...detailVerdict, verified: true } : { ...vv, text_check: detailVerdict };
+          }
           (job as any).__detail_verdict = detailVerdict;
           const { data: applied, error: applyErr } = detailVerdict && !detailVerdict.ok
             ? { data: `skip_gate_${detailVerdict.reason}`, error: null }
