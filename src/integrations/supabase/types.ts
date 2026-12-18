@@ -2076,6 +2076,82 @@ export type Database = {
           },
         ]
       }
+      episode_ai_summary_detail_repairs: {
+        Row: {
+          after_summary: string
+          applied_at: string
+          apply_result: string | null
+          before_state: NonNullable<Json>
+          before_summary: string
+          episode_id: string
+          id: number
+          job_id: string | null
+          undone_at: string | null
+          used_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          after_summary: string
+          applied_at?: string
+          apply_result?: string | null
+          before_state?: NonNullable<Json>
+          before_summary: string
+          episode_id: string
+          id?: never
+          job_id?: string | null
+          undone_at?: string | null
+          used_hash: string
+        }
+        Update: {
+          after_summary?: string
+          applied_at?: string
+          apply_result?: string | null
+          before_state?: NonNullable<Json>
+          before_summary?: string
+          episode_id?: string
+          id?: never
+          job_id?: string | null
+          undone_at?: string | null
+          used_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "episode_ai_summary_detail_repairs_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: false
+            referencedRelation: "episodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "episode_ai_summary_detail_repairs_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "episode_ai_summary_detail_repairs_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: false
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "episode_ai_summary_detail_repairs_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: false
+            referencedRelation: "v_episode_data_quality_issues"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "episode_ai_summary_detail_repairs_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: false
+            referencedRelation: "v_episode_quality_indicator_audit"
+            referencedColumns: ["episode_id"]
+          },
+        ]
+      }
       episode_ai_summary_restore_backup: {
         Row: {
           after_summary: string
@@ -17985,6 +18061,16 @@ export type Database = {
         }
         Returns: string
       }
+      apply_episode_summary_detail_repair_v1: {
+        Args: {
+          p_episode_id: string
+          p_expected: string
+          p_job_id: string
+          p_new: string
+          p_used_hash: string
+        }
+        Returns: string
+      }
       apply_episode_summary_repair_v1: {
         Args: {
           p_episode_id: string
@@ -18645,6 +18731,10 @@ export type Database = {
       end_pipeline_catchup_v1: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      enqueue_ai_summary_detail_repair_v1: {
+        Args: { p_days?: number; p_limit?: number }
+        Returns: number
       }
       enqueue_ai_summary_repair_v1: {
         Args: { p_limit?: number }
@@ -21055,6 +21145,10 @@ export type Database = {
       undo_episode_enrichment_item_v1: {
         Args: { p_episode: string; p_token: string }
         Returns: Json
+      }
+      undo_episode_summary_detail_repair_v1: {
+        Args: { p_episode_id: string }
+        Returns: string
       }
       undo_explicit_publisher_guest_labels_v1: {
         Args: {

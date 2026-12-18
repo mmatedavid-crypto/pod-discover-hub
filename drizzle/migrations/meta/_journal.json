@@ -1604,6 +1604,13 @@
       "when": 1797117752425,
       "tag": "0228_trendradar_enrollment_index_applied_marker",
       "breakpoints": true
+    },
+    {
+      "idx": 229,
+      "version": "7",
+      "when": 1797630626019,
+      "tag": "0229_ai_summary_detail_repair",
+      "breakpoints": true
     }
   ]
 }

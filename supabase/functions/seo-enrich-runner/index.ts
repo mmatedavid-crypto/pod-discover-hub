@@ -6,6 +6,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // - Writes seo_title/seo_description (and ai_summary for episodes).
 // - Never overwrites title or description.
 import { normalizeSummary } from "../_shared/summary-text.ts";
+import { DETAIL_REPAIR_PROMPT_SUFFIX, judgeDetailRepair, type DetailRepairSource } from "../_shared/summary-detail-repair.ts";
 import { NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
@@ -212,6 +213,11 @@ Deno.serve(async (req) => {
             const inp = (await loadDerivationInputs(admin, [job.target_id])).get(String(job.target_id));
             const v4 = inp && inp.method.startsWith("deterministic_v4") ? inp : null;
             (e as any).clean_text = v4?.text || null;
+            // Source a detail repair is checked against: exactly what goes into this prompt's facts.
+            (job as any).__detail_src = {
+              title: String((e as any).display_title || (e as any).title || ""), podcast: podName,
+              hosts: podHosts, cleanText: v4?.text || "",
+            } satisfies DetailRepairSource;
             (job as any).__prov = seoInputProvenance({ transcript, cleanText: v4?.text, cleanHash: v4?.hash, cleanMethod: v4?.method, description: (e as any).description });
             if (job.result?.summary_repair && ((job as any).__has_transcript || String((e as any).clean_text || "").trim().length < 80)) {
               // A summary repair never takes a normal-writer fallback and never runs on transcript input:
@@ -283,6 +289,7 @@ Deno.serve(async (req) => {
             }
 
             prompt = episodeUserPrompt(e as any, podName, podLanguage, podHosts, transcript);
+            if (job.result?.summary_repair?.mode === "detail") prompt += DETAIL_REPAIR_PROMPT_SUFFIX;
           }
         }
         // No paid call for a result that could not become current: a newer SEO result for
@@ -465,7 +472,21 @@ Deno.serve(async (req) => {
           // written only to episodes without entity extraction (evidence entities kept).
           const prov = (job as any).__prov as SeoInputProvenance | null;
           const repairExpected = (job as any).__repair_expected as string | undefined;
-          const { data: applied, error: applyErr } = repairExpected != null
+          // Detail repair (generic summary → names what the source names): written only when the text
+          // check against the stored source passes; otherwise the stored summary stays as it is.
+          const detailMode = repairExpected != null && job.result?.summary_repair?.mode === "detail";
+          const detailSrc = (job as any).__detail_src as DetailRepairSource | undefined;
+          const detailVerdict = !detailMode ? null
+            : detailSrc ? judgeDetailRepair(repairExpected!, ai_summary, detailSrc) : { ok: false as const, reason: "no_source" };
+          (job as any).__detail_verdict = detailVerdict;
+          const { data: applied, error: applyErr } = detailVerdict && !detailVerdict.ok
+            ? { data: `skip_gate_${detailVerdict.reason}`, error: null }
+            : detailMode
+            ? await admin.rpc("apply_episode_summary_detail_repair_v1", {
+              p_episode_id: job.target_id, p_job_id: job.id, p_used_hash: seoUsedCleanHash(prov),
+              p_expected: repairExpected, p_new: ai_summary,
+            })
+            : repairExpected != null
             // Summary repair writes the summary only (expected-text + clean-text version CAS, backup kept).
             ? await admin.rpc("apply_episode_summary_repair_v1", {
               p_episode_id: job.target_id, p_job_id: job.id, p_used_hash: seoUsedCleanHash(prov),
@@ -503,7 +524,7 @@ Deno.serve(async (req) => {
           status: "done",
           completed_at: new Date().toISOString(),
           model, cost_usd: cost, input_tokens: inTok, output_tokens: outTok,
-          result: { ...job.result, parsed, input_provenance: (job as any).__prov ?? job.result?.input_provenance ?? null, applied: (job as any).__applied ?? null },
+          result: { ...job.result, parsed, input_provenance: (job as any).__prov ?? job.result?.input_provenance ?? null, applied: (job as any).__applied ?? null, ...((job as any).__detail_verdict ? { detail_verdict: (job as any).__detail_verdict } : {}) },
           last_error: (job as any).__applied === "superseded" ? "superseded_by_newer_version"
             : (job as any).__repair_expected != null && String((job as any).__applied).startsWith("skip") ? `summary_repair_${(job as any).__applied}` : null,
         }).eq("id", job.id);
