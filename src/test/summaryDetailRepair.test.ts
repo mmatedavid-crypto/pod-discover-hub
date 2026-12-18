@@ -46,6 +46,13 @@ describe("detail repair of a generic summary", () => {
     expect(judgeDetailRepair(oldSummary, dropped, src)).toMatchObject({ ok: false, reason: "lost_name" });
   });
 
+  it("rejects a rewrite that drops the host the stored summary named", () => {
+    const hosted = { ...src, hosts: ["Leindler Milán"] };
+    const oldHosted = oldSummary + " A műsort Leindler Milán vezeti.";
+    expect(judgeDetailRepair(oldHosted, good, hosted)).toMatchObject({ ok: false, reason: "lost_name" });
+    expect(judgeDetailRepair(oldHosted, good + " A műsort Leindler Milán vezeti.", hosted).ok).toBe(true);
+  });
+
   it("rejects cut, too short and unchanged texts", () => {
     expect(judgeDetailRepair(oldSummary, good.slice(0, 220) + "…", src)).toMatchObject({ ok: false, reason: "incomplete" });
     expect(judgeDetailRepair(oldSummary, "Rövid szöveg.", src)).toMatchObject({ ok: false, reason: "length" });

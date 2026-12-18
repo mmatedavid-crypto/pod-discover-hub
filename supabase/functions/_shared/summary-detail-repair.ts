@@ -112,7 +112,9 @@ export function judgeDetailRepair(oldSummary: string, newSummary: string, src: D
   const newWords = wordSet(neu);
   const oldCov = srcNames.filter((s) => has(oldWords, s));
   const newCov = srcNames.filter((s) => has(newWords, s));
-  const lost = oldCov.find((s) => !has(newWords, s));
+  // A host the stored summary named must stay named, even though host names are not counted as gains.
+  const hostNames = namedItems((src.hosts || []).join(". ")).names;
+  const lost = oldCov.find((s) => !has(newWords, s)) ?? hostNames.find((s) => has(oldWords, s) && !has(newWords, s));
   if (lost) return { ok: false, reason: "lost_name", detail: lost };
   if (newCov.length < oldCov.length + 2) return { ok: false, reason: "not_more_specific", detail: `${oldCov.length}->${newCov.length}` };
   return { ok: true, gained: newCov.length - oldCov.length, oldCovered: oldCov.length, newCovered: newCov.length };
