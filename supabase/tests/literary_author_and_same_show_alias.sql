@@ -5,9 +5,9 @@
 DO $t$
 DECLARE
   show uuid := '6f43ae8a-ff84-4617-b9d2-c8ec73c9d8e3';
-  api text := '{"role":"service_role"}';
+  api text := '{}';
   hu text := 'Ebben az adásban a szerző vendégként hosszan mesél a saját könyvéről és annak keletkezéséről.';
-  e record; plain record; other record; pair record; mp record; x record; cross record;
+  e record; plain record; other record; pair record; mp record; x record; other_show_link record;
   n int; n2 int; r text; stranger uuid; ev jsonb;
 BEGIN
   -- ---------- 1) lock rule ----------
@@ -112,7 +112,7 @@ BEGIN
   ASSERT EXISTS (SELECT 1 FROM person_episode_mentions WHERE person_id = pair.person_id AND episode_id = pair.episode_id AND validation_source = 'manual_test'), 'T5 reviewed row for the same pair is accepted';
   SELECT pe.id INTO stranger FROM people pe
    WHERE pe.is_public AND NOT EXISTS (SELECT 1 FROM person_episode_mentions m WHERE m.person_id = pe.id AND m.episode_id = pair.episode_id)
-     AND NOT EXISTS (SELECT 1 FROM person_identity_merge_rules r WHERE r.alias_person_id = pe.id)
+     AND NOT EXISTS (SELECT 1 FROM person_identity_merge_rules r WHERE r.source_person_id = pe.id)
    ORDER BY pe.id LIMIT 1;
   INSERT INTO person_episode_mentions (person_id, episode_id, podcast_id, mention_type, role_type, confidence, source, relevance_status)
     VALUES (stranger, pair.episode_id, pair.podcast_id, 'mentioned', 'mention', 0.7, 'ai_summary', 'pending');
@@ -143,13 +143,13 @@ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM public.resolve_podcast_redirect_v1('aludj-el-szepen', mp.ae_slug, 2025, 1)), 'T6 archive URL is not an episode alias';
   ASSERT NOT EXISTS (SELECT 1 FROM public.resolve_podcast_redirect_v1('portfolio', mp.ae_slug)), 'T6 alias of one show does not redirect on another';
   -- cross-show logic unchanged
-  SELECT m.alias_podcast_slug, m.alias_episode_slug, m.canonical_podcast_slug, m.canonical_episode_slug INTO cross
+  SELECT m.alias_podcast_slug, m.alias_episode_slug, m.canonical_podcast_slug, m.canonical_episode_slug INTO other_show_link
     FROM episode_canonical_mappings m JOIN podcast_canonical_mappings pm ON pm.alias_podcast_id = m.alias_podcast_id AND pm.status = 'active'
    WHERE m.status = 'active' AND m.alias_podcast_id <> m.canonical_podcast_id ORDER BY m.alias_episode_id LIMIT 1;
-  IF cross.alias_podcast_slug IS NOT NULL THEN
-    SELECT * INTO x FROM public.resolve_podcast_redirect_v1(cross.alias_podcast_slug, cross.alias_episode_slug);
-    ASSERT x.reason = 'duplicate_episode_alias' AND x.redirect_path = '/podcast/' || cross.canonical_podcast_slug || '/' || cross.canonical_episode_slug, 'T6 cross-show episode alias unchanged';
-    SELECT * INTO x FROM public.resolve_podcast_redirect_v1(cross.alias_podcast_slug);
+  IF other_show_link.alias_podcast_slug IS NOT NULL THEN
+    SELECT * INTO x FROM public.resolve_podcast_redirect_v1(other_show_link.alias_podcast_slug, other_show_link.alias_episode_slug);
+    ASSERT x.reason = 'duplicate_episode_alias' AND x.redirect_path = '/podcast/' || other_show_link.canonical_podcast_slug || '/' || other_show_link.canonical_episode_slug, 'T6 cross-show episode alias unchanged';
+    SELECT * INTO x FROM public.resolve_podcast_redirect_v1(other_show_link.alias_podcast_slug);
     ASSERT x.reason = 'duplicate_show_alias', 'T6 cross-show show alias unchanged';
   END IF;
   -- a reverted mapping no longer redirects
