@@ -18760,6 +18760,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      episode_editorial_author_locked_v1: {
+        Args: { p_evidence: Json; p_guid: string; p_title: string }
+        Returns: boolean
+      }
       episode_enrichment_allowed_v1: {
         Args: { p_require_enabled?: boolean }
         Returns: boolean

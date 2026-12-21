@@ -9,6 +9,7 @@ import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { filterHosts } from "../_shared/seo-prompt.ts";
 import { loadDerivationInputs, markDerivation } from "../_shared/derivation-state.ts";
 import { runLog } from "../_shared/runner-run-log.ts";
+import { literaryFallbackFields, LITERARY_AUTHOR_TITLE_SOURCE } from "../_shared/literary-author-title.ts";
 import { canonicalizeHungarianPersonName } from "../_shared/hu-person-name.ts";
 import {
   callGeminiOpenAI,
@@ -313,6 +314,22 @@ Deno.serve(async (req) => {
         const desc = String(cleanedText || ep.ai_summary || ep.description || "").replace(/\s+/g, " ").trim().slice(0, 2500);
         const podName = ep.podcasts?.display_title || ep.podcasts?.title || "";
         const podHosts: string[] = Array.isArray(ep.podcasts?.hosts) ? ep.podcasts.hosts : [];
+
+        // Literary "author: work" episodes (allowlisted reading shows): no model call. The name in
+        // the title is the author of the work, never a speaker, guest or host.
+        const literary = literaryFallbackFields(ep, podName);
+        if (literary) {
+          await persistEntities(ep, {
+            people: [], mentioned: literary.mentioned,
+            entity_extraction_evidence: {
+              version: 5, source: LITERARY_AUTHOR_TITLE_SOURCE, person_mentions: literary.person_mentions, organizations: [],
+              author: literary.author, work: literary.work,
+              extracted_at: new Date().toISOString(), clean_hash: ep.__clean_hash || null,
+            },
+          }, "done");
+          succeeded++;
+          return;
+        }
 
         // Input validation gate — skip + audit instead of calling Gemini.
         const skipReason = validateAiInput(desc, { minChars: 60 });

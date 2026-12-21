@@ -77,7 +77,10 @@ function isSafeHostPerson(p: any): boolean {
 // to abort the whole list, which rendered as "ennek a podcastnak nincs epizódja".
 async function fetchAllEpisodes(podcastId: string): Promise<{ rows: any[]; failed: boolean }> {
   const PAGE = 300;
-  const SELECT = "id,title,display_title,slug,published_at,is_prefetch_placeholder,ai_summary,summary,description,audio_url,audio_health_status,audio_manual_override,image_url,episode_url,spotify_url,apple_url,youtube_url,topics,people,companies,tickers,ingredients";
+  const SELECT = "id,title,display_title,slug,published_at,is_prefetch_placeholder,ai_summary,summary,description,audio_url,audio_health_status,audio_manual_override,image_url,episode_url,spotify_url,apple_url,youtube_url,topics,people,companies,tickers,ingredients"
+    // Same-show duplicate aliases come back flagged in the same request and are skipped below;
+    // their old URLs redirect to the kept episode (resolve_podcast_redirect_v1).
+    + ",alias_map:episode_canonical_mappings!episode_canonical_mappings_alias_episode_id_fkey(status)";
   let from = 0;
   const all: any[] = [];
   const nowMs = Date.now();
@@ -95,6 +98,7 @@ async function fetchAllEpisodes(podcastId: string): Promise<{ rows: any[]; faile
     if (!data) return { rows: all, failed: all.length === 0 };
     for (const row of data) {
       if (row.is_prefetch_placeholder === true) continue;
+      if (row.alias_map?.status === "active") continue;
       if (row.published_at) {
         const ts = Date.parse(row.published_at);
         if (Number.isFinite(ts) && ts > nowMs) continue;

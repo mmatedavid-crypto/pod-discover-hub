@@ -463,7 +463,8 @@ Deno.serve(async (req) => {
           const agg = personAgg.get(pid)!;
           agg.maxConfidence = Math.max(agg.maxConfidence, conf);
           if (e.published_at && (!agg.latest || e.published_at > agg.latest)) agg.latest = e.published_at;
-          const mentionType = evidence?.role === "subject" ? "subject" : "mentioned";
+          // "author" = author of the work read in the episode (literary shows): a mention, never a participant.
+          const mentionType = evidence?.role === "subject" ? "subject" : evidence?.role === "author" ? "author" : "mentioned";
           agg.mentions.push({
             episode_id: e.id,
             podcast_id: pod.id,

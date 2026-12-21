@@ -13,6 +13,7 @@ import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { SYSTEM_PROMPT, PODCAST_SEO_TOOL, EPISODE_SEO_TOOL, podcastUserPrompt, episodeUserPrompt, filterHosts } from "../_shared/seo-prompt.ts";
 import { chatTokenCostUsd } from "../_shared/ai-pricing.ts";
 import { assertHungarianPublicFields, isHungarianish } from "../_shared/hu-language-guard.ts";
+import { literaryFallbackFields } from "../_shared/literary-author-title.ts";
 import { callLovableAI } from "../_shared/lovable-ai.ts";
 import { activeDerivationCatchup, loadDerivationInputs, markDerivation, persistSeoJobFailure, prebuiltPromptDecision, seoInputProvenance, seoPrimary, seoUsedCleanHash, terminalSeoFailureMark, type SeoInputProvenance } from "../_shared/derivation-state.ts";
 import { runLog } from "../_shared/runner-run-log.ts";
@@ -343,26 +344,48 @@ Deno.serve(async (req) => {
             }
           }
         }
+        // Literary "author: work" episodes (allowlisted reading shows): no model call. The title only
+        // names the author of the work, so the public text is the publisher's own title/description
+        // and no speaker is derived. Checked on the live row, so pre-built prompts are covered too.
+        let literary: ReturnType<typeof literaryFallbackFields> = null;
+        if (!isPodcast) {
+          const { data: le } = await admin.from("episodes")
+            .select("podcast_id,title,description,podcasts!inner(title,display_title)").eq("id", job.target_id).maybeSingle();
+          literary = le ? literaryFallbackFields(le as any, (le as any).podcasts?.display_title || (le as any).podcasts?.title || "") : null;
+          if (literary && job.result?.summary_repair) {
+            // A summary repair asks the model to rewrite; on these episodes the source text stands.
+            await admin.from("ai_enrichment_jobs").update({
+              status: "done", completed_at: new Date().toISOString(), cost_usd: 0, locked_until: null,
+              last_error: "summary_repair_skip_literary_author_title_no_ai_call",
+            }).eq("id", job.id);
+            skipped++;
+            return;
+          }
+        }
         const tool = isPodcast ? PODCAST_SEO_TOOL : EPISODE_SEO_TOOL;
         const toolName = isPodcast ? "podcast_seo" : "episode_seo";
-        let ai = await callAI(model, [
+        let ai: any = literary ? { usage: {}, choices: [] } : await callAI(model, [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: prompt },
         ], [tool], toolName, job.target_id, job.kind);
         let usage = ai.usage || {};
         let inTok = Number(usage.prompt_tokens || 0);
         let outTok = Number(usage.completion_tokens || 0) + Number(usage.completion_tokens_details?.reasoning_tokens || 0);
-        let cost = chatTokenCostUsd(model, inTok, outTok);
+        let cost = literary ? 0 : chatTokenCostUsd(model, inTok, outTok);
 
         let args = ai.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-        let parsed = args ? JSON.parse(args) : null;
+        let parsed = literary
+          ? { seo_title: literary.seo_title, seo_description: literary.seo_description, ai_summary: literary.ai_summary,
+              people: [], mentioned: literary.mentioned, companies: [], tickers: [], topics: [], detected_language: "hu",
+              deterministic: "literary_author_title_v1" }
+          : args ? JSON.parse(args) : null;
         if (!parsed) throw new Error("no_tool_call");
 
         // HU language guard: when the source is Hungarian but the model leaked English
         // (sometimes happens with flash-lite), retry once with explicit Hungarian reinforcement.
         // Looks at podcast.language (episodes inherit). If still not Hungarian after retry,
         // we fail the job (don't write English output to the DB).
-        {
+        if (!literary) {
           const { data: langTarget } = isPodcast
             ? await admin.from("podcasts").select("language,language_decision").eq("id", job.target_id).maybeSingle()
             : await admin.from("episodes").select("podcasts!inner(language,language_decision)").eq("id", job.target_id).maybeSingle();
@@ -454,7 +477,8 @@ Deno.serve(async (req) => {
           }
           (job as any).__candidate = { seo_title, seo_description, ai_summary };
           // A summary repair writes only the summary, so only the summary is language-checked.
-          assertHungarianPublicFields(job.result?.summary_repair ? { ai_summary } : { seo_title, seo_description, ai_summary });
+          // Publisher text is not generated prose: the database language check still applies on write.
+          if (!literary) assertHungarianPublicFields(job.result?.summary_repair ? { ai_summary } : { seo_title, seo_description, ai_summary });
           const people = filterHosts(cleanArr(parsed.people), epHosts);
           const mentioned = filterHosts(cleanArr(parsed.mentioned), epHosts);
           const companies = cleanArr(parsed.companies);

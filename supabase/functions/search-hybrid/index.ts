@@ -49,7 +49,25 @@ function isTrustedAgentSearch(req: Request): boolean {
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
 
 const EPISODE_SELECT =
-  "id,title,display_title,slug,image_url,published_at,summary,description,ai_summary,topics,people,companies,tickers,ingredients,audio_url,podcast_id,podcasts!inner(slug,title,display_title,image_url,category,podiverzum_rank,rank_label,rss_status,language,language_decision)";
+  "id,title,display_title,slug,image_url,published_at,summary,description,ai_summary,topics,people,companies,tickers,ingredients,audio_url,podcast_id,podcasts!inner(slug,title,display_title,image_url,category,podiverzum_rank,rank_label,rss_status,language,language_decision)"
+  // Same-show duplicate marker, read with the hydration itself (no extra request).
+  + ",alias_map:episode_canonical_mappings!episode_canonical_mappings_alias_episode_id_fkey(status,alias_podcast_id,canonical_podcast_id)";
+
+/** True for a row that is an active duplicate alias of another episode of the SAME show (hidden from results). */
+function isSameShowAlias(e: any): boolean {
+  const m = Array.isArray(e?.alias_map) ? e.alias_map[0] : e?.alias_map;
+  return !!m && m.status === "active" && !!m.alias_podcast_id && m.alias_podcast_id === m.canonical_podcast_id;
+}
+/** Drops same-show aliases and the marker field itself. */
+function visibleEpisodes<T>(rows: T[] | null | undefined): T[] {
+  const out: T[] = [];
+  for (const r of rows || []) {
+    if (isSameShowAlias(r)) continue;
+    if (r && typeof r === "object") delete (r as any).alias_map;
+    out.push(r);
+  }
+  return out;
+}
 
 function isAcceptedHungarianPodcast(p: any): boolean {
   if (!p) return false;
@@ -578,7 +596,7 @@ async function resolvePodcastPin(supa: ReturnType<typeof createClient>, q: strin
       .order("published_at", { ascending: false, nullsFirst: false }).limit(Math.max(8, Math.min(30, limit))),
   ]);
   if (!isAcceptedHungarianPodcast(pinMeta)) return null;
-  const episodes = (pinEps || []).filter((e: any) => {
+  const episodes = visibleEpisodes(pinEps as any[]).filter((e: any) => {
     return isAcceptedHungarianPodcast(e.podcasts);
   });
   return {
@@ -1096,7 +1114,7 @@ async function runExactPhraseSearch(supa: any, parsed: ExactPhraseQuery, limit: 
   let eps: any[] = [];
   if (ids.length) {
     const hyd = await timed("exact_hydrate", supa.from("episodes").select(EPISODE_SELECT).in("id", ids), 4000);
-    eps = ((hyd as any)?.data || []) as any[];
+    eps = visibleEpisodes(((hyd as any)?.data || []) as any[]);
   }
   let dropped = 0;
   const verified = eps
@@ -1435,6 +1453,7 @@ Deno.serve(async (req) => {
                 .eq("podcasts.language_decision", "accept_hungarian").in("id", ids))),
           );
           for (const result of hydrated) for (const row of result?.data || []) if (row?.id) episodesById.set(row.id, row);
+          for (const [id, row] of [...episodesById]) if (isSameShowAlias(row)) episodesById.delete(id); else delete (row as any).alias_map;
           const pool = [...episodesById.values()]
             .filter((e) => isAcceptedHungarianPodcast(e.podcasts))
             .sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0) || String(a.id).localeCompare(String(b.id)));
@@ -2300,10 +2319,11 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ episodes: [], understanding, timing: { embed_ms: tEmb, rpc_ms: tRpc, total_ms: Date.now() - t0 }, semantic: !!q_embedding, cache_hit: cacheHit, must_gate: mustGateApplied, must_gate_relaxed: mustGateRelaxed, must_gate_dropped: mustGateDropped, confidence_band: "low", rare_tokens: rareTokens, catalog_anchors: catalogAnchors, person_pin: earlyPersonPin || undefined, organization_pin: earlyOrganizationPin || undefined, topic_pin: earlyTopicPin || undefined, anchor_episode_matches: anchorEpisodeMatches, anchor_episode_candidates: anchorEpisodeCandidates, natural_question: naturalQuestion.isQuestion ? naturalQuestion : undefined, natural_question_fallback: naturalQuestionFallback, degraded_for_latency: degradedForLatency, soft_budget_ms: softBudgetMs }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    const { data: eps, error: eErr } = await supa.from("episodes").select(EPISODE_SELECT).in("id", ids);
+    const { data: epsRaw, error: eErr } = await supa.from("episodes").select(EPISODE_SELECT).in("id", ids);
     if (eErr) {
       return new Response(JSON.stringify({ error: eErr.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
+    const eps = visibleEpisodes(epsRaw as any[]);
 
     const orderMap = new Map<string, number>();
     (rows as any[]).forEach((r, i) => orderMap.set(r.episode_id, i));

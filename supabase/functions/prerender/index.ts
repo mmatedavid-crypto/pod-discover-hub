@@ -18,7 +18,7 @@ import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
-import { formatPersonPage } from "../_shared/person-page-copy.ts";
+import { formatPersonPage, isVerifiedAuthorLink } from "../_shared/person-page-copy.ts";
 import { categoryHeading, categoryIntro, categoryMetaDescription, categoryTitle } from "../_shared/category-copy.ts";
 import { CATEGORY_HUB_INTRO, DISCOVERY_LINKS, HOME_DESCRIPTION, HOME_INTRO, discoveryCategories } from "../_shared/discovery-navigation.ts";
 import { hetiLookupWindow, hetiSlug, isLiveHetiPost, isoWeek, parseHetiSlug, resolveHetiSlug } from "../_shared/heti-editorial.ts";
@@ -722,6 +722,10 @@ ${evergreenItems.length ? `<section><h2>Időtálló epizódok</h2><ul>${renderIt
   );
 }
 
+// Embedded anti-join: with `.eq("alias_map.status","active").is("alias_map", null)` a list
+// drops episodes that are an active duplicate alias, without a second request.
+const EPISODE_ALIAS_ANTIJOIN = "alias_map:episode_canonical_mappings!episode_canonical_mappings_alias_episode_id_fkey()";
+
 async function resolvePodcastAliasRedirect(
   supabase: ReturnType<typeof createClient>,
   podcastSlug: string,
@@ -767,16 +771,20 @@ async function buildPodcast(
   const [{ data: epData }, { count: totalEpisodeCount }, { data: yearRowsData }, hostNamesForSeo] = await Promise.all([
     supabase
       .from("episodes")
-      .select("id, title, display_title, slug, published_at, ai_summary, summary, description, companies, people, topics")
+      // Same-show duplicate aliases (active episode_canonical_mappings) are left out in this same
+      // request (anti-join on the alias FK); their old URLs redirect via resolve_podcast_redirect_v1.
+      .select(`id, title, display_title, slug, published_at, ai_summary, summary, description, companies, people, topics, ${EPISODE_ALIAS_ANTIJOIN}`)
       .eq("podcast_id", pod.id)
+      .eq("alias_map.status", "active").is("alias_map", null)
       .or("is_prefetch_placeholder.is.null,is_prefetch_placeholder.eq.false")
       .or(`published_at.is.null,published_at.lte.${nowIso}`)
       .order("published_at", { ascending: false, nullsFirst: false })
       .limit(50),
     supabase
       .from("episodes")
-      .select("id", { count: "exact", head: true })
+      .select(`id, ${EPISODE_ALIAS_ANTIJOIN}`, { count: "exact", head: true })
       .eq("podcast_id", pod.id)
+      .eq("alias_map.status", "active").is("alias_map", null)
       .or("is_prefetch_placeholder.is.null,is_prefetch_placeholder.eq.false")
       .or(`published_at.is.null,published_at.lte.${nowIso}`),
     (supabase as any).rpc("get_podcast_archive_years_v1", {
@@ -1688,6 +1696,8 @@ async function buildPerson(
     .map((r) => ({
       id: r.id, title: r.title, display_title: r.display_title, slug: r.slug,
       published_at: r.published_at, ai_summary: r.ai_summary, mention_role: r.role_type,
+      // Same rule as the visitor page: verified authorship is labelled "Szerző".
+      author: isVerifiedAuthorLink(r),
       podcast: { title: r.podcast_title, display_title: r.podcast_display_title, slug: r.podcast_slug, image_url: r.podcast_image_url },
     }))
     .filter((e) => e.slug && e.podcast.slug)
@@ -1730,7 +1740,10 @@ async function buildPerson(
   const trustedIdentity = hasTrustedPersonIdentity(person);
   const safeImage = safePersonImageForPrerender(person);
   const epCount = totalEpisodes;
-  const relation = !historicalWithoutEvidence && eps.some((e) => e.mention_role === "participant")
+  // Only verified authorship: the works are heard, never "X hallható" / guest / host.
+  const onlyAuthorWorks = eps.length > 0 && eps.every((e) => e.author);
+  const relation = onlyAuthorWorks ? "művei hallhatók"
+    : !historicalWithoutEvidence && eps.some((e) => e.mention_role === "participant")
     ? "hallható"
     : "kapcsolódik";
   const desc = copy.description;
@@ -1746,7 +1759,7 @@ async function buildPerson(
     const u = `${SITE}/podcast/${e.podcast.slug}/${e.slug}`;
     const s = truncate(stripHtml(e.ai_summary), 220);
     const d = huDate(e.published_at);
-    return `<li><a href="${u}"><strong>${esc(e.display_title || e.title)}</strong></a> — <em>${esc(e.podcast.display_title || e.podcast.title)}</em>${d ? ` (${d})` : ""}${s ? `<p>${esc(s)}</p>` : ""}</li>`;
+    return `<li><a href="${u}"><strong>${esc(e.display_title || e.title)}</strong></a> — <em>${esc(e.podcast.display_title || e.podcast.title)}</em>${d ? ` (${d})` : ""}${e.author ? " — <strong>Szerző</strong>" : ""}${s ? `<p>${esc(s)}</p>` : ""}</li>`;
   }).join("");
 
   // Shows this person appears in → person page links down to show pages.

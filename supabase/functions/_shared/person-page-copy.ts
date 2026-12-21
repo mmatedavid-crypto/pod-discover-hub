@@ -20,6 +20,13 @@ export interface PersonPageCopyInput {
   episodes: PersonPageEvidence[];
 }
 
+/**
+ * A reviewed link whose only claim is that the person WROTE the work heard in the episode
+ * (literary reading shows). Not a guest, host or speaker, and the episode is not about the person.
+ */
+export const isVerifiedAuthorLink = (e: Pick<PersonPageEvidence, "mention_type" | "role_type" | "verified"> | null | undefined): boolean =>
+  !!e && e.verified === true && e.mention_type === "author" && e.role_type !== "participant" && e.role_type !== "subject";
+
 const plain = (value: unknown) => String(value ?? "").replace(/<[^>]*>/g, " ")
   .replace(/https?:\/\/\S+/g, "").replace(/&(?:nbsp|amp|quot|#\d+);/g, " ")
   .replace(/\s+/g, " ").trim();
@@ -41,6 +48,7 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   const verified = sample.filter(e => e.verified === true);
   const roles = new Set(verified.map(e => {
     if (e.role_type === "subject" || (input.historical && e.role_type === "participant" && e.mention_type !== "archival_source")) return "subject";
+    if (isVerifiedAuthorLink(e)) return "author";
     if (e.role_type !== "participant") return "mention";
     if (e.mention_type === "host") return "host";
     if (["guest", "interviewee"].includes(e.mention_type || "")) return "guest";
@@ -67,7 +75,7 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   const show = shows[0] || "";
   // Both SEO writers cap titles at 60 characters. Fit whole phrases within
   // their 47-character head budget rather than leaving a dangling “és”.
-  const candidates = relation === "subject" ? [show] : [context, topics[0], show];
+  const candidates = relation === "subject" || relation === "author" ? [show] : [context, topics[0], show];
   const specific = candidates.find(value => value && `${name} – ${value}`.length <= 47) || "";
   // Context describes the linked programmes, never the person's expertise.
   // Keep personal names unchanged; Hungarian name suffixes cannot be guessed safely.
@@ -81,6 +89,8 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   else if (relation === "unverified") lead = `${name} neve szerepel a katalógus találataiban; ezek még nem igazolt személykapcsolatok.`;
   else if (relation === "subject") lead = `A kapcsolódó adásokban róla beszélnek: ${name}.`;
   else if (relation === "mention") lead = `A kapcsolódó adásokban megemlítik: ${name}.`;
+  // Only authorship is verified: the works are heard, the person is not (never "hallható", guest or host).
+  else if (relation === "author") lead = `${name} szerzőként szerepel a Podiverzumon: a kapcsolódó adásokban a művei hallhatók, felolvasva vagy előadva.`;
   else {
     const clauses: string[] = [];
     if (roles.has("guest")) clauses.push(`vendégként${relation === "mixed" ? " is" : ""} megszólal`);
@@ -89,6 +99,7 @@ export function formatPersonPage(input: PersonPageCopyInput) {
     lead = clauses.length ? `${name} ${clauses.join(", illetve ")}` : `${name}:`;
     if (roles.has("subject")) lead += `${clauses.length ? "; más adásokban" : " a kapcsolódó adásokban"} róla beszélnek`;
     if (roles.has("mention")) lead += `${clauses.length || roles.has("subject") ? "; más adásokban" : " a kapcsolódó adásokban"} megemlítik`;
+    if (roles.has("author")) lead += `${clauses.length || roles.has("subject") || roles.has("mention") ? "; más adásokban" : " a kapcsolódó adásokban"} szerzőként a művei hallhatók`;
     lead += ".";
   }
   const detail = context ? `Témák: ${context}.` : "";

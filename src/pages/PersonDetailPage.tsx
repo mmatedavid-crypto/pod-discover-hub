@@ -14,7 +14,7 @@ import { matchesEntitySlug } from "@/lib/entity";
 import { snippet } from "@/lib/text";
 import { isUsefulPersonIdentityLabel } from "@/components/PersonCard";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
-import { formatPersonPage } from "../../supabase/functions/_shared/person-page-copy";
+import { formatPersonPage, isVerifiedAuthorLink } from "../../supabase/functions/_shared/person-page-copy";
 
 interface Person {
   id: string; name: string; slug: string;
@@ -121,7 +121,7 @@ export default function PersonDetailPage() {
   const { slug = "" } = useParams();
   const decodedSlug = useMemo(() => decodeURIComponent(slug), [slug]);
   const [person, setPerson] = useState<Person | null>(null);
-  const [eps, setEps] = useState<(EpisodeLite & { mention_type?: string; role_type?: string })[]>([]);
+  const [eps, setEps] = useState<(EpisodeLite & { mention_type?: string; role_type?: string; verified?: boolean })[]>([]);
   const [related, setRelated] = useState<{ slug: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -301,6 +301,7 @@ export default function PersonDetailPage() {
         mention_type: row.mention_type,
         // A name match is not a verified identity: only reviewed links keep participant/subject.
         role_type: row.role_type,
+        verified: row.verified === true,
       }));
       setEps(epList.sort(compareByScore) as any);
 
@@ -421,8 +422,10 @@ export default function PersonDetailPage() {
           ...rawParticipants.filter(e => e.mention_type !== "archival_source"),
         ]
       : subjectsBase;
-    const mentions = eps.filter(e => e.role_type === "mention");
-    return { participants, subjects, mentions, archival };
+    // Verified authorship (the person's work is read in the episode) is its own group: "Szerző".
+    const authorWorks = eps.filter(e => isVerifiedAuthorLink(e));
+    const mentions = eps.filter(e => e.role_type === "mention" && !isVerifiedAuthorLink(e));
+    return { participants, subjects, mentions, archival, authorWorks };
   }, [eps, isHistorical]);
 
   const last30 = useMemo(() => {
@@ -437,7 +440,9 @@ export default function PersonDetailPage() {
   const hasSubjects = segments.subjects.length > 0;
   const hasMentions = segments.mentions.length > 0;
   const hasArchivalSection = segments.archival.length > 0;
-  const distinctSections = [hasParticipants, hasSubjects, hasMentions, hasArchivalSection].filter(Boolean).length;
+  const hasAuthorWorks = segments.authorWorks.length > 0;
+  const onlyAuthorWorks = hasAuthorWorks && segments.authorWorks.length === eps.length;
+  const distinctSections = [hasParticipants, hasSubjects, hasMentions, hasArchivalSection, hasAuthorWorks].filter(Boolean).length;
   const useDistinct = distinctSections >= 2;
   const introText = pageCopy?.intro || personCollectionIntro(person.name, totals.episodes);
   const avatarUrl = isAmbiguousWithoutTrustedIdentity(person)
@@ -568,7 +573,7 @@ export default function PersonDetailPage() {
             </section>
           ))}
 
-        {isHistorical && (
+        {isHistorical && !onlyAuthorWorks && (
           <div className="text-xs text-muted-foreground -mt-6">
             Történelmi / már nem élő személy — az epizódok róla szólnak, illetve megemlítik. A „vendég" vagy „interjúalany" jelölést szándékosan nem használjuk archív forrásbizonyíték nélkül.
           </div>
@@ -603,6 +608,15 @@ export default function PersonDetailPage() {
                 <EpisodeList items={segments.subjects.slice(0, 20)} showEntities />
               </section>
             )}
+            {hasAuthorWorks && (
+              <section>
+                <h2 className="text-xl font-semibold mb-3">Szerző</h2>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Adások, amelyekben {person.name} művei hallhatók.
+                </p>
+                <EpisodeList items={segments.authorWorks.slice(0, 20)} showEntities />
+              </section>
+            )}
             {hasMentions && (
               <section>
                 <h2 className="text-xl font-semibold mb-3">Említések</h2>
@@ -624,12 +638,19 @@ export default function PersonDetailPage() {
           eps.length > 0 && (
             <section>
               <h2 className="text-xl font-semibold mb-3">
-                {isHistorical
+                {onlyAuthorWorks
+                  ? "Szerző"
+                  : isHistorical
                   ? `${person.name} témaként`
                   : dominantRole === "participant" ? "Szereplései és megszólalásai"
                   : dominantRole === "subject" ? "Róla szóló adások"
                   : "Említések"}
               </h2>
+              {onlyAuthorWorks && (
+                <p className="text-xs text-muted-foreground mb-3">
+                  Adások, amelyekben {person.name} művei hallhatók.
+                </p>
+              )}
               <EpisodeList items={eps.slice(0, 30)} showEntities />
             </section>
           )
