@@ -10,7 +10,7 @@ export const DETAIL_REPAIR_PROMPT_SUFFIX =
   "fordulatokat (pl. „szó esik”, „a beszélgetés során”, „körüljárják”). Csak olyan nevet, címet vagy számot írj le, " +
   "amely szó szerint szerepel a bemenetben; semmit ne egészíts ki saját tudásból. A hallgatóknak szóló felhívásokat " +
   "(feliratkozás, megosztás, támogatás, nyereményjáték) hagyd ki. Senkit ne nevezz szakértőnek, elemzőnek vagy más " +
-  "szerepben, ha a bemenet nem így nevezi. Hosszú listából (pl. zenei tracklista) legfeljebb nyolc nevet emelj ki. 3-6 mondat.";
+  "szerepben, ha a bemenet nem így nevezi. Hosszú listából (pl. zenei tracklista) csak a releváns neveket emeld ki.";
 
 /** Role and qualifier words a summary may use only when the source itself uses them. */
 const ROLE_STEMS = ["szakert", "elemzo", "kutato", "professzor", "ujsagiro", "politologus", "kozgazdasz", "pszichologus",

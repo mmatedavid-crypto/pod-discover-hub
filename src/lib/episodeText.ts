@@ -20,13 +20,19 @@ function clean(s?: string | null): string {
   return sanitizeHungarianPublicText(stripHtml(s));
 }
 
+/** Only a public, usable ai_summary can justify a recommendation label. */
+export function publicEpisodeRecommendation(e: EpisodeTextSource): string {
+  return clean(e.ai_summary);
+}
+
 /**
  * Returns the best available description for an episode.
  * Order: ai_summary → clean_text → RSS summary → RSS description.
  */
 export function pickEpisodeDescription(e: EpisodeTextSource, maxLen = 320): string {
+  const recommendation = publicEpisodeRecommendation(e);
+  if (recommendation) return sentenceExcerpt(recommendation, maxLen);
   const candidates = [
-    e.ai_summary,
     e.clean_text ?? e.episode_clean_text?.cleaned_text,
     e.summary,
     e.description,
@@ -43,8 +49,8 @@ export function pickEpisodeDescription(e: EpisodeTextSource, maxLen = 320): stri
  * falls back to an excerpt of the other sources, which are not summaries.
  */
 export function pickEpisodeFullSummary(e: EpisodeTextSource, fallbackLen = 420): string {
-  const full = clean(e.ai_summary);
-  if (full.length >= 20) return full;
+  const full = publicEpisodeRecommendation(e);
+  if (full) return full;
   return pickEpisodeDescription({ ...e, ai_summary: null }, fallbackLen);
 }
 

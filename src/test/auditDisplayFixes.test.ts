@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { formatDurationHu, toIsoDuration } from "@/lib/duration";
 import { entityDisplayLabel } from "@/lib/entity";
 import { getEpisodeUnderstanding } from "@/lib/episodeUnderstanding";
+import { pickEpisodeDescription, pickEpisodeFullSummary } from "@/lib/episodeText";
 import { relativeTime } from "@/lib/freshness";
 
 describe("episode duration display", () => {
@@ -29,6 +30,26 @@ describe("entity labels", () => {
 });
 
 describe("episode understanding headline", () => {
+  it("keeps RSS text without implying an AI recommendation from names or mentions", () => {
+    const source = {
+      summary: "Az Apróföld meséi sorozat egyik ünnepi története hallható.",
+      people: ["Kovács Tamás"],
+      mentioned: ["T. Fiser Ildikó"],
+    };
+    for (const ai_summary of [null, "", "   ", "<p>&nbsp;</p>", "This episode discusses the latest market trends and what investors need to know."]) {
+      const row = { ...source, ai_summary };
+      expect(getEpisodeUnderstanding(row)).toBeNull();
+      expect(pickEpisodeDescription(row)).toBe(source.summary);
+      expect(pickEpisodeFullSummary(row)).toBe(source.summary);
+    }
+  });
+
+  it("keeps short recommendations on the episode page and cards", () => {
+    const row = { ai_summary: "Kié a víz?", description: "Az eredeti leírás ennél lényegesen hosszabb." };
+    expect(pickEpisodeDescription(row)).toBe(row.ai_summary);
+    expect(pickEpisodeFullSummary(row)).toBe(row.ai_summary);
+  });
+
   it("normalises object-shaped people instead of stringifying them", () => {
     const u = getEpisodeUnderstanding({
       people: [{ name: "Friderikusz Sándor" } as unknown as string],

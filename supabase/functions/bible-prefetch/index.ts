@@ -1,8 +1,10 @@
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
+import { isHungarianish } from "../_shared/hu-language-guard.ts";
 // Bible-prefetch: create tomorrow's "N. nap" placeholder episode a few hours before
 // the RSS drops at 01:00 CEST. The placeholder is NOT empty — it contains the day's
-// scripture references, the Great Adventure Timeline period, and a ~400-word AI reflection
-// in Hungarian so Google has substantive content to index for the ~7 hours before audio arrives.
+// reading plan and a separately labelled Podiverzum devotional, never an episode recommendation.
+// Keep that text ONLY in description. fetch-one replaces it with RSS on audio arrival.
+// Both summary columns survive the merge, so they must remain empty before publication.
 //
 // When fetch-rss later runs, it merges the real audio into this same row (see
 // supabase/functions/_shared/fetch-one.ts) so the URL stays stable.
@@ -22,7 +24,6 @@ const cors = {
 const SITE = "https://podiverzum.hu";
 const PODCAST_ID = "b9b62713-d314-4da2-a69a-0b0dd2749df3";
 const PODCAST_SLUG = "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval";
-const HOST_NAME = "Fábry Kornél";
 const SERIES = "Biblia egy év alatt";
 
 // Great Adventure Timeline korszakok — rövid, semleges bevezető mondat mindegyikhez.
@@ -51,20 +52,14 @@ interface PlanRow {
 }
 
 async function generateReflection(plan: PlanRow, apiKey: string): Promise<string> {
-  const prompt = `Írj egy 350–450 szavas magyar nyelvű lelki elmélkedést a katolikus "Biblia egy év alatt" podcast ${plan.day}. napjához.
+  const prompt = `Írj magyarul önálló, katolikus lelki elmélkedést a Podiverzum számára a ${plan.day}. nap olvasási tervéhez.
 
-A mai szentírási olvasmányok: ${plan.readings_display}
+Szentírási helyek: ${plan.readings_display}
 Az üdvösségtörténet korszaka: ${plan.period_hu}
 
-Elvárások:
-- Semleges, szerkesztőségi hangvétel (NEM Fábry Kornél nevében írsz).
-- Ne kezdd megszólítással ("Kedves testvéreim", "Kedves hallgató" stb.).
-- Első bekezdés: mit tartalmaznak a mai olvasmányok — röviden, saját szavakkal, forrás megnevezése nélküli tényleíráshoz közel.
-- Második bekezdés: hogyan illeszkedik ez a "${plan.period_hu}" korszakba és az üdvösségtörténet nagy ívébe.
-- Harmadik bekezdés: egy-két kortárs (2026-os magyar valóságra utaló, de politikamentes) alkalmazás — pl. bizalom, kitartás, megbocsátás, közösség.
-- NE idézd szó szerint a Bibliát (jogi okból). Csak utalj rá.
-- NE használj bullet pointokat vagy címeket. Folyó szöveg, 3 bekezdésben.
-- Ne ígérj hangfájlt, ne említsd hogy "ma este 01:00-kor" — azt máshol írjuk.`;
+A mindennapi élethez kapcsolódó lelki kérdést vagy gondolatot fogalmazz meg, természetes magyar nyelven, megszólítás és cím nélkül.
+Csak az olvasási terv áll rendelkezésedre. Ne idézz, ne meséld el a bibliai szakaszokat, ne írj adásról, beszélgetésről vagy személyek szerepléséről.
+A szöveg a Podiverzum saját gondolatébresztője. Ne tulajdonítsd másnak. Ha a megadott adatok nem elegendők, válaszolj üres szöveggel.`;
 
   const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
@@ -86,31 +81,23 @@ Elvárások:
     throw new Error(`AI gateway ${res.status}: ${t.slice(0, 300)}`);
   }
   const j = await res.json();
-  return String(j?.choices?.[0]?.message?.content || "").trim();
+  const reflection = String(j?.choices?.[0]?.message?.content || "").normalize("NFC").trim();
+  // Refuse claims about the still-unheard recording. No second paid attempt.
+  if (!isHungarianish(reflection) ||
+      /fábry|kornél|püspök|podcast|epizód|műsor|hangfelvétel|elhangz|beszélgetés|(?:^|[^\p{L}])adás|https?:|[<>„”"]/iu.test(reflection)) return "";
+  return reflection;
 }
 
-function buildBody(plan: PlanRow, reflection: string): { html: string; plain: string; seo: string } {
+function buildBody(plan: PlanRow, reflection: string): { html: string; seo: string } {
   const intro = PERIOD_INTRO[plan.period_hu] || "";
+  const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const seo = `${SERIES} · ${plan.day}. nap. Az olvasási terv szakaszai – ${plan.readings_display}.`;
   const html =
-    `<p><strong>${plan.day}. nap – Fábry Kornél napi biblia elmélkedése.</strong> ` +
-    `Hallgasd meg Fábry Kornél püspök atya elmélkedését a mai szentírási szakaszokról, és olvasd el az összefoglalót.</p>` +
-    `<p><strong>Napi olvasmány:</strong> ${plan.readings_display} (Szent István Társulat fordítása szerint).</p>` +
-    `<p><strong>Korszak:</strong> ${plan.period_hu} — ${intro}</p>` +
-    reflection.split(/\n{2,}/).map((p) => `<p>${p.trim()}</p>`).join("") +
-    `<p><em>A "Biblia egy év alatt" podcast napi epizódjait 365 napon át hallgathatod végig — egy évig tartó szentírásolvasás Fábry Kornél püspök atyával.</em></p>`;
-
-  const plain =
-    `${plan.day}. nap – Fábry Kornél napi biblia elmélkedése. Hallgasd meg a püspök atya elmélkedését a mai szentírási szakaszokról.\n\n` +
-    `Napi olvasmány: ${plan.readings_display} (Szent István Társulat fordítása).\n\n` +
-    `Korszak: ${plan.period_hu} — ${intro}\n\n` +
-    reflection +
-    `\n\nA "Biblia egy év alatt" podcast napi epizódjait 365 napon át hallgathatod végig — egy évig tartó szentírásolvasás Fábry Kornél püspök atyával.`;
-
-  const seo =
-    `${plan.day}. nap: ${plan.readings_display}. Hallgasd meg Fábry Kornél napi biblia elmélkedését — ${plan.period_hu} korszak.`
-      .slice(0, 160);
-
-  return { html, plain, seo };
+    `<p><strong>Olvasási terv · ${plan.day}. nap</strong> · ${escape(plan.readings_display)}</p>` +
+    `<p>${escape(plan.period_hu)}${intro ? " — " + escape(intro) : ""}</p>` +
+    (reflection ? "<p><strong>A Podiverzum saját elmélkedése az olvasási tervhez</strong> (MI segítségével készült)</p>" +
+      reflection.split(/\n{2,}/).map((p) => `<p>${escape(p.trim())}</p>`).join("") : "");
+  return { html, seo };
 }
 
 Deno.serve(async (req) => {
@@ -172,14 +159,14 @@ Deno.serve(async (req) => {
     if (!planRow) return json({ ok: false, error: "no_plan_row", nextDay }, 500);
     const plan = planRow as PlanRow;
 
-    // 4) AI reflection.
+    // 4) Separate preview-only devotional from the plan.
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
     if (!apiKey) return json({ ok: false, error: "missing_LOVABLE_API_KEY" }, 500);
     const reflection = await generateReflection(plan, apiKey);
 
     // 5) Compose body.
-    const { html, plain, seo } = buildBody(plan, reflection);
-    const title = `${nextDay}. nap: Fábry Kornél napi biblia elmélkedése — ${plan.readings_display}`;
+    const { html, seo } = buildBody(plan, reflection);
+    const title = `${nextDay}. nap – ${SERIES} · ${plan.readings_display}`;
     const displayTitle = `${nextDay}. nap – ${plan.readings_display}`;
 
     const now = new Date().toISOString();
@@ -189,9 +176,9 @@ Deno.serve(async (req) => {
       display_title: displayTitle,
       slug: dayPrefix,
       description: html,
-      summary: plain,
-      ai_summary: plain,
-      ai_summary_source: "prefetch_bible_plan_v1",
+      summary: null,
+      ai_summary: null,
+      ai_summary_source: null,
       seo_description: seo,
       published_at: now,
       audio_url: null,

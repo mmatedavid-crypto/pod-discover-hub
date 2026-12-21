@@ -146,6 +146,10 @@ Deno.serve(async (req) => {
           .select("id, podcast_id, title, display_title, description")
           .in("podcast_id", slice)
           .is("ai_summary", null)
+          .not("is_prefetch_placeholder", "is", true)
+          // Omitted recommendations are settled. Give newer source material a
+          // chance via the change feed and the separate transcript pass below.
+          .or("ai_enriched_at.is.null,published_at.gte." + new Date(Date.now() - 7 * 86400000).toISOString())
           .order("published_at", { ascending: false, nullsFirst: false })
           .limit(remaining);
         if (eErr) throw eErr;
@@ -198,9 +202,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    // === PASS 3: Transcript-grounded ai_summary regeneration ===
-    // Targets episodes that already have a transcript but whose ai_summary was
-    // (or would be) generated from the short description only. These get a new
+    // === PASS 3: Transcript-grounded first recommendations only ===
+    // A transcript can supply the missing evidence after an omission. These get a new
     // job with a distinct input_hash so they don't conflict with the older
     // description-based job for the same episode.
     const transcriptRegenLimit = fullPass ? Number(body.max_transcript_regen ?? ctrl.max_transcript_regen_per_run ?? 200) : 0;
@@ -236,6 +239,8 @@ Deno.serve(async (req) => {
             .from("episodes")
             .select("id, podcast_id, title, display_title, description, ai_summary_source, podcasts!inner(id, title, display_title, language, language_decision, hosts, rank_label, rss_status, shadow_rank_components, full_backfill_completed_at)")
             .in("id", slice)
+            .not("is_prefetch_placeholder", "is", true)
+            .is("ai_summary", null)
             .eq("podcasts.language_decision", "accept_hungarian");
           if (eErr) { transcriptUpsertErr = eErr.message; break; }
           for (const ep of (eps || [])) {

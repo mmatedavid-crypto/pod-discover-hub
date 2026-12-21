@@ -1,4 +1,5 @@
 import { entityDisplayLabel } from "@/lib/entity";
+import { publicEpisodeRecommendation } from "@/lib/episodeText";
 
 type EpisodeUnderstandingSource = {
   ai_summary?: string | null;
@@ -45,6 +46,9 @@ function arr(value: unknown): unknown[] {
 }
 
 export function getEpisodeUnderstanding(e: EpisodeUnderstandingSource): EpisodeUnderstanding | null {
+  // A publisher description or a list of names is not a Podiverzum recommendation.
+  const recommendation = publicEpisodeRecommendation(e);
+  if (!recommendation) return null;
   // 2026-06-13: A nyers `episodes.topics` mező megbízhatatlan (kevert nyelv, RSS+AI szemét).
   // Az új téma-rendszer (`topic_clusters`) külön JOIN-on érhető el; itt nem hivatkozzuk.
   const topics: string[] = [];
@@ -52,7 +56,7 @@ export function getEpisodeUnderstanding(e: EpisodeUnderstandingSource): EpisodeU
   const companies = takeClean([...arr(e.companies), ...arr(e.organizations)], 3);
   const tickers = takeClean(arr(e.tickers), 2);
   const ingredients = takeClean(arr(e.ingredients), 2);
-  const summaryLen = String(e.ai_summary || e.summary || "").trim().length;
+  const summaryLen = recommendation.length;
   const descriptionLen = String(e.description || "").trim().length;
 
   const chips: UnderstandingChip[] = [
