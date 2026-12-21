@@ -89,8 +89,16 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   else if (relation === "unverified") lead = `${name} neve szerepel a katalógus találataiban; ezek még nem igazolt személykapcsolatok.`;
   else if (relation === "subject") lead = `A kapcsolódó adásokban róla beszélnek: ${name}.`;
   else if (relation === "mention") lead = `A kapcsolódó adásokban megemlítik: ${name}.`;
-  // Only authorship is verified: the works are heard, the person is not (never "hallható", guest or host).
-  else if (relation === "author") lead = `${name} szerzőként szerepel a Podiverzumon: a kapcsolódó adásokban a művei hallhatók, felolvasva vagy előadva.`;
+  // A verified author credit only identifies the writer of the work.
+  else if (relation === "author") {
+    const article = /^[aáeéiíoóöőuúüű]/iu.test(show) ? "az" : "a";
+    lead = shows.length === 1
+      ? `${name} művei ${article} „${show}” című podcastban hallhatók.`
+      : `Ezekben az epizódokban ${name} művei hallhatók.`;
+    const intro = lead;
+    const description = short([identity ? `${identity.replace(/[.!?]$/, "")}.` : "", lead, input.count > 0 ? `${input.count} kapcsolódó epizód.` : ""].filter(Boolean).join(" "), 160);
+    return { title, preserveTitle, description, intro, relation, topics, shows };
+  }
   else {
     const clauses: string[] = [];
     if (roles.has("guest")) clauses.push(`vendégként${relation === "mixed" ? " is" : ""} megszólal`);
@@ -99,7 +107,7 @@ export function formatPersonPage(input: PersonPageCopyInput) {
     lead = clauses.length ? `${name} ${clauses.join(", illetve ")}` : `${name}:`;
     if (roles.has("subject")) lead += `${clauses.length ? "; más adásokban" : " a kapcsolódó adásokban"} róla beszélnek`;
     if (roles.has("mention")) lead += `${clauses.length || roles.has("subject") ? "; más adásokban" : " a kapcsolódó adásokban"} megemlítik`;
-    if (roles.has("author")) lead += `${clauses.length || roles.has("subject") || roles.has("mention") ? "; más adásokban" : " a kapcsolódó adásokban"} szerzőként a művei hallhatók`;
+    if (roles.has("author")) lead += " és más adásokban a művei hallhatók";
     lead += ".";
   }
   const detail = context ? `Témák: ${context}.` : "";
