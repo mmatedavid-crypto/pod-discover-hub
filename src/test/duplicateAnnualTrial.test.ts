@@ -17,6 +17,9 @@ import {
   ACTIVE_SHOW_TRIAL_CONTROL_SLUGS,
   ACTIVE_SHOW_TRIAL_EXCLUDED_SLUGS,
   ACTIVE_SHOW_TRIAL_SLUGS,
+  ACTIVE_SHOW_TRIAL_V2_PAIRS,
+  ACTIVE_SHOW_TRIAL_V2_SLUGS,
+  ACTIVE_SHOW_TRIAL_V2_CONTROL_SLUGS,
   cleanLatestEpisodeTopic,
   formatActiveShowTrial,
   getShowTrialCohort,
@@ -116,7 +119,27 @@ describe("Task 2: Paginated annual archive rules (no 200 cap)", () => {
   });
 });
 
-describe("Task 3: 10-show active title + latest episode trial", () => {
+describe("Task 3: active title + latest episode trial, separate waves", () => {
+  it("fixes 140 new matched pairs, without overlap or control title changes", () => {
+    expect(ACTIVE_SHOW_TRIAL_V2_PAIRS).toHaveLength(140);
+    const all = [...ACTIVE_SHOW_TRIAL_SLUGS, ...ACTIVE_SHOW_TRIAL_CONTROL_SLUGS,
+      ...ACTIVE_SHOW_TRIAL_V2_SLUGS, ...ACTIVE_SHOW_TRIAL_V2_CONTROL_SLUGS];
+    expect(new Set(all).size).toBe(297);
+    const worker = fs.readFileSync(path.resolve("infra/cloudflare-worker/worker.js"), "utf8");
+    expect(worker).toContain("20261226-active-show-trial-v2");
+    const list = worker.match(/const ACTIVE_SHOW_TRIAL_V2_SLUGS = new Set\(\[([\s\S]*?)\]\);/)?.[1];
+    expect(JSON.parse("[" + (list ?? "").replace(/,\s*$/, "") + "]")).toEqual(ACTIVE_SHOW_TRIAL_V2_SLUGS);
+    for (const [pilot, control] of ACTIVE_SHOW_TRIAL_V2_PAIRS) {
+      expect(ACTIVE_SHOW_TRIAL_EXCLUDED_SLUGS[pilot]).toBeUndefined();
+      expect(ACTIVE_SHOW_TRIAL_EXCLUDED_SLUGS[control]).toBeUndefined();
+      expect(isActiveShowTrialSlug(pilot)).toBe(true);
+      expect(isActiveShowTrialSlug(control)).toBe(false);
+      expect(getShowTrialCohort(pilot)).toBe("pilot");
+      expect(getShowTrialCohort(control)).toBe("control");
+      expect(resolveShowTrialPlaybackScope({ landingPath: `/podcast/${control}`, currentPath: `/podcast/${control}`, episodePodcastSlug: control })?.cohort).toBe("control");
+    }
+  });
+
   it("enforces exact 10 canonical trial shows, zero control overlap, and excludes Öt & aliases", () => {
     expect(ACTIVE_SHOW_TRIAL_SLUGS).toHaveLength(10);
     expect(ACTIVE_SHOW_TRIAL_CONTROL_SLUGS).toEqual([
