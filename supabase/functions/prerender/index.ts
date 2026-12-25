@@ -556,8 +556,8 @@ async function buildSearch(supabase: ReturnType<typeof createClient>, rawQ: stri
   const body = shell({
     title: `„${q}” — magyar podcast epizódok | Podiverzum`,
     description: truncate(eps.length
-      ? `${eps.length} magyar podcast epizód a(z) „${q}” keresésre, műsorokkal és rövid leírásokkal.`
-      : `Nincs magyar podcast találat a(z) „${q}” keresésre.`, 160),
+      ? `„${q}” keresés: ${eps.length} magyar podcast epizód, műsorokkal és rövid leírásokkal.`
+      : `Nincs magyar podcasttalálat erre a keresésre: „${q}”.`, 160),
     canonical,
     jsonLd: eps.length ? [itemList] : [],
     noindex: true,
