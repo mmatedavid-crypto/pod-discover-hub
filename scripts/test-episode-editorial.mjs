@@ -323,3 +323,26 @@ test('a title with a link and no other facts cannot trigger a model call',async(
   assert.deepEqual(names(f),[]);
   assert.deepEqual(values(f),[]);
 });
+
+test('a valid summary cannot entrain a swapped speaker role in unreviewed SEO', async () => {
+  const source = clean + ' Kovács Tamás a vendég, Exterde Tibor a műsorvezető.';
+  const bad = 'Exterde Tibor a vendég.';
+  const f = await invoke({episode:{description:source},clean:source,
+    parsed:{seo_title:bad,seo_description:bad}});
+  assert.deepEqual(names(f),['episode_seo']);
+  assert.deepEqual(values(f),[fresh]);
+  assert.doesNotMatch(JSON.stringify(f.writes),/Exterde Tibor a vendég/);
+  assert.doesNotMatch(JSON.stringify(f.jobs.at(-1).result.parsed),/Exterde Tibor a vendég/);
+});
+
+test('a date from a different source claim needs a reviewer before publication', async () => {
+  const source = '2024 a korábbi támadások éve. 2026 októberében megjelent a Mistral Large 4.';
+  const bad = '2024 októberében megjelent a Mistral Large 4.';
+  const f = await invoke({episode:{title:'Fekete október',description:source},clean:source,
+    parsed:{ai_summary:bad,summary_evidence:[source],seo_title:bad,seo_description:bad},
+    review:{unsupported_statements:[bad],promo_or_listener_call:false}});
+  assert.deepEqual(names(f),['episode_seo','summary_support_check']);
+  assert.deepEqual(values(f),[]);
+  assert.doesNotMatch(JSON.stringify(f.writes),/2024 októberében/);
+  assert.doesNotMatch(JSON.stringify(f.jobs.at(-1).result.parsed),/2024 októberében/);
+});

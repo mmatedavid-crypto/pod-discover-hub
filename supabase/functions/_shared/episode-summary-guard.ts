@@ -37,6 +37,16 @@ const isQuestion = (s: string) => /\?|(?:^|\s)(?:vajon|kérdés, hogy)|-e(?:\s|[
 const negated = (s: string) => tokens(s).some(w => /^(?:nem|ne|sem|se|soha|nincs|nincsen|nincsenek|tilos|cáfolta|tagadta)$/u.test(w));
 const numeric = (s: string) => s.match(/(?:[−-]?\d+(?:[.,:]\d+)*)(?:\s?[%‰])?/gu)?.map(x => x.replace(/\s/g, "")) ?? [];
 const claims = (s: string) => s.split(/(?<!\b\p{Lu})(?<!\d)[.!?;]+\s+/u).filter(Boolean);
+// A number or a speaker role can exist in the source without belonging to
+// the proposed statement. Compare whole claims, not the union of words.
+const claimKey = (s: string) => lower(s).replace(/[.!?;]+$/u, "").trim();
+const literalClaim = (claim: string, sources: string[]) => {
+  const key = claimKey(claim);
+  return !!key && sources.some(source =>
+    claims(clean(source)).some(part => claimKey(part) === key));
+};
+const hasRole = (s: string) => roles.some(role => tokens(s).some(w => role.test(w)));
+
 const direction = /^(?:emelked|csökken|növek|drágul|zuhan|esett|esik$|megszűn|nyer|veszít|bizonyított|megtérül|garantált|biztosan|mindenképp)/u;
 
 // This check also applies to the SEO fields, which are visible without a summary.
@@ -78,6 +88,13 @@ export function checkEpisodeMetadata(facts: SummaryFacts, text: string): boolean
   if (t === title || (title && show && [" | ", " - ", " – ", " — "].some(sep =>
     t === title + sep + show || t === show + sep + title))) return true;
   if (inspect(t, source)) return false;
+  // SEO fields are not reviewed separately. A rewritten fact containing a
+  // number or an attribution must not slip through just because all its
+  // individual tokens occur somewhere in the episode. Use the safe title
+  // fallback on uncertainty instead of paying for a separate SEO review.
+  const episodeSources = [facts.title, facts.description, facts.transcript];
+  if (claims(t).some(claim => (numeric(claim).length || hasRole(claim))
+      && !literalClaim(claim, episodeSources))) return false;
   const known = lexicon(source);
   const terms = content(t);
   if (!terms.some(known) || terms.some(w => direction.test(w) && !known(w))) return false;
@@ -130,6 +147,12 @@ export function checkEpisodeSummary(facts: SummaryFacts, summary: string, eviden
   const qualifiers = /^(szerint|vélemény|állítólag|feltételez|elképzelhető|lehetséges|lehet$|talán$)/u;
   if (tokens(support).some(w => qualifiers.test(w)) && !tokens(text).some(w => qualifiers.test(w))) review = "attribution_or_modality";
   for (const sentence of claims(text)) {
+    // Even an otherwise well-grounded paraphrase may attach an existing
+    // year, quantity or percentage to the wrong event. Exact source claims
+    // remain cheap; other numeric claims need the independent semantic check.
+    if (numeric(sentence).length && !literalClaim(sentence, [facts.title, ...spans])) {
+      review = "numeric_attribution";
+    }
     const terms = content(sentence);
     const hits = terms.filter(inAll).length;
     if (!hits || hits < terms.length * 0.4) return reject("unsupported_sentence");
