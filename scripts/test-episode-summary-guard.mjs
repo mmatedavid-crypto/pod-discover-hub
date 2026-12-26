@@ -64,3 +64,32 @@ assert.equal(meta(x, "Kovács Tamás az egyetemi oktatást elemzi."),false);
 assert.equal(meta(x, "Kovács Tamás 2030-ban tér vissza."),false);
 assert.equal(meta(ild, "T. Fiser Ildikó az Aludj el szépen! ünnepi vendége"),false);
 assert.equal(fail,0);
+
+// Award regressions: a fact appearing elsewhere in the episode is not proof
+// that it applies to the particular person, date or event in a proposed claim.
+const rolesFixture = seed(
+  "Kovács Tamás a vendég, Exterde Tibor a műsorvezető. Az új kormányról beszélgetnek.",
+  "Kovács Tamás és Exterde Tibor", "", "Aréna"
+);
+for (const bad of [
+  "Exterde Tibor a vendég.",
+  "Kovács Tamás a műsorvezető.",
+  "Kovács Tamás és Kovács Tamás beszélgetnek az új kormányról.",
+]) {
+  assert.equal(meta(rolesFixture, bad), false, bad);
+  assert.notEqual(guard(rolesFixture, bad, [rolesFixture.description]).decision, "pass");
+}
+assert.equal(meta(rolesFixture, "Az új kormányról beszélgetnek."), true);
+const oct = seed("2024 a korábbi támadások éve. 2026 októberében megjelent a Mistral Large 4.",
+  "Fekete október", "", "Sinoa Podcast");
+const wrongYear = "2024 októberében megjelent a Mistral Large 4.";
+const rightYear = "2026 októberében megjelent a Mistral Large 4.";
+assert.notEqual(guard(oct, wrongYear, [oct.description]).decision, "pass");
+assert.equal(meta(oct, wrongYear), false);
+assert.equal(guard(oct, rightYear, [oct.description]).decision, "pass");
+assert.equal(meta(oct, rightYear), true);
+// Historical dates that the publisher actually gives remain allowed.
+assert.equal(meta(oct, "2024 a korábbi támadások éve."), true);
+const compound = seed("A NemesIISSAEnguine rendszerről van szó.", "HnL464 Pulykadás", "", "Hack és Lángos");
+assert.equal(guard(compound, "A NemesIISSA és Enguine rendszerekről van szó.", [compound.description]).decision, "reject");
+assert.equal(meta(compound, "A NemesIISSA és Enguine rendszerekről van szó."), false);
