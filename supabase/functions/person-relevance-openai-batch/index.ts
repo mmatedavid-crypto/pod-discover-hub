@@ -9,6 +9,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
+import { legacyEditorialTick, legacyEditorialStatus } from "../_shared/legacy-editorial-review-worker.ts";
 import { personBlindBenchmarkTick } from "../_shared/person-blind-benchmark-worker.ts";
 import {
   actualCostUsd, BATCH_MAX_BYTES, buildCustomId, buildRequestLine, countsAsAttempt, decidePolicy, ESCALATION_MAX_OUTPUT_TOKENS, escalationFinal, estimateTokens, goldenMetrics,
@@ -441,6 +442,8 @@ const TICK_UPPER_USD_PER_ESCALATION = 0.008;
 const ESCALATION_MAX_PER_JOB = 600;
 async function tickAction(db: any) {
   const polled = await (await pollAction(db, await loadControls(db), {})).json();
+  const legacyEditorial = await legacyEditorialTick(db, openai);
+  if (!(legacyEditorial as any).skipped) return { ok: true, polled, legacy_editorial: legacyEditorial };
   const benchmark = await personBlindBenchmarkTick(db, openai);
   // Uses this worker's existing key/transport and unchanged global budget ledger.
   // Disabled until the owner-authorized 10,000-episode pilot has been deployed.
@@ -517,6 +520,19 @@ Deno.serve(async (req) => {
     const controls = await loadControls(db);
     switch (body.action || "status") {
       case "episode_pilot_status": return json(await episodePilotStatus(db));
+      case "legacy_editorial_review_status": return json(await legacyEditorialStatus(db));
+      case "legacy_editorial_review_tick": return json(await legacyEditorialTick(db,openai));
+      case "legacy_editorial_review_seed":
+        return json({seeded:await rpc(db,"seed_legacy_editorial_review_v1",{p_rows:body.rows})});
+      case "legacy_editorial_review_apply":
+      case "legacy_editorial_review_rollback": {
+        const ids=body.episode_ids;
+        if(!Array.isArray(ids)||ids.length===0||ids.length>40||ids.some((id:any)=>typeof id!=="string"||!UUID.test(id))) return json({ok:false,error:"1_to_40_episode_ids_required"},400);
+        const fn=body.action==="legacy_editorial_review_apply"?"apply_legacy_editorial_review_v1":"rollback_legacy_editorial_review_v1";
+        const results=[];
+        for(const id of [...new Set<string>(ids)]) results.push({episode_id:id,result:await rpc(db,fn,{p_episode:id})});
+        return json({results});
+      }
       case "tick": return json(await tickAction(db));
       case "status": return json(await statusAction(db, controls));
       case "preview": return json(await previewAction(db, controls, body));
