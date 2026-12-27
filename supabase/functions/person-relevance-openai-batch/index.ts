@@ -9,6 +9,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
+import { promoEditorialTick, promoEditorialDrain, promoEditorialStatus } from "../_shared/promo-editorial-review-worker.ts";
 import { legacyEditorialTick, legacyEditorialStatus, legacyEditorialProviderPreflight } from "../_shared/legacy-editorial-review-worker.ts";
 import { personBlindBenchmarkTick } from "../_shared/person-blind-benchmark-worker.ts";
 import {
@@ -444,6 +445,8 @@ async function tickAction(db: any) {
   const polled = await (await pollAction(db, await loadControls(db), {})).json();
   const legacyEditorial = await legacyEditorialTick(db, openai);
   if (!(legacyEditorial as any).skipped) return { ok: true, polled, legacy_editorial: legacyEditorial };
+  const promoEditorial = await promoEditorialDrain(db, openai);
+  if (!(promoEditorial as any).skipped) return { ok: true, polled, promo_editorial: promoEditorial };
   const benchmark = await personBlindBenchmarkTick(db, openai);
   // Uses this worker's existing key/transport and unchanged global budget ledger.
   // Disabled until the owner-authorized 10,000-episode pilot has been deployed.
@@ -520,11 +523,33 @@ Deno.serve(async (req) => {
     const controls = await loadControls(db);
     switch (body.action || "status") {
       case "episode_pilot_status": return json(await episodePilotStatus(db));
+      case "promo_editorial_review_status": return json(await promoEditorialStatus(db));
+      case "promo_editorial_review_tick": return json(await promoEditorialTick(db,openai));
+      case "promo_editorial_review_drain": return json(await promoEditorialDrain(db,openai));
+      case "promo_editorial_admit": {
+        const ids=body.episode_ids;
+        if(!Array.isArray(ids)||ids.length===0||ids.length>250||ids.some((id:any)=>typeof id!=="string"||!UUID.test(id))||![1,2,3].includes(body.priority)) return json({ok:false,error:"1_to_250_ids_and_priority_required"},400);
+        return json(await rpc(db,"admit_promo_editorial_review_v1",{p_ids:[...new Set<string>(ids)],p_priority:body.priority}));
+      }
+      case "promo_editorial_apply":
+      case "promo_editorial_rollback": {
+        const ids=body.episode_ids;
+        if(!Array.isArray(ids)||ids.length===0||ids.length>40||ids.some((id:any)=>typeof id!=="string"||!UUID.test(id))) return json({ok:false,error:"1_to_40_episode_ids_required"},400);
+        const fn=body.action==="promo_editorial_apply"?"apply_promo_editorial_review_v1":"rollback_promo_editorial_review_v1";
+        const results=[];
+        for(const id of [...new Set<string>(ids)]) results.push({episode_id:id,result:await rpc(db,fn,{p_episode:id})});
+        return json({results});
+      }
       case "legacy_editorial_review_status": return json(await legacyEditorialStatus(db));
       case "legacy_editorial_provider_preflight": return json(await legacyEditorialProviderPreflight(openai,body.expected_organization_id));
       case "legacy_editorial_review_tick": return json(await legacyEditorialTick(db,openai));
       case "legacy_editorial_review_seed":
         return json({seeded:await rpc(db,"seed_legacy_editorial_review_v1",{p_rows:body.rows})});
+      case "legacy_editorial_extension_requeue": {
+        const ids=body.episode_ids;
+        if(!Array.isArray(ids)||ids.length===0||ids.length>100||ids.some((id:any)=>typeof id!=="string"||!UUID.test(id))) return json({ok:false,error:"1_to_100_episode_ids_required"},400);
+        return json(await rpc(db,"requeue_legacy_editorial_extension_v1",{p_ids:[...new Set<string>(ids)]}));
+      }
       case "legacy_editorial_review_apply":
       case "legacy_editorial_review_rollback": {
         const ids=body.episode_ids;

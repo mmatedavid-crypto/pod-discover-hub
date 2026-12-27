@@ -58,6 +58,11 @@ const NOT_THIS_EPISODE_RE = /(korabbi|elozo|kovetkezo|jovo ?heti|multkori|egykor
 const CREDIT_RE =
   /(?<![a-z])(szerkeszt|riporter|rendez|producer|vago|vagta|vagas|zene|zenei|operator|hangmernok|hangtechnik|programigazgato|foto|design|borito|tamogat|szponzor|kozremukod|keszitette|grafik|technikus|moderal)/;
 const HISTORICAL_RE = /\(\s*\d{3,4}\s*[-–—]\s*\d{3,4}\s*\)|(?<![a-z])(nehai|emlekere|in memoriam|halalanak|szuletesenek)(?![a-z])/;
+// A postpositive label belongs to the immediately preceding name, not later names:
+ // "Pitner Gábor műsorvezető és Pintér András ...". Abstain rather than guess a reverse role.
+const POSTPOSITIVE_NAME_RE = /(?:^|[\s,(])(?:\p{Lu}[\p{L}'’\u002d-]+\s+){1,3}\p{Lu}[\p{L}'’\u002d-]+\s*$/u;
+// A relative clause moves from a role list into the episode's topics; later named subjects are not guests.
+const ROLE_LIST_CLAUSE_STOP_RE = /,\s*(?:aki(?:vel|k|kkel|nek|rol|tol|t|n|hez|ben|bol)?|amely(?:ik|ek|nek|rol|ben)?|ahol|ahogyan|amikor|mikozben)\b/i;
 const FILLER_RE = /^(?:\s*(?:[:\-–—]|ma|volt|ezuttal|most|pedig|is|a mai adasban|az adasban|ebben az adasban|ebben a reszben)\s*)*/;
 const SEP_BEFORE_RE = /(?:^|,|&|\/|\+|\s(?:es|and|valamint|illetve|meg)\s?)\s*(?:(?:dr|prof|ifj|id|ozv|habil)\.?\s*)*$/;
 const ABBREV = new Set(["dr", "prof", "ifj", "id", "ozv", "habil", "stb", "pl", "ill", "kb", "szt", "st"]);
@@ -124,6 +129,16 @@ export function findRoleLabelHits(
         sawLabel = true;
         if (NOT_THIS_EPISODE_RE.test(segLow.slice(0, lm.index))) continue;
         const label = lm[1];
+        // Third-person possessive "beszélgetőtársa" is role-neutral: whose partner?
+        // The titular interviewee's conversation partner is often the interviewer, not the guest.
+        const beforeLabel = folded.slice(seg.start, seg.start + lm.index);
+        // Keep explicit host's interview-partner credits, e.g. "házigazdája X, beszélgetőtársa Y".
+        if ((label === "beszelgetotarsa" || label === "beszelgetotarsai") &&
+          !/\b(?:musorvezeto\w*|hazigazd\w*)\b/i.test(beforeLabel)) continue;
+        // Guest possessives ("X vendége Y") and explicit colon-led new labels stay valid.
+        const afterLabel = segLow.slice(lm.index + label.length);
+        if (/^(musorvezeto|hazigazda)/.test(label) && !/^\s*[:–—-]/.test(afterLabel) &&
+          POSTPOSITIVE_NAME_RE.test(beforeLabel)) continue;
         const role: RoleLabelRole = /^(musorvezeto|hazigazda)/.test(label) ? "host" : "guest";
         let restStart = seg.start + lm.index + label.length;
         const filler = low.slice(restStart, seg.end).match(FILLER_RE);
@@ -133,7 +148,8 @@ export function findRoleLabelHits(
         const colon = restLow.indexOf(":");
         const credit = restLow.search(CREDIT_RE);
         const nextLabel = restLow.slice(1).search(LABEL_RE);
-        for (const cut of [colon, credit, nextLabel >= 0 ? nextLabel + 1 : -1]) if (cut >= 0) restEnd = Math.min(restEnd, restStart + cut);
+        const clause = restLow.search(ROLE_LIST_CLAUSE_STOP_RE);
+        for (const cut of [colon, credit, clause, nextLabel >= 0 ? nextLabel + 1 : -1]) if (cut >= 0) restEnd = Math.min(restEnd, restStart + cut);
         const rest = folded.slice(restStart, restEnd);
         for (const n of names) {
           const fn = foldKeepLength(n);
