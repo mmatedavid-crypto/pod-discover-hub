@@ -10,9 +10,8 @@ CREATE OR REPLACE FUNCTION public.verified_related_chunk_candidates_v1(p_source_
 RETURNS TABLE(eid uuid,pid uuid,sim double precision)
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path TO 'public'
-SET hnsw.ef_search TO '200'
-SET hnsw.iterative_scan TO 'strict_order'
-SET hnsw.max_scan_tuples TO '4000'
+-- Use the database session's existing ANN defaults. Do not assign extension GUCs
+-- at CREATE FUNCTION time: cold managed migration sessions may not have loaded vector.
 AS $fn$
 BEGIN
  IF NOT COALESCE((SELECT value->'enabled'='true'::jsonb FROM app_settings WHERE key='verified_related_chunk_candidates_v1'),false) THEN RETURN; END IF;
