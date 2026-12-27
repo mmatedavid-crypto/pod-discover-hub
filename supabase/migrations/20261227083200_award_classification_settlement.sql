@@ -26,10 +26,10 @@ BEGIN
  END LOOP;
  expected:=( (_primary->>'known_usd')::numeric+(_independent->>'known_usd')::numeric);
  IF _known<expected OR _known-expected>0.000000002 OR _known<coalesce(l.actual_usd,0) THEN RAISE EXCEPTION 'classification_usage_inconsistent'; END IF;
- complete_verified:=_complete AND g.baseline->>'pricing_sha256' IS NOT DISTINCT FROM _price_hash
+ complete_verified:=coalesce(_complete AND g.baseline->>'pricing_sha256' IS NOT DISTINCT FROM _price_hash
    AND _primary->>'complete'='true' AND _independent->>'complete'='true'
    AND _primary->>'price_verified'='true' AND _independent->>'price_verified'='true'
-   AND (_primary->>'accounted')::int=j.packet_count AND (_independent->>'accounted')::int=j.packet_count;
+   AND (_primary->>'accounted')::int=j.packet_count AND (_independent->>'accounted')::int=j.packet_count,false);
  -- No positive amount may be recorded using an unregistered/unknown price schedule.
  IF _known>0 AND (g.baseline->>'pricing_sha256' IS DISTINCT FROM _price_hash)
  THEN RAISE EXCEPTION 'classification_price_schedule_unverified'; END IF;
