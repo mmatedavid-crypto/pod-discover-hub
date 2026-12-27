@@ -1,4 +1,3 @@
-import { hasDurableHungarianDecision } from "../_shared/hu-language-reeval.ts";
 // Language-audit-runner: scans all podcasts, computes language decision using the
 // pure-heuristic HU classifier, optionally writes results to DB and to the review queue.
 //
@@ -69,7 +68,7 @@ Deno.serve(async (req) => {
     for (const p of podcasts || []) {
       if (Date.now() - started > TIME_BUDGET_MS) break;
       // An explicit human decision is never re-judged by the heuristic audit.
-      if (hasManualLanguageDecision(p.language_evidence) || hasDurableHungarianDecision(p.language_decision, p.language_evidence) || p.language_decision === 'reject_foreign') continue;
+      if (hasManualLanguageDecision(p.language_evidence) || p.language_decision === 'accept_hungarian' || p.language_decision === 'reject_foreign') continue;
 
       // Pull latest episodes for evidence
       const { data: eps } = await admin
