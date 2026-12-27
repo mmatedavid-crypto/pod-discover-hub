@@ -9,7 +9,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
-import { promoEditorialTick, promoEditorialStatus } from "../_shared/promo-editorial-review-worker.ts";
+import { promoEditorialTick, promoEditorialDrain, promoEditorialStatus } from "../_shared/promo-editorial-review-worker.ts";
 import { legacyEditorialTick, legacyEditorialStatus, legacyEditorialProviderPreflight } from "../_shared/legacy-editorial-review-worker.ts";
 import { personBlindBenchmarkTick } from "../_shared/person-blind-benchmark-worker.ts";
 import {
@@ -445,7 +445,7 @@ async function tickAction(db: any) {
   const polled = await (await pollAction(db, await loadControls(db), {})).json();
   const legacyEditorial = await legacyEditorialTick(db, openai);
   if (!(legacyEditorial as any).skipped) return { ok: true, polled, legacy_editorial: legacyEditorial };
-  const promoEditorial = await promoEditorialTick(db, openai);
+  const promoEditorial = await promoEditorialDrain(db, openai);
   if (!(promoEditorial as any).skipped) return { ok: true, polled, promo_editorial: promoEditorial };
   const benchmark = await personBlindBenchmarkTick(db, openai);
   // Uses this worker's existing key/transport and unchanged global budget ledger.
@@ -525,6 +525,7 @@ Deno.serve(async (req) => {
       case "episode_pilot_status": return json(await episodePilotStatus(db));
       case "promo_editorial_review_status": return json(await promoEditorialStatus(db));
       case "promo_editorial_review_tick": return json(await promoEditorialTick(db,openai));
+      case "promo_editorial_review_drain": return json(await promoEditorialDrain(db,openai));
       case "promo_editorial_admit": {
         const ids=body.episode_ids;
         if(!Array.isArray(ids)||ids.length===0||ids.length>250||ids.some((id:any)=>typeof id!=="string"||!UUID.test(id))||![1,2,3].includes(body.priority)) return json({ok:false,error:"1_to_250_ids_and_priority_required"},400);
