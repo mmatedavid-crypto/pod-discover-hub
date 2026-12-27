@@ -1,6 +1,6 @@
 // Bounded, resumable review-only stage. All paid calls use the shared
 // existing transport, never an additional key or a synchronous fallback.
-import {buildLegacyReviewRequest,buildIndependentReviewRequest,validateLegacyReview,validateIndependentReview,estimatedMaximumBatchCost,LEGACY_REVIEW_VERSION,PRIMARY_MODEL,SECOND_MODEL,type LegacyInput,type Proposal} from './promo-editorial-review-batch.ts';
+import {buildLegacyReviewRequest,buildIndependentReviewRequest,validateLegacyReview,validateIndependentReview,estimatedMaximumBatchCost,secondRequestReservationBound,LEGACY_REVIEW_VERSION,PRIMARY_MODEL,SECOND_MODEL,type LegacyInput,type Proposal} from './promo-editorial-review-batch.ts';
 import {runLog} from './runner-run-log.ts';
 import {noEditorialSource} from './episode-editorial.ts';
 type Transport=(path:string,init?:RequestInit)=>Promise<any>;
@@ -28,6 +28,15 @@ async function patchJob(db:any,job:any,patch:any) {
 async function patchItem(db:any,job:any,i:any,patch:any) {
  if(!await rpc(db,'patch_promo_editorial_review_item_v1',{p_job:job.id,p_token:job.lease_token,p_episode:i.episode_id,p_expected:i.status,p_patch:patch})) throw Error('item_stale');
  Object.assign(i,patch);
+}
+async function patchItems(db:any,job:any,entries:{i:any,patch:any}[]){
+ for(let at=0;at<entries.length;at+=100){
+  const chunk=entries.slice(at,at+100);
+  const p_changes=chunk.map(({i,patch})=>({episode_id:i.episode_id,expected:i.status,patch}));
+  const n=await rpc(db,'patch_promo_editorial_review_items_v1',{...capArgs(job),p_changes});
+  if(Number(n)!==chunk.length)throw Error('batch_patch_mismatch');
+  for(const {i,patch} of chunk)Object.assign(i,patch);
+ }
 }
 class SourceUnavailable extends Error {}
 async function currentInput(db:any,i:any,snapshots?:Map<string,any>):Promise<LegacyInput>{
@@ -69,6 +78,7 @@ function payload(body:any) {
 }
 const inputId=(stage:Stage)=>stage+'_input_file_id';
 const batchId=(stage:Stage)=>stage+'_batch_id';
+const manifestId=(stage:Stage)=>stage+'_custom_ids';
 const submitting=(stage:Stage)=>stage+'_submitting';
 const submitted=(stage:Stage)=>stage+'_submitted';
 const preStage=(stage:Stage)=>stage==='primary'?'preparing':'prepare_second';
@@ -94,7 +104,7 @@ export async function submitReviewBatch(db:any,api:Transport,job:any,stage:Stage
  form.append('file',new Blob([jsonl],{type:'application/jsonl'}),`promo-editorial-${job.id}-${stage}.jsonl`);
  const upload=await api('/files',{method:'POST',body:form});
  if(!upload.ok||typeof upload.data?.id!=='string'){
-  await patchJob(db,job,{last_error:[401,402,403,429].includes(upload.status)?'provider_rejected:'+upload.status:'upload_failed',next_poll_at:pollAfter(900000)});
+  await patchJob(db,job,{last_error:[401,402,403,429].includes(upload.status)?'provider_rejected:'+upload.status:'upload_failed',next_poll_at:pollAfter(300000)});
   return {blocked:'upload_failed',status:upload.status};
  }
  const file=upload.data.id;
@@ -102,7 +112,7 @@ export async function submitReviewBatch(db:any,api:Transport,job:any,stage:Stage
  if(!await allowed(db,job)) return {blocked:'submission_paused_after_upload'};
  // From here a process death or unknown transport outcome is ambiguous.
  // Never attempt another POST for this stage; reconcile via metadata.
- await patchJob(db,job,{status:submitting(stage)});
+ await patchJob(db,job,{status:submitting(stage),[manifestId(stage)]:lines.map(l=>l.custom_id)});
  if(!await allowed(db,job)){
   // This invocation knows POST was not attempted.
   await patchJob(db,job,{status:preStage(stage),last_error:'paused_before_post'});
@@ -114,7 +124,7 @@ export async function submitReviewBatch(db:any,api:Transport,job:any,stage:Stage
  })});
  if(!res.ok||typeof res.data?.id!=='string'){
   if(res.status>=400&&res.status<500&&![408,409].includes(res.status)){
-   await patchJob(db,job,{status:preStage(stage),last_error:'provider_rejected:'+res.status,next_poll_at:pollAfter(900000)});
+   await patchJob(db,job,{status:preStage(stage),last_error:'provider_rejected:'+res.status,next_poll_at:pollAfter(300000)});
    return {blocked:'provider_rejected',status:res.status};
   }
   // Even a rejection is left for reconciliation unless the provider can
@@ -122,7 +132,7 @@ export async function submitReviewBatch(db:any,api:Transport,job:any,stage:Stage
   await patchJob(db,job,{last_error:`batch_post_uncertain:${res.status}`});
   return {blocked:'submission_needs_reconciliation',status:res.status};
  }
- await patchJob(db,job,{status:submitted(stage),[batchId(stage)]:res.data.id,last_error:null,next_poll_at:pollAfter(900000)});
+ await patchJob(db,job,{status:submitted(stage),[batchId(stage)]:res.data.id,last_error:null,next_poll_at:pollAfter(300000)});
  return {submitted:stage,count:lines.length,batch_id:res.data.id};
 }
 export async function reconcileReviewBatch(db:any,api:Transport,job:any,stage:Stage){
@@ -136,7 +146,7 @@ export async function reconcileReviewBatch(db:any,api:Transport,job:any,stage:St
   if(!r.data.has_more||!r.data.last_id) break;
   path='/batches?limit=100&after='+encodeURIComponent(r.data.last_id);
  }
- await patchJob(db,job,{next_poll_at:pollAfter(900000)});
+ await patchJob(db,job,{next_poll_at:pollAfter(300000)});
  return {blocked:'submission_outcome_unknown'};
 }
 // A single request serializes at most 50 source rows. Persisted admission hash
@@ -146,40 +156,42 @@ const lineSize=(l:Line)=>bytes(JSON.stringify(l))+1;
 export const MAX_INPUT_BYTES=8*1024*1024;
 const fileSize=(lines:Line[])=>lines.reduce((n,l)=>n+lineSize(l),0);
 const stageCost=(lines:Line[])=>roundUp(lines.reduce((n,l)=>n+estimatedMaximumBatchCost(l),0));
-async function releaseUnsent(db:any,job:any,i:any){
- return patchItem(db,job,i,{status:'selected',fingerprint:i.admitted_fingerprint,primary_usd:null,second_usd:null,error:null});
-}
+function releaseUnsent(i:any){return {i,patch:{status:'selected',fingerprint:i.admitted_fingerprint,primary_usd:null,second_usd:null,error:null}};}
 async function preparePrimary(db:any,api:Transport,job:any,stopAt:number){
- if(!await rpc(db,'promo_editorial_review_allowed_v1')){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return {blocked:'disabled'};}
+ if(!await rpc(db,'promo_editorial_review_allowed_v1')){await patchJob(db,job,{next_poll_at:pollAfter(300000)});return {blocked:'disabled'};}
  const deadline=await rpc(db,'promo_editorial_expiry_v1');
- if(!deadline||Date.now()+48*3600e3>=Date.parse(deadline)){
-  for(const i of await itemsFor(db,job.id,'prepared')) await patchItem(db,job,i,{status:'invalid',primary_usd:0,second_usd:0,error:'primary_expiry'});
+ if(!deadline||Date.now()+50*3600e3>=Date.parse(deadline)){
+  await patchItems(db,job,(await itemsFor(db,job.id,'prepared')).map(i=>({i,patch:{status:'invalid',primary_usd:0,second_usd:0,error:'primary_expiry'}})));
   await patchJob(db,job,{status:'cleanup'});return {skipped:'primary_expiry'};
  }
- const lines:Line[]=[];const accepted:any[]=[];
+ const lines:Line[]=[];const accepted:any[]=[];const verifierBounds:number[]=[];const unsent:any[]=[];
  const items=await itemsFor(db,job.id,'prepared');
  const snapshots=await batchedInputSnapshots(db,items);
- let nbytes=0;
+ let nbytes=0,worstSecondBytes=0;
  for(const i of items){
   let x:LegacyInput;try{x=await currentInput(db,i,snapshots);}
   catch(e){if(!(e instanceof SourceUnavailable)) throw e;await patchItem(db,job,i,{status:String(e).includes('source_changed')?'stale':'source_needed',primary_usd:0,second_usd:0,error:String(e).slice(0,200)});continue;}
   let line:Line; try{line=buildLegacyReviewRequest(x);}
   catch(e){await patchItem(db,job,i,{status:'source_needed',primary_usd:0,second_usd:0,error:String(e).slice(0,200)});continue;}
-  if(nbytes+lineSize(line)>MAX_INPUT_BYTES){await releaseUnsent(db,job,i);continue;}
-  lines.push(line);accepted.push(i);nbytes+=lineSize(line);
+  const verifierBound=secondRequestReservationBound(x);
+  const worstBytes=Math.ceil((verifierBound-0.0025)*1e6/0.50)+512;
+  if(nbytes+lineSize(line)>MAX_INPUT_BYTES||worstSecondBytes+worstBytes>MAX_INPUT_BYTES){unsent.push(releaseUnsent(i));continue;}
+  lines.push(line);accepted.push(i);verifierBounds.push(verifierBound);nbytes+=lineSize(line);worstSecondBytes+=worstBytes;
  }
+ await patchItems(db,job,unsent);
  if(!lines.length){await patchJob(db,job,{status:'cleanup'});return {skipped:'no_eligible_sources'};}
  // If the budget cannot hold this entire stage, choose prefix by priority.
  // Binary shrink avoids a roundtrip for every removed row.
- let kept=lines.length;let reserve=stageCost(lines);
- while(!await rpc(db,'reserve_promo_editorial_review_v1',{...capArgs(job),p_amount:reserve,p_stage:'primary'})){
-  if(kept<=1){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return {blocked:'grant_or_cap'};}
-  kept=Math.floor(kept/2);reserve=stageCost(lines.slice(0,kept));
+ let kept=lines.length;let reserve=stageCost(lines),secondHold=roundUp(verifierBounds.reduce((a,b)=>a+b,0));
+ while(!await rpc(db,'reserve_promo_editorial_review_v1',{...capArgs(job),p_amount:reserve,p_second:secondHold,p_stage:'primary'})){
+  if(kept<=1){await patchJob(db,job,{next_poll_at:pollAfter(300000)});return {blocked:'grant_or_cap'};}
+  kept=Math.floor(kept/2);reserve=stageCost(lines.slice(0,kept));secondHold=roundUp(verifierBounds.slice(0,kept).reduce((a,b)=>a+b,0));
  }
  // Once reserved, only pre-POST tail rows can be released, preserving their
  // original admission fingerprints for a subsequent independent claim.
- for(const i of accepted.slice(kept)) await releaseUnsent(db,job,i);
- job.reserved_cost_usd=Number(job.reserved_cost_usd)||reserve;
+ await patchItems(db,job,accepted.slice(kept).map(releaseUnsent));
+ job.reserved_cost_usd=Number(job.reserved_cost_usd)||reserve+secondHold;
+ job.second_reserved_usd=Number(job.second_reserved_usd)||secondHold;
  return submitReviewBatch(db,api,job,'primary',lines.slice(0,kept));
 }
 async function deferSecond(db:any,job:any,i:any,why:string){
@@ -191,11 +203,11 @@ async function prepareSecond(db:any,api:Transport,job:any,stopAt:number){
  const eligible=items.filter(x=>x.status==='primary_done');
  if(!eligible.length){await patchJob(db,job,{status:'cleanup'});return {skipped:'no_second_candidates'};}
  const deadline=await rpc(db,'promo_editorial_expiry_v1');
- if(!deadline||Date.now()+24*3600e3>=Date.parse(deadline)){
-  for(const i of eligible) await deferSecond(db,job,i,'second_expiry');
+ if(!deadline||Date.now()+25*3600e3>=Date.parse(deadline)){
+  await patchItems(db,job,eligible.map(i=>({i,patch:{status:'deferred_budget',second_usd:0,error:'second_expiry'}})));
   await patchJob(db,job,{status:'cleanup'});return {skipped:'second_expiry'};
  }
- if(!await rpc(db,'promo_editorial_review_allowed_v1')){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return {blocked:'disabled'};}
+ if(!await rpc(db,'promo_editorial_review_allowed_v1')){await patchJob(db,job,{next_poll_at:pollAfter(300000)});return {blocked:'disabled'};}
  const snapshots=await batchedInputSnapshots(db,eligible), lines:Line[]=[], accepted:any[]=[];
  let nbytes=0;
  for(const i of eligible){
@@ -203,19 +215,21 @@ async function prepareSecond(db:any,api:Transport,job:any,stopAt:number){
   try{x=await currentInput(db,i,snapshots);}catch(e){if(!(e instanceof SourceUnavailable)) throw e;await patchItem(db,job,i,{status:'stale',second_usd:0,proposals:null,error:String(e)});continue;}
   try{
    const l=buildIndependentReviewRequest(x,i.proposals as Proposal[]) as Line;
-   if(bytes(JSON.stringify(l.body))>SECOND_BODY_BYTES_LIMIT||estimatedMaximumBatchCost(l)>SECOND_RESERVE_USD) throw Error('second_reservation_bound');
-   if(nbytes+lineSize(l)>MAX_INPUT_BYTES){await deferSecond(db,job,i,'second_batch_file_bound');continue;}
+   if(bytes(JSON.stringify(l.body))>SECOND_BODY_BYTES_LIMIT||estimatedMaximumBatchCost(l)>SECOND_RESERVE_USD||estimatedMaximumBatchCost(l)>secondRequestReservationBound(x)) throw Error('second_reservation_bound');
+   if(nbytes+lineSize(l)>MAX_INPUT_BYTES) throw Error('second_batch_file_bound_invariant');
    lines.push(l);accepted.push(i);nbytes+=lineSize(l);
-  }catch(e){await patchItem(db,job,i,{status:'invalid',second_usd:0,proposals:null,error:String(e)});}
+  }catch(e){if(String(e).includes('_invariant'))throw e;await patchItem(db,job,i,{status:'invalid',second_usd:0,proposals:null,error:String(e)});}
  }
  if(!lines.length){await patchJob(db,job,{status:'cleanup'});return {skipped:'no_second_candidates'};}
- let kept=lines.length,reserve=stageCost(lines);
- while(!await rpc(db,'reserve_promo_editorial_review_v1',{...capArgs(job),p_amount:reserve,p_stage:'second'})){
-  if(kept<=1){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return {blocked:'grant_or_cap_second'};}
-  kept=Math.floor(kept/2);reserve=stageCost(lines.slice(0,kept));
+ const reserve=stageCost(lines);
+ // No ordinary conditional-budget refusal should occur: all submitted
+ // primary rows already hold their maximum verifier envelope. A mismatch
+ // or outside grant pause must fail closed, not discard paid proposals.
+ if(reserve>Number(job.second_reserved_usd)+1e-8) throw Error('verifier_hold_invariant');
+ if(!await rpc(db,'reserve_promo_editorial_review_v1',{...capArgs(job),p_amount:reserve,p_second:0,p_stage:'second'})){
+  await patchJob(db,job,{next_poll_at:pollAfter(300000)});return {blocked:'grant_or_cap_second'};
  }
- for(const i of accepted.slice(kept)) await deferSecond(db,job,i,'second_budget_prefix');
- return submitReviewBatch(db,api,job,'second',lines.slice(0,kept));
+ return submitReviewBatch(db,api,job,'second',lines);
 }
 async function readFile(api:Transport,file:string) {
  const r=await api('/files/'+encodeURIComponent(file)+'/content');
@@ -226,7 +240,7 @@ async function readFile(api:Transport,file:string) {
 async function pollAndIngest(db:any,api:Transport,job:any,stage:Stage,stopAt:number){
  const r=await api('/batches/'+encodeURIComponent(job[batchId(stage)]));
  if(!r.ok||!r.data) return {blocked:'batch_poll_failed',status:r.status};
- if(!terminal.has(r.data.status)){await patchJob(db,job,{next_poll_at:pollAfter(900000)}); return {waiting:stage,status:r.data.status};}
+ if(!terminal.has(r.data.status)){await patchJob(db,job,{next_poll_at:pollAfter(300000)}); return {waiting:stage,status:r.data.status};}
  const files=distinct([r.data.output_file_id,r.data.error_file_id]);
  await patchJob(db,job,{files:distinct([...(job.files||[]),...files])});
  const all=await itemsFor(db,job.id);
@@ -235,48 +249,53 @@ async function pollAndIngest(db:any,api:Transport,job:any,stage:Stage,stopAt:num
  const rows:any[]=[];for(const f of files) rows.push(...await readFile(api,f));
  // If output is malformed, unknown or duplicated, hold the reservation for
  // investigation. Don't silently mark all paid inputs as free/complete.
- const seen=new Set<string>();
- for(const o of rows){if(typeof o.custom_id!=='string'||!byId.has(o.custom_id)||seen.has(o.custom_id)) throw Error('unknown_or_duplicate_output');seen.add(o.custom_id);}
+ const manifest=new Set<string>(job[manifestId(stage)]||[]);
+ if(!manifest.size) throw Error('missing_submitted_manifest');
+ const seen=new Set<string>(), outputs=new Map<string,any>();
+ for(const o of rows){if(typeof o.custom_id!=='string'||!manifest.has(o.custom_id)||!byId.has(o.custom_id)||seen.has(o.custom_id)) throw Error('unknown_or_duplicate_output');seen.add(o.custom_id);outputs.set(o.custom_id,o);}
  const pending=all.filter((i:any)=>i.status===expected);
- const window=pending.slice(0,100);
- const windowIds=new Set(window.map((i:any)=>i.episode_id));
- const snapshots=await batchedInputSnapshots(db,window);
- for(const o of rows){
-  if(Date.now()>stopAt) return {partial:'output_ingestion'};
-  const i=byId.get(o.custom_id);
-  if(i.status!==expected||!windowIds.has(i.episode_id)) continue;
-  const body=o.response?.body;const cost=billedUsage(stage,body);
-  const spend=stage==='primary'?{primary_usd:cost}:{second_usd:cost};
-  const invalid=(error:string)=>patchItem(db,job,i,{status:'invalid',...spend,...stage==='primary'?{second_usd:0}:{},proposals:null,error});
-  if(o.response?.status_code!==200||o.error){await invalid('provider_error');continue;}
-  let input:LegacyInput;try{input=await currentInput(db,i,snapshots);}catch(e){if(!(e instanceof SourceUnavailable)) throw e;await patchItem(db,job,i,{status:'stale',...spend,...stage==='primary'?{second_usd:0}:{},proposals:null,error:String(e)});continue;}
-  let patch:any;
-  try{
-    if(stage==='primary'){
-     const v=validateLegacyReview(input,payload(body));
-     // Omission needs a visible-source human check; do not spend a second model call on work this campaign cannot apply.
-     const candidates=v.proposals.filter(p=>p.action==='replace');
-     const why=[...v.errors,...v.proposals.some(p=>p.action==='omit')?['omit_requires_display_check']:[]].join(',').slice(0,200)||null;
-     patch=candidates.length?{status:'primary_done',...spend,proposals:candidates,error:why}:
-      {status:'no_change',...spend,second_usd:0,proposals:null,error:why};
-    }else{
-     const verdict=validateIndependentReview(input,i.proposals as Proposal[],payload(body));
-     const accepted=(i.proposals as Proposal[]).filter(p=>verdict.some(v=>v.field===p.field&&v.status==='reviewed_suggestion'));
-     // Omission changes require a separate visible publisher-text check; keep
-     // them out of the automatic apply set, even if both reviewers agree.
-     const replacements=Object.fromEntries(accepted.filter(p=>p.action==='replace').map(p=>[p.field,p.replacement]));
-     patch={status:'reviewed',...spend,proposals:null,final_fields:replacements,error:accepted.some(p=>p.action==='omit')?'omit_requires_display_check':null};
+ if(pending.some((i:any)=>!manifest.has(customId(stage,i)))) throw Error('unsubmitted_pending_item');
+ let processed=0;
+ // Chunked source read and one atomic patch per 100 rows; complete as many
+ // windows as fit the shared edge time budget, with state as durable cursor.
+ for(let start=0;start<pending.length;start+=100){
+  if(Date.now()>stopAt-2500) return {partial:'output_ingestion_window',remaining:pending.length-processed,processed};
+  const window=pending.slice(start,start+100);
+  const snapshots=await batchedInputSnapshots(db,window);
+  const changes:any[]=[];
+  for(const i of window){
+   const o=outputs.get(customId(stage,i));let patch:any;
+   if(!o){patch={status:'invalid',...(stage==='primary'?{primary_usd:null,second_usd:0}:{second_usd:null}),proposals:null,error:'missing_provider_output'};}
+   else{
+    const body=o.response?.body;const cost=billedUsage(stage,body);
+    const spend=stage==='primary'?{primary_usd:cost}:{second_usd:cost};
+    const invalid=(error:string)=>({status:'invalid',...spend,...stage==='primary'?{second_usd:0}:{},proposals:null,error});
+    if(o.response?.status_code!==200||o.error) patch=invalid('provider_error');
+    else{
+     let input:LegacyInput|undefined;
+     try{input=await currentInput(db,i,snapshots);}catch(e){if(!(e instanceof SourceUnavailable)) throw e;patch={status:'stale',...spend,...stage==='primary'?{second_usd:0}:{},proposals:null,error:String(e)};}
+     if(input)try{
+      if(stage==='primary'){
+       const v=validateLegacyReview(input,payload(body));
+       const candidates=v.proposals.filter(p=>p.action==='replace');
+       const why=[...v.errors,...v.proposals.some(p=>p.action==='omit')?['omit_requires_display_check']:[]].join(',').slice(0,200)||null;
+       patch=candidates.length?{status:'primary_done',...spend,proposals:candidates,error:why}:
+        {status:'no_change',...spend,second_usd:0,proposals:null,error:why};
+      }else{
+       const verdict=validateIndependentReview(input,i.proposals as Proposal[],payload(body));
+       const accepted=(i.proposals as Proposal[]).filter(p=>verdict.some(v=>v.field===p.field&&v.status==='reviewed_suggestion'));
+       const replacements=Object.fromEntries(accepted.filter(p=>p.action==='replace').map(p=>[p.field,p.replacement]));
+       patch={status:'reviewed',...spend,proposals:null,final_fields:replacements,error:accepted.some(p=>p.action==='omit')?'omit_requires_display_check':null};
+      }
+     }catch(e){patch=invalid('output_validation:'+String(e).slice(0,160));}
     }
-  }catch(e){await invalid('output_validation:'+String(e).slice(0,160));continue;}
-  await patchItem(db,job,i,patch);
+   }
+   changes.push({episode_id:i.episode_id,expected:i.status,patch});
+  }
+  const patched=await rpc(db,'patch_promo_editorial_review_items_v1',{...capArgs(job),p_changes:changes});
+  if(Number(patched)!==changes.length)throw Error('batch_patch_mismatch');
+  processed+=changes.length;
  }
- // No unprocessed expected rows remain unless the provider omitted output.
- for(const i of window.filter((x:any)=>x.status===expected)){
-  if(Date.now()>stopAt) return {partial:'missing_output_settlement'};
-  if(seen.has(customId(stage,i))) continue;
-  await patchItem(db,job,i,{status:'invalid',...(stage==='primary'?{primary_usd:null,second_usd:0}:{second_usd:null}),proposals:null,error:'missing_provider_output'});
- }
- if(pending.length>window.length) return {partial:'output_ingestion_window',remaining:pending.length-window.length};
  await patchJob(db,job,{status:stage==='primary'?'prepare_second':'cleanup',last_error:null});
  return {ingested:stage,rows:rows.length};
 }
@@ -292,7 +311,7 @@ async function cleanupAndSettle(db:any,api:Transport,job:any){
  const actual=await rpc(db,'settle_promo_editorial_review_v1',{...capArgs(job),p_cost:roundUp(cost),p_complete:complete});
  return {settled:true,accounted_usd:actual,actual_usage_usd:complete?cost:null,uncertain:!complete,over_reservation:Number(actual)>Number(job.reserved_cost_usd)};
 }
-export async function promoEditorialTick(db:any,api:Transport){
+export async function promoEditorialTick(db:any,api:Transport,deadline=Date.now()+42000){
  const row=check(await db.from('app_settings').select('value').eq('key','promo_editorial_review_controls').maybeSingle());
  // Migration not yet present: old entry point remains unchanged.
  if(!row?.value) return {skipped:'migration_pending'};
@@ -305,8 +324,8 @@ export async function promoEditorialTick(db:any,api:Transport){
  try{
   job=await rpc(db,'claim_promo_editorial_review_job_v1');
   if(!job?.id) return result={skipped:job?.blocked||'no_job'};
-  if(String(job.last_error||'').startsWith('provider_rejected:')){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return result={blocked:'provider_rejected_operator_review'};}
-  const stopAt=Date.now()+42000;
+  if(String(job.last_error||'').startsWith('provider_rejected:')){await patchJob(db,job,{next_poll_at:pollAfter(300000)});return result={blocked:'provider_rejected_operator_review'};}
+  const stopAt=deadline;
   switch(job.status){
    case 'preparing':return result=await preparePrimary(db,api,job,stopAt);
    case 'primary_submitting':return result=await reconcileReviewBatch(db,api,job,'primary');
@@ -322,4 +341,18 @@ export async function promoEditorialTick(db:any,api:Transport){
   if(job?.id) await db.from(JOBS).update({lease_token:null,lease_until:null}).eq('id',job.id).eq('lease_token',job.lease_token);
   await log.finish(error?'error':'ok',result||{},error);
  }
+}
+
+// The cron/admin drain runs several independent leased stages in one call,
+// never starting a new stage when its shared execution window is nearly over.
+// The explicit tick entrypoint remains available for an operator canary.
+export async function promoEditorialDrain(db:any,api:Transport,maxStages=4,windowMs=42000){
+ const deadline=Date.now()+Math.min(42000,Math.max(1000,windowMs));
+ const results:any[]=[];
+ for(let n=0;n<Math.min(4,Math.max(1,maxStages));n++){
+  if(Date.now()>deadline-5000)break;
+  const r=await promoEditorialTick(db,api,deadline);results.push(r);
+  if((r as any).skipped||(r as any).blocked)break;
+ }
+ return results.length===1&&results[0]?.skipped?results[0]:{drained:results.length,results};
 }
