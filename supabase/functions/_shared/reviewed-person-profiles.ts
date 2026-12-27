@@ -62,6 +62,250 @@ export const REVIEWED_PERSON_PROFILES: readonly ReviewedPersonProfile[] = [
       { text: "A Pázmány Sport Extra 2021. december 14-i adásában a PDC és a WDF világbajnokságairól, valamint a budapesti European Tour fordulóról beszélgettek vele.", sourceLabel: "Pázmány Sport – eredeti epizód", sourceUrl: "https://podcasters.spotify.com/pod/show/pazmanysport/episodes/Pzmny-Sport-Extra---Ziegenhm-Medrd-e1bn8e2", sourceDate: "2021-12-14" },
     ],
   },
+{
+  "personId": "3fb0c422-0b1f-49ee-b125-0a4900e56829",
+  "slug": "mezei-klaudia",
+  "name": "Mezei Klaudia",
+  "anchorEpisodeId": "e223a347-315a-4e6d-8120-d904b974f3dd",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "digitális tartalomkészítés",
+  "description": "Mezei Klaudia a Blikk TV 2023-as beszélgetésében az előfizetéses online tartalomkészítésről és a közönséggel való kapcsolattartásról beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Mezei Klaudiát a Blikk 2023 februárjában az előfizetéses digitális tartalomkészítés kapcsán mutatta be. Ollári Róberttel közös interjújában az online közönség szerepéről és a tartalomkészítés üzleti oldaláról beszéltek.",
+      "sourceLabel": "Blikk TV – nyilvános, 18+ interjú",
+      "sourceUrl": "https://www.blikk.hu/blikk-tv/onlyfans-vv-robi-ollari-robert-mezei-klaudia-erotikus-pornograf-tartalmak-millios/r98h49z",
+      "sourceDate": "2023-02-17"
+    }
+  ]
+},
+{
+  "personId": "e9316bcb-0b1d-4ce5-81ee-b5c118d0d5e2",
+  "slug": "zalatnai-brigitta",
+  "name": "Zalatnai Brigitta",
+  "anchorEpisodeId": "abcacf7b-cc3e-46ea-9852-b4b4245dbfe1",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "egykori tévébemondó",
+  "description": "Zalatnai Brigitta, a televízióból Palcsó Brigittaként ismert egykori bemondó, az ÉletVezetés podcastban az önismeretről is beszélgetett.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Zalatnai Brigitta a 2026-os Lélektér-interjúban televíziós pályafutásáról beszélt: Palcsó Brigittaként ismerték a nézők, és 27 éven át vezetett műsorokat. A beszélgetésben a televíziós munka és az ismertség tapasztalatai kerültek elő.",
+      "sourceLabel": "Lélektér Vígh Vandával – interjú",
+      "sourceUrl": "https://www.youtube.com/watch?v=oV711x0fKjU",
+      "sourceDate": "2026-04-14"
+    },
+    {
+      "text": "A Gajatri jóga és zarándoklat 2022-es beharangozója az ÉletVezetés spirituális, önismereti podcast műsorvezetőjeként mutatta be.",
+      "sourceLabel": "Gajatri – ÉletVezetés beharangozó",
+      "sourceUrl": "https://www.spreaker.com/episode/elet-vezetes-zalatnai-brigitta-es-bukki-tamas-aila-beharangozo--48854199",
+      "sourceDate": "2022-02-24"
+    }
+  ]
+},
+{
+  "personId": "4efffdef-6b62-408a-9e96-89d09420e6c3",
+  "slug": "planko-gergo",
+  "name": "Plankó Gergő",
+  "anchorEpisodeId": "453629c0-baa9-459a-9c86-de96b03ec35c",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "újságíró, szerkesztő",
+  "description": "Plankó Gergő újságíró, a 444 főszerkesztő-helyettese volt a lap 2026-os közleménye szerint; a 444 podcastjaiban közéleti témákról beszél.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A 444 2026. július 9-i szerkesztőségi közleménye szerint Plankó Gergő a főszerkesztő-helyettesi feladatai mellett a videós tartalmak szerkesztéséért kapott megerősített felelősséget.",
+      "sourceLabel": "444 – szerkesztőségi közlemény",
+      "sourceUrl": "https://444.hu/2026/07/09/bemutatkozom-augusztustol-en-vagyok-a-444-uj-foszerkesztoje/",
+      "sourceDate": "2026-07-09"
+    },
+    {
+      "text": "A 444 Klub 2024. júniusi választásértékelőjén ő kérdezte Uj Pétert és Rényi Pál Dánielt a közéleti eseményekről és a választási eredményekről.",
+      "sourceLabel": "444 – választásértékelő",
+      "sourceUrl": "https://444.hu/2024/06/13/kozelebb-kerultunk-e-a-rendszer-bukasahoz-valasztasertekelo-a-444-klubban",
+      "sourceDate": "2024-06-13"
+    }
+  ]
+},
+{
+  "personId": "c73e33b0-d601-4278-8ab1-ea342d9f3c79",
+  "slug": "kabai-laszlo",
+  "name": "Kabai László",
+  "anchorEpisodeId": "249476e2-d297-4257-bf3f-16e34aa3e128",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "Irigy Hónaljmirigy dobosa",
+  "description": "Kabai László az Irigy Hónaljmirigy dobosa. A Szembe Sorel 2024-es epizódjában zenei pályájáról és a gasztronómia iránti érdeklődéséről mesélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Kabai László az Irigy Hónaljmirigy 25. évfordulóján, 2015-ben adott interjúban elmondta, hogy a zenekar megalakulásakor kezdett dobolni, korábban nem játszott dobon. A beszélgetés a paródiazenekar első fellépéseit és a jubileumi koncert előkészületeit is felidézte.",
+      "sourceLabel": "Koncert.hu – jubileumi interjú",
+      "sourceUrl": "https://www.koncert.hu/hirek/-/egy-csaladi-hazban-40-reszegnek-zeneltunk--kabai-laszlo-es-a-mirigy-sztori",
+      "sourceDate": "2015-12-11"
+    },
+    {
+      "text": "A 2024. márciusi Szembe Sorel műsorban pályaválasztásáról és a zenélés mellett a főzés, étkezés iránti érdeklődéséről beszélt.",
+      "sourceLabel": "Szembe Sorel – eredeti epizód",
+      "sourceUrl": "https://www.youtube.com/watch?v=K6aTiKy7lZA",
+      "sourceDate": "2024-03-30"
+    }
+  ]
+},
+{
+  "personId": "28ff05d2-240c-46ab-aad3-dfe95c0e64bd",
+  "slug": "vincze-emilia",
+  "name": "Vincze Emília",
+  "anchorEpisodeId": "3a4fca56-cad9-42fd-bf54-9ed37b44b56f",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "közéleti tartalomkészítő",
+  "description": "Vincze Emília a Partizán 2024-es .avi adásának és a Selyemzsinór 2026-os közéleti-kulturális beszélgetésének vendége volt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Vincze Emíliával indult a Partizán .avi című műsora 2024 szeptemberében. Az epizód a közéleti nézeteinek hátterét és a feminizmussal kapcsolatos kérdéseket járta körül.",
+      "sourceLabel": "Partizán – .avi #01",
+      "sourceUrl": "https://rss.com/podcasts/partizan-podcast/1650975/",
+      "sourceDate": "2024-09-10"
+    },
+    {
+      "text": "A Selyemzsinór 2026. márciusi adásában Gulyás István Csőre Gáborral és Hegyi Gyulával együtt látta vendégül. A műsorban különböző fogalmakból kiindulva beszélgettek közéleti és kulturális témákról.",
+      "sourceLabel": "Selyemzsinór – Titkainkból meglepetés #18",
+      "sourceUrl": "https://www.youtube.com/watch?v=vrq_wJ9QUSw",
+      "sourceDate": "2026-03-31"
+    }
+  ]
+},
+{
+  "personId": "6b71f324-64af-4949-ac87-4f51c75454de",
+  "slug": "viola-arpad",
+  "name": "Viola Árpád",
+  "anchorEpisodeId": "1e065ec9-5bad-41cf-a0a7-8eb8fbc2b211",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "idegsebész, gerincsebész",
+  "description": "Dr. Viola Árpád idegsebész, gerincsebész. A Kontextus Négyszemközt 2023-as műsorában az életmentő beavatkozásokról beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Semmelweis Egyetem 2026. márciusi szakmai bemutatása szerint Viola Árpád a pozsonyi Comenius Egyetemen szerzett orvosi diplomát, 2007-ben fejezte be PhD-képzését a Semmelweisen, 2010-ben tett idegsebészeti szakvizsgát.",
+      "sourceLabel": "Semmelweis Egyetem – Szenior Akadémia",
+      "sourceUrl": "https://semmelweis.hu/hirek/2026/03/21/szenior-akademia-fokuszban-az-idoskori-fejserulesek/",
+      "sourceDate": "2026-03-21"
+    },
+    {
+      "text": "Ugyanez a 2026-os egyetemi beszámoló a neurotraumatológiai tanszéki csoport vezetőjeként és a Baleseti Központ 2025-től hivatalban lévő főigazgatójaként mutatta be. Az előadás témája az időskori fejsérülések ellátása volt.",
+      "sourceLabel": "Semmelweis Egyetem – szakmai előadás",
+      "sourceUrl": "https://semmelweis.hu/hirek/2026/03/21/szenior-akademia-fokuszban-az-idoskori-fejserulesek/",
+      "sourceDate": "2026-03-21"
+    }
+  ]
+},
+{
+  "personId": "df83ca04-9b7b-40e6-b0ed-b04ea1364e8e",
+  "slug": "korpas-krisztina",
+  "name": "Korpás Krisztina",
+  "anchorEpisodeId": "263012be-1094-4ced-b218-bd477e5d33ac",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "rádiós szerkesztő",
+  "description": "Korpás Krisztina rádiós szerkesztő és műsorvezető. A Klubrádió Hetes Stúdió című adásaiban a hét közéleti eseményeiről beszélgetett.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Korpás Krisztinát a Magyar Narancs 2020. szeptemberi interjúja a Klubrádió Reggeli gyors szerkesztőjeként és a Bonyolult dolgok műsorvezetőjeként mutatta be.",
+      "sourceLabel": "Magyar Narancs – interjú",
+      "sourceUrl": "https://magyarnarancs.hu/belpol/a-klubradiosok-bizakodnak-nincs-olyan-forgatokonyv-ami-szerint-megszunne-a-radio-133434",
+      "sourceDate": "2020-09-23"
+    },
+    {
+      "text": "A Klubrádió 2022. szeptember 28-i Reggeli Személy adásának szerkesztői kreditje is az ő nevét tünteti fel.",
+      "sourceLabel": "Klubrádió – Reggeli Személy",
+      "sourceUrl": "https://www.youtube.com/watch?v=2tIiDKR3jck",
+      "sourceDate": "2022-09-28"
+    },
+    {
+      "text": "A Hetes Stúdió 2025. március 29-i adásjegyzete szerint Bolgár Györggyel, Gulyás Balázzsal és Szénási Sándorral értékelték a hét eseményeit.",
+      "sourceLabel": "Klubrádió – eredeti adásarchívum",
+      "sourceUrl": "https://www.klubradio.hu/archivum/hetes-studio-megbeszeljuk-a-hetet-2025-marcius-29-szombat-1605-48196",
+      "sourceDate": "2025-03-29"
+    }
+  ]
+},
+{
+  "personId": "81b69644-8c2f-4bd2-b55a-f891ff89e189",
+  "slug": "dr-feher-ilona",
+  "name": "Dr. Fehér Ilona",
+  "anchorEpisodeId": "e0555348-1565-48a1-a8ec-eadf720cffb3",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "gasztrotörténész",
+  "description": "Dr. Fehér Ilona gasztrotörténész, népi tésztakészítő. A Magyar Katolikus Rádió Mester-fogás című műsorában a magyar házitészták örökségéről beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Magyar Katolikus Rádió Mester-fogás című adásában 2023 októberében a magyar népi tésztakultúráról és a házi készítésű tésztafélékről beszélt. A műsor gasztrotörténészként és a Dunakanyar Népművészeti Egyesület tagjaként mutatta be.",
+      "sourceLabel": "Magyar Katolikus Rádió – Mester-fogás",
+      "sourceUrl": "https://katolikusradio.hu/musoraink/adas/626005",
+      "sourceDate": "2023-10-20"
+    },
+    {
+      "text": "Az egyesület 2023-as Mesterségek Ünnepe beszámolója szerint a Budai Várban a különböző tájegységek tésztaformáit és elkészítésüket mutatta be a látogatóknak.",
+      "sourceLabel": "Dunakanyar Népművészeti Egyesület – eseménybeszámoló",
+      "sourceUrl": "https://dunakanyarne.hu/esemenyek/",
+      "sourceDate": "2023-08"
+    }
+  ]
+},
+{
+  "personId": "3c43c4d3-1349-448d-9109-1b31750e3e34",
+  "slug": "vereb-istvan",
+  "name": "Veréb István",
+  "anchorEpisodeId": "8b02c2b9-56a4-45e5-b588-d44d7ffb3048",
+  "anchorRole": "subject",
+  "anchorMentionType": "subject",
+  "label": "Friderikusz Archív",
+  "description": "Veréb István Friderikusz Sándor 1991-es riportfilmjének szereplője volt. A Friderikusz Archívban az 1991-es és az 1992-es felvétel is elérhető.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Friderikusz Sándor 1991-ben készített riportfilmet Veréb Istvánról, aki akkoriban kamaszként az üzleti tevékenység iránt érdeklődött. Az Az én mozim egykori riportját 2021-ben tették közzé az archív sorozatban.",
+      "sourceLabel": "Friderikusz Archív – Az én mozim",
+      "sourceUrl": "https://www.youtube.com/watch?v=ZwIP1SYZxtc",
+      "sourceDate": "2021-12-28"
+    },
+    {
+      "text": "A riport után Veréb István a Friderikusz Show 1992-es műsorában is szerepelt. Ennek archív változatát 2023 decemberében tették közzé. Az archív felvételekhez kapcsolódik az adatlap; későbbi életéről nem állít ellenőrizetlen információt.",
+      "sourceLabel": "Friderikusz Archív – Friderikusz Show",
+      "sourceUrl": "https://www.youtube.com/watch?v=6lkkmqsl1eY",
+      "sourceDate": "2023-12-19"
+    }
+  ]
+},
+{
+  "personId": "3813f523-3bd0-4711-ae05-97f7363186cd",
+  "slug": "keszthelyi-gyongyver",
+  "name": "Keszthelyi Gyöngyvér",
+  "anchorEpisodeId": "67f1635f-a466-45f2-92f2-9c9f86c7bb00",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "Best sztárbeszélgetések",
+  "description": "Keszthelyi Gyöngyvér, Somló Tamás volt felesége, a Best 2020-as podcastinterjújában közös emlékeikről és az újrakezdésről beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Best magazin 2020. március 6-i nyilvános interjújában Keszthelyi Gyöngyvért Somló Tamás volt feleségeként mutatta be. A zenészhez kapcsolódó emlékek és a továbblépés adták a beszélgetés témáját.",
+      "sourceLabel": "Best magazin / 24.hu – 2020-as interjú",
+      "sourceUrl": "https://24.hu/szorakozas/2020/03/06/podcast-best-sztarbeszelgetesek-somlo-tamas-keszthelyi-gyongyver-interju/",
+      "sourceDate": "2020-03-06"
+    }
+  ]
+},
 ];
 
 type ProfilePerson = {
