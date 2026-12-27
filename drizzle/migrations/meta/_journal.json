@@ -1681,6 +1681,13 @@
       "when": 1798401135922,
       "tag": "0239_award_reviewed_guest_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1798405369290,
+      "tag": "0240_award_csernus_identity_merge",
+      "breakpoints": true
     }
   ]
 }

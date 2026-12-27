@@ -277,3 +277,9 @@
 ## Release 10 (2026-12-27, main cd2e19a4, PR48 + PR49) — BLOCKED, nothing applied or deployed
 - [ ] PR49 Csernus identity merge migration (20261227220000, SHA-256 0de79853…a8ab) NOT applied. Real-PG rolled-back rehearsal: dry-run `ready` (scope hash 492287e7… matched, 20+3=23), but the real apply raised `relationship changed beyond rekey: links` in both the repo staging script and as service_role. Cause: canonical episode edf65f0d… has two accepted mention rows tied on verified/score/confidence (`mentioned` vs `subject`); `person_public_episode_links_v1` picks one arbitrarily, and the pick flips when the four source rows move. Needs a fixed migration from root (the scope hash itself depends on that arbitrary pick).
 - [ ] PR48 crawler role headings/labels: 25 focused tests and build pass, not deployed (deploy was conditional on PR49 passing); waits on root's go-ahead.
+
+## Release 11 (2026-12-27, main 8b49bb4c, PR48–PR52) — deployed; Csernus canary pending root
+- Deployed: prerender edge (submitted source SHA-256 33004ada…1303) + frontend publish (live bundle index-B5rEHcgc.js). Four approved pages verified as crawler and visitor (Friderikusz 2026 archive, Haftár, Stefanov, Koltai/Gaál); PR48 person title/heading copy live; registry 60 entries.
+- Applied 0240_award_csernus_identity_merge (byte-identical to 20261227220000, SHA-256 af01916e…194e): declarations only, no identity/link/cache write. Real-PG rollback rehearsal 88/88.
+- Open (root decision): Csernus canary. Notes for it: undo changes the old profile's updated_at, so a re-apply after undo is refused (exact_scope_changed) and would need a new scope hash; the tie winner did not flip in this rehearsal, so the flip path was verified by computation only.
+- Defect resolved: Release 10 "relationship changed beyond rekey: links" (tie on episode edf65f0d) — apply now passes on the real database.

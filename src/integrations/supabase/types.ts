@@ -18977,6 +18977,28 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      award_csernus_identity_apply_v1: {
+        Args: { _apply?: boolean }
+        Returns: Json
+      }
+      award_csernus_identity_hash_v1: { Args: { v: Json }; Returns: string }
+      award_csernus_identity_link_projection_v1: {
+        Args: { v: Json }
+        Returns: Json
+      }
+      award_csernus_identity_lock_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      award_csernus_identity_rekey_v1: {
+        Args: { k: string; v: Json }
+        Returns: Json
+      }
+      award_csernus_identity_semantic_v1: { Args: { v: Json }; Returns: Json }
+      award_csernus_identity_state_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       award_org_identity_hold_v2: {
         Args: { _dry_run?: boolean; _run_id: string }
         Returns: Json
@@ -22248,6 +22270,10 @@ export type Database = {
       undo_ai_summary_restore_v1: {
         Args: { p_episode_id: string }
         Returns: string
+      }
+      undo_award_csernus_identity_v1: {
+        Args: { _apply?: boolean; _run: string }
+        Returns: Json
       }
       undo_award_reviewed_guest_pair_v1: {
         Args: { _apply?: boolean; _audit_id: number }
