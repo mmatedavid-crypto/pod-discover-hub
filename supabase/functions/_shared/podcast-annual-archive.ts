@@ -107,15 +107,30 @@ export function huYearIn(year: number): string {
 
 export function formatAnnualArchiveCopy(input: {
   podcastTitle: string;
+  podcastId?: string;
+  podcastSlug?: string;
   year: number;
   page: number;
   totalCount: number;
   totalPages: number;
   startIndex: number;
   endIndex: number;
-}): { title: string; description: string; heading: string; intro: string } {
+}): { title: string; description: string; heading: string; intro: string; latestEpisodeLabel?: string } {
   const { podcastTitle, year, page, totalCount, totalPages, startIndex, endIndex } = input;
   const countLabel = `${totalCount} epizód`;
+  // Exact editorial SEO trial: this one archive has search demand for its latest 2026 broadcasts.
+  // Count is dynamic from the catalogue, not a claim of publisher-wide completeness.
+  if (input.podcastId === "2f564d96-279a-49b5-a4c1-21796fec2b73"
+      && input.podcastSlug === "friderikusz-podcast" && podcastTitle === "Friderikusz Podcast"
+      && year === 2026 && page === 1 && totalCount >= ANNUAL_ARCHIVE_MIN_EPISODES) {
+    return {
+      title: "Friderikusz Podcast 2026 – legújabb adások | Podiverzum",
+      heading: "Friderikusz Podcast 2026 – adások és epizódok",
+      description: `Friderikusz Sándor 2026-os podcastadásai: ${countLabel} a Podiverzumon, a legfrissebbtől visszafelé. Dátumok, összefoglalók és epizódlinkek.`,
+      intro: `A Podiverzum ${totalCount} 2026-os Friderikusz Podcast-epizódot tart nyilván. A legfrissebb indexelt adás kerül a lista élére.`,
+      latestEpisodeLabel: "Legújabb indexelt 2026-os adás",
+    };
+  }
   const yearAdj = huYearAdjective(year);
   const pageSuffix = page > 1 ? ` · ${page}/${totalPages}. oldal` : "";
   const title = `${podcastTitle} – ${year} (${countLabel})${pageSuffix} | Podiverzum`;
