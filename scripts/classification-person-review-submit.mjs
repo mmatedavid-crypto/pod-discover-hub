@@ -11,16 +11,18 @@ export async function submitReview({manifest:m,primary,independent,rpc,upload,ba
   if(m.policy!==POLICY||m.review_only!==true||m.grant_id!==GRANT_ID||m.provider!==GRANT_PROVIDER||m.lane!=='legacy'||
     !Array.isArray(m.packets)||m.packets.length!==m.packet_count||!m.packet_count||m.packet_count>1779||
     m.packets.some(p=>p.status!=='review_only'||p.candidates.some(c=>c.kind!=='person'))||
+    m.pricing?.verified!==true||typeof m.pricing.source!=='string'||m.pricing.source.length<9||m.pricing_sha256!==hash(JSON.stringify(m.pricing))||
+    ['primary','independent'].some(pass=>!Number.isFinite(m.pricing.rates?.[pass]?.cached_input)||m.pricing.rates[pass].cached_input<0||m.pricing.rates[pass].cached_input>m.pricing.rates[pass].input)||
     ref!=='legacy_classification_review:'+hash(JSON.stringify(body)).slice(0,40)||
     hash(primary)!==m.primary_sha256||hash(independent)!==m.independent_sha256||
     !Number.isFinite(m.reservation_usd)||m.reservation_usd<=0||m.reservation_usd>m.cap_usd)throw Error('invalid review manifest');
   const ids=m.packets.flatMap(p=>p.candidates.map(c=>c.id));
   const rendered=pass=>m.packets.map(p=>JSON.stringify(buildRequest(p,pass))).join('\n')+'\n';
-  const required=Math.ceil(m.packets.reduce((a,p)=>a+estimateBoth(p),0)*1e6)/1e6;
+  const required=Math.ceil(m.packets.reduce((a,p)=>a+estimateBoth(p,m.pricing.rates),0)*1e6)/1e6;
   if(ids.length!==m.candidate_count||new Set(ids).size!==ids.length||ids.length>1779||required!==m.reservation_usd||rendered('primary')!==primary||rendered('independent')!==independent)
     throw Error('review manifest candidate, cost or payload mismatch');
   const reservation=await rpc('reserve_award_classification_review_v1',{_ref:ref,_manifest_hash:hash(JSON.stringify(m)),
-    _primary_hash:m.primary_sha256,_independent_hash:m.independent_sha256,_count:m.candidate_count,_packets:m.packet_count,_amount:m.reservation_usd,_token:token,_ids:ids});
+    _primary_hash:m.primary_sha256,_independent_hash:m.independent_sha256,_count:m.candidate_count,_packets:m.packet_count,_amount:m.reservation_usd,_token:token,_ids:ids,_price_hash:m.pricing_sha256});
   if(reservation?.grant_id!==GRANT_ID||reservation.ref!==ref||reservation.review_only!==true||Number(reservation.reserved_usd)!==m.reservation_usd)
     throw Error('central reservation not verified');
   const batches={};
