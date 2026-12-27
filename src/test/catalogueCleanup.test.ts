@@ -74,3 +74,44 @@ describe("public-evidence person classification", () => {
     expect(formatPersonPage({ ...input, episodes: input.episodes.map(row => ({ ...row, verified: false })) }).relation).toBe("unverified");
   });
 });
+describe("source-evidenced person SEO", () => {
+  it("does not launder a false generated summary into person topics", () => {
+    const result = formatPersonPage({ name: "Kunos Balázs", count: 1, episodes: [{
+      verified: true, role_type: "participant", mention_type: "guest",
+      title: "Csipkednek, harapnak, rúgnak", podcast_title: "Brandmánia: Meet The Boss",
+      ai_summary: "Mesterséges intelligencia és éves árbevétel", topics: ["mesterséges intelligencia", "éves árbevétel"],
+    }] });
+    expect(result.topics).toEqual([]);
+    expect(result.title).toContain("Brandmánia");
+    expect(result.description).toContain("Csipkednek, harapnak, rúgnak");
+    expect(result.description).not.toContain("mesterséges intelligencia");
+    expect(result.intro).not.toContain("mesterséges intelligencia");
+  });
+  it("does not accept only one word of a two-word tag", () => {
+    const result = formatPersonPage({ name: "Test", count: 1, episodes: [{
+      verified: true, role_type: "participant", mention_type: "guest", title: "Nyári válságkezelés",
+      topics: ["politikai válságkezelés", "nyári válságkezelés"],
+    }] });
+    expect(result.topics).toEqual(["nyári válságkezelés"]);
+  });
+  it("makes a long-name show useful without invented biography", () => {
+    const result = formatPersonPage({ name: "Benedek Nikolett", count: 1, episodes: [{
+      verified: true, role_type: "participant", mention_type: "guest",
+      title: "Exkluzív interjú Benedek Nikolett-tel",
+      podcast_title: "Best sztárbeszélgetések - Best magazin",
+    }] });
+    expect(result.title).toContain("podcastvendég");
+    expect(result.description).toContain("Exkluzív interjú");
+    expect(result.description).toContain("Best");
+    expect(result.description.length).toBeLessThanOrEqual(160);
+    expect(result.title.length).toBeLessThanOrEqual(60);
+  });
+  it("uses the publisher title rather than generated display title", () => {
+    const result = formatPersonPage({ name: "Test", count: 1, episodes: [{
+      verified: true, role_type: "mention", title: "A tényleges adás",
+      display_title: "Valótlan állítás", podcast_title: "Műsor",
+    }] });
+    expect(result.description).toContain("A tényleges adás");
+    expect(result.description).not.toContain("Valótlan állítás");
+  });
+});

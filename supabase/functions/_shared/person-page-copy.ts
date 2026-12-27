@@ -2,7 +2,7 @@
 export interface PersonPageEvidence {
   title?: string | null;
   display_title?: string | null;
-  ai_summary?: string | null; // existing public card projection, not raw clean text
+  ai_summary?: string | null; // legacy card projection; never evidence for person-page copy
   topics?: string[] | null;
   podcast_title?: string | null;
   podcast_display_title?: string | null;
@@ -55,15 +55,17 @@ export function formatPersonPage(input: PersonPageCopyInput) {
     return "speaker";
   }));
   const relation = roles.size > 1 ? "mixed" : [...roles][0] || (input.count > 0 ? "unverified" : "empty");
-  const shows = [...new Set(verified.map(e => plain(e.podcast_display_title || e.podcast_title)).filter(Boolean))].slice(0, 2);
+  const shows = [...new Set(verified.map(e => plain(e.podcast_title || e.podcast_display_title)).filter(Boolean))].slice(0, 2);
   const topics: string[] = [];
   for (const e of verified) {
-    const supported = fold(`${e.title || ""} ${e.ai_summary || ""}`);
+    // The publisher title is source evidence. A generated summary cannot corroborate generated tags.
+    const supported = fold(e.title || "");
+    const sourceWords = supported.split(/[^a-z0-9]+/);
     for (const raw of e.topics || []) {
       let topic = plain(raw);
       const words = fold(topic).split(/[^a-z0-9]+/).filter(w => w.length >= 5);
       if (!topic || topic.length > 60 || generic.test(topic) || !words.length) continue;
-      if (!words.some(w => supported.includes(w.slice(0, Math.max(5, w.length - 2))))) continue;
+      if (!words.every(w => sourceWords.some(source => source.startsWith(w.slice(0, Math.max(5, w.length - 2)))))) continue;
       // Keep a source's meaningful qualifier rather than reducing it to a broad topic.
       if (supported.includes(`tudatos ${fold(topic)}`)) topic = `tudatos ${topic}`;
       if (!topics.some(t => fold(t) === fold(topic))) topics.push(topic);
@@ -75,8 +77,13 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   const show = shows[0] || "";
   // Both SEO writers cap titles at 60 characters. Fit whole phrases within
   // their 47-character head budget rather than leaving a dangling “és”.
-  const candidates = relation === "subject" || relation === "author" ? [show] : [context, topics[0], show];
-  const specific = candidates.find(value => value && `${name} – ${value}`.length <= 47) || "";
+  const candidates = relation === "subject" || relation === "author" ? shows : [context, topics[0], ...shows];
+  const fallback = relation === "guest" ? "podcastvendég"
+    : relation === "host" ? "podcastműsorok"
+    : relation === "speaker" ? "podcastmegszólalások"
+    : relation === "author" ? "művei podcastokban"
+    : relation === "subject" || relation === "mention" || relation === "mixed" ? "kapcsolódó podcastok" : "";
+  const specific = [...candidates, fallback].find(value => value && `${name} – ${value}`.length <= 47) || "";
   // Context describes the linked programmes, never the person's expertise.
   // Keep personal names unchanged; Hungarian name suffixes cannot be guessed safely.
   // Owner-approved, identity-scoped title test; no name-based homonym override.
@@ -123,11 +130,27 @@ export function formatPersonPage(input: PersonPageCopyInput) {
   });
   const showText = shows.length ? `Kapcsolódó műsor${shows.length > 1 ? "ok" : ""}: ${shows.join(" és ")}.` : "";
   const visibleShowText = visibleShows.length ? `Kapcsolódó műsor${visibleShows.length > 1 ? "ok" : ""}: ${visibleShows.join(" és ")}.` : "";
-  const example = !context && verified[0]?.title ? ` Kapcsolódó adás: „${short(plain(verified[0].title), 110)}”.` : "";
+  // Exact publisher title gives searchers a concrete reason to visit, even
+  // when the catalogue has no verified biography or usable topic label.
+  const sourceTitle = plain(verified[0]?.title);
+  const titleAlreadyInContext = [identity, ...shows].some(value => value && fold(value) === fold(sourceTitle));
+  const example = sourceTitle && !titleAlreadyInContext ? `Kapcsolódó adás: „${short(sourceTitle, 110)}”.` : "";
   const count = input.count > 0 ? ` ${input.count} kapcsolódó magyar epizód.` : "";
   const intro = [subtitleStatesRole ? "" : lead, detail, visibleShowText, example.trim()].filter(Boolean).join(" ");
   // Search snippets are standalone: material identity and totals may remain
   // here, but never in the visible paragraph next to its subtitle and counters.
-  const description = short([identity ? `${identity.replace(/[.!?]$/, "")}.` : "", subtitleStatesRole ? "" : lead, detail, showText, count.trim()].filter(Boolean).join(" "), 160);
-  return { title, preserveTitle, description, intro, relation, topics, shows };
+  // Prefer an actual episode or publisher name over a generic count in a
+  // standalone snippet; keep whole evidence clauses when they fit.
+  const descriptionLead = [identity ? `${identity.replace(/[.!?]$/, "")}.` : "", subtitleStatesRole ? "" : lead].filter(Boolean).join(" ");
+  const concrete = sourceTitle && !titleAlreadyInContext ? `Adás: „${sourceTitle}”.` : "";
+  let description = descriptionLead;
+  for (const clause of [concrete, showText, detail, count.trim()]) {
+    if (clause && `${description} ${clause}`.trim().length <= 160) description = `${description} ${clause}`.trim();
+  }
+  if (!description.includes(concrete) && concrete && description.length < 110) {
+    const room = 160 - description.length - 10;
+    if (room >= 20) description += ` Adás: „${short(sourceTitle, room)}”.`;
+  }
+  const clippedDescription = short(description, 160);
+  return { title, preserveTitle, description: clippedDescription, intro, relation, topics, shows };
 }
