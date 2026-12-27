@@ -54,7 +54,8 @@ BEGIN
       is_indexable=false,is_browsable_in_hub=false,browsable_reason='quality_hold',updated_at=now()
       WHERE id=c.id AND md5(to_jsonb(organizations)::text)=c.old_hash RETURNING to_jsonb(organizations) INTO after_org;
     IF NOT FOUND OR (after_org->>'is_indexable')::boolean IS DISTINCT FROM false
-      OR (after_org->>'is_browsable_in_hub')::boolean IS DISTINCT FROM false THEN
+      OR (after_org->>'is_browsable_in_hub')::boolean IS DISTINCT FROM false
+      OR (after_org-ARRAY['quality_hold_at','quality_hold_reason','is_indexable','is_browsable_in_hub','browsable_reason','updated_at']) IS DISTINCT FROM (before_org-ARRAY['quality_hold_at','quality_hold_reason','is_indexable','is_browsable_in_hub','browsable_reason','updated_at']) THEN
        RAISE EXCEPTION 'classification_hold_verification_failed';
     END IF;
     INSERT INTO organization_quality_hold_log(organization_id,action,reason,evidence,before_state,run_id)
@@ -67,7 +68,7 @@ BEGIN
 END $$;
 CREATE OR REPLACE FUNCTION public.award_org_identity_undo_v2(_run_id uuid, _dry_run boolean DEFAULT true)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE a record; o public.organizations; b jsonb; result jsonb := '[]'::jsonb; restored jsonb;
+DECLARE a record; o public.organizations; p public.people; b jsonb; result jsonb := '[]'::jsonb; restored jsonb; sh text; n bigint;
 BEGIN
   IF _run_id IS NULL OR _dry_run IS NULL THEN RAISE EXCEPTION 'explicit run id and dry-run required'; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('award_org_type_hold_v1',0));
@@ -78,6 +79,15 @@ BEGIN
       OR o.quality_hold_reason IS DISTINCT FROM 'verified_person_not_organization'
       OR EXISTS(SELECT 1 FROM organization_quality_hold_log z WHERE z.organization_id=o.id AND z.id>a.id)
     THEN result:=result||jsonb_build_object('id',a.organization_id,'outcome','stale_skip'); CONTINUE; END IF;
+    SELECT * INTO p FROM people WHERE id=(a.evidence->>'person_id')::uuid FOR SHARE;
+    IF NOT FOUND OR md5(to_jsonb(p)::text) IS DISTINCT FROM a.evidence->>'person_hash' THEN
+      result:=result||jsonb_build_object('id',o.id,'outcome','person_evidence_changed'); CONTINUE; END IF;
+    PERFORM m.id FROM episode_organization_map m WHERE m.organization_id=o.id ORDER BY m.id FOR UPDATE;
+    PERFORM e.id FROM episodes e JOIN episode_organization_map m ON m.episode_id=e.id WHERE m.organization_id=o.id ORDER BY e.id FOR SHARE OF e;
+    SELECT count(*),md5(coalesce(jsonb_agg(jsonb_build_object('map',to_jsonb(m),'title',e.title,'description',e.description) ORDER BY m.id),'[]'::jsonb)::text)
+      INTO n,sh FROM episode_organization_map m JOIN episodes e ON e.id=m.episode_id WHERE m.organization_id=o.id;
+    IF sh IS DISTINCT FROM a.evidence->>'source_hash' OR n IS DISTINCT FROM (a.evidence->>'links_preserved')::bigint THEN
+      result:=result||jsonb_build_object('id',o.id,'outcome','source_changed'); CONTINUE; END IF;
     IF _dry_run THEN result:=result||jsonb_build_object('id',o.id,'outcome','ready_restore'); CONTINUE; END IF;
     b:=a.before_state;
     UPDATE organizations SET quality_hold_at=(b->>'quality_hold_at')::timestamptz,
