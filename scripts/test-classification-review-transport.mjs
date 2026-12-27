@@ -1,0 +1,17 @@
+import {makeManifest,GRANT_ID} from './classification-person-review-manifest.mjs';
+import {submitReview} from './classification-person-review-submit.mjs';
+import assert from 'node:assert/strict';
+const candidate=(id,protectedFlag=false)=>({id,kind:'person',name:'Teszt Elek',role:'participant',protected:protectedFlag,expected_old:{role_type:'participant'}});
+const rows=[{episode_id:'episode1',title:'Vendég: Teszt Elek',rss_description:'Vendég: Teszt Elek, egy fontos interjú.',candidates:[candidate('c1'),candidate('c2',true)]}];
+const m=makeManifest(rows,{maxUsd:1});
+assert.equal(m.manifest.candidate_count,1);assert.equal(m.manifest.protected_count,1);
+assert.ok(!m.primary.includes('c2'));assert.equal(makeManifest(rows,{maxUsd:0.000001}).manifest.candidate_count,0);
+assert.throws(()=>makeManifest([...rows,...rows],{maxUsd:1}),/duplicate episode/);
+const calls=[];
+const fake={rpc:async(n,args)=>{calls.push(n);return n.startsWith('reserve')?{grant_id:GRANT_ID,ref:m.manifest.ref,reserved_usd:m.manifest.reservation_usd,review_only:true}:true;},upload:async(p,b)=>{calls.push('upload:'+p);return 'file-123';},batch:async(f,meta)=>{calls.push('batch:'+meta.pass);return 'batch_'+meta.pass;}};
+assert.equal((await submitReview({...m,...fake})).batches.independent,'batch_independent');
+assert.deepEqual(calls,['reserve_award_classification_review_v1','upload:primary','mark_award_classification_submit_v1','batch:primary','record_award_classification_batch_v1','upload:independent','mark_award_classification_submit_v1','batch:independent','record_award_classification_batch_v1']);
+calls.length=0;await assert.rejects(submitReview({...m,...fake,primary:m.primary+'tamper'}),/invalid review manifest/);assert.equal(calls.length,0);
+calls.length=0;await assert.rejects(submitReview({...m,...fake,rpc:async()=>null}),/reservation not verified/);assert.equal(calls.length,0);
+calls.length=0;await assert.rejects(submitReview({...m,...fake,batch:async()=>{calls.push('timeout');throw Error('timeout');}}),/timeout/);assert.deepEqual(calls,['reserve_award_classification_review_v1','upload:primary','mark_award_classification_submit_v1','timeout']);
+console.log('PASS classification protected filter, cap, duplicate, ordering, tamper, central denial, ambiguous timeout tests');
