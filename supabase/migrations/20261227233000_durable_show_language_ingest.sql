@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS public.foreign_show_identity_blocks_v1 (
   PRIMARY KEY(identity_kind,identity_key)
 );
 ALTER TABLE public.foreign_show_identity_blocks_v1 ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.foreign_show_identity_blocks_v1 FROM PUBLIC, anon, authenticated, readonly_codex;
+REVOKE ALL ON public.foreign_show_identity_blocks_v1 FROM PUBLIC, anon, authenticated, readonly_codex, sandbox_exec;
 GRANT SELECT, INSERT, DELETE ON public.foreign_show_identity_blocks_v1 TO service_role;
 
 CREATE OR REPLACE FUNCTION public.skip_blocked_podcast_feed_v1()
@@ -41,8 +41,8 @@ END $$;
 DROP TRIGGER IF EXISTS a_skip_foreign_episode_ingest ON public.episodes;
 CREATE TRIGGER a_skip_foreign_episode_ingest BEFORE INSERT OR UPDATE OF podcast_id
 ON public.episodes FOR EACH ROW EXECUTE FUNCTION public.skip_foreign_episode_ingest_v1();
-REVOKE ALL ON FUNCTION public.skip_foreign_episode_ingest_v1() FROM PUBLIC, anon, authenticated, readonly_codex;
-REVOKE ALL ON FUNCTION public.skip_blocked_podcast_feed_v1() FROM PUBLIC, anon, authenticated, readonly_codex;
+REVOKE ALL ON FUNCTION public.skip_foreign_episode_ingest_v1() FROM PUBLIC, anon, authenticated, readonly_codex, sandbox_exec;
+REVOKE ALL ON FUNCTION public.skip_blocked_podcast_feed_v1() FROM PUBLIC, anon, authenticated, readonly_codex, sandbox_exec;
 
 -- Only new/transitioning catalogue states require source proof. Existing accepted rows
 -- are never demoted by this guard; an explicit signed-in admin review is preserved.
@@ -86,12 +86,12 @@ BEGIN
 END $$;
 CREATE TRIGGER a_guard_new_hungarian_accept BEFORE INSERT OR UPDATE OF language_decision,is_hungarian
 ON public.podcasts FOR EACH ROW EXECUTE FUNCTION public.guard_new_hungarian_accept_v1();
-REVOKE ALL ON FUNCTION public.guard_new_hungarian_accept_v1() FROM PUBLIC, anon, authenticated, readonly_codex;
+REVOKE ALL ON FUNCTION public.guard_new_hungarian_accept_v1() FROM PUBLIC, anon, authenticated, readonly_codex, sandbox_exec;
 
 -- Restrictive policies apply in addition to old permissive public reads. Admin
 -- moderation is preserved; service_role and readonly_codex remain unaffected.
 CREATE POLICY catalogue_hu_podcasts_select_v1 ON public.podcasts AS RESTRICTIVE FOR SELECT TO anon,authenticated
-USING ((is_hungarian AND language_decision='accept_hungarian') OR public.has_role(auth.uid(),'admin'::public.app_role));
+USING ((is_hungarian AND language_decision='accept_hungarian') OR (SELECT public.has_role(auth.uid(),'admin'::public.app_role)));
 CREATE POLICY catalogue_hu_episodes_select_v1 ON public.episodes AS RESTRICTIVE FOR SELECT TO anon,authenticated
 USING (EXISTS(SELECT 1 FROM public.podcasts p WHERE p.id=episodes.podcast_id AND p.is_hungarian AND p.language_decision='accept_hungarian')
  OR public.has_role(auth.uid(),'admin'::public.app_role));
