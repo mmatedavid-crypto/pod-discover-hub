@@ -16,6 +16,7 @@ export type LegacyInput = {
   episode_id:string;
   fingerprint:string; // computed by readEditorialInput, NOT the sitemap hash
   clean_hash:string|null;
+  published_at?:string|null; // publication context, not proof of a historical claim
   summary_source:string|null;
   protected_reason:string|null;
   source_complete:boolean; // false if source was clipped or identity could not be verified
@@ -59,7 +60,7 @@ function line(x:LegacyInput,stage:'primary'|'second',bodyInput:unknown, schema:u
 }
 export function buildLegacyReviewRequest(x:LegacyInput) {
  assertInput(x);
- return line(x,'primary',{facts:x.facts,fields:x.fields,signals:x.signals},outputSchema,primaryInstructions);
+ return line(x,'primary',{facts:x.facts,fields:x.fields,published_at:x.published_at??null,signals:x.signals},outputSchema,primaryInstructions);
 }
 function spansValid(x:LegacyInput,values:unknown,allowTitle:boolean):values is Span[] {
  return Array.isArray(values)&&values.length>0&&values.length<=5&&values.every((v:any)=>{
@@ -116,7 +117,7 @@ export function buildIndependentReviewRequest(x:LegacyInput,proposals:Proposal[]
  const raw=Object.fromEntries(FIELDS.map(f=>[f,proposals.find(p=>p.field===f)||{action:'keep'}]));
  const checked=validateLegacyReview(x,raw);
  if(checked.errors.length||checked.proposals.length!==proposals.length) throw Error('proposal_not_valid');
- return line(x,'second',{facts:x.facts,fields:x.fields,proposals:checked.proposals},independentSchema,secondInstructions);
+ return line(x,'second',{facts:x.facts,fields:x.fields,published_at:x.published_at??null,proposals:checked.proposals},independentSchema,secondInstructions);
 }
 // A successful result is still only "reviewed suggestion". Source/old values,
 // protected state and backup must be checked transactionally by an apply RPC.
