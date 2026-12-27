@@ -428,7 +428,7 @@ $function$
 ;
 
 DO $fx$
-DECLARE log jsonb:='{}'; r record; a jsonb; b jsonb; rt jsonb:='{}'; n int; n2 int; ms numeric; t0 timestamptz; toks text[]; all_t text[]; i int; hit boolean;
+DECLARE log jsonb:='{}'; r record; a jsonb; b jsonb; rt jsonb:='{}'; n int; n2 int; ms numeric; t0 timestamptz; ptoks text[]; all_t text[]; i int; hit boolean;
  tested int:=0; selfhit int:=0; maxms numeric:=0; summs numeric:=0; maxrows int:=0; trunc_hits int:=0; trunc_tested int:=0; suffix_hits int:=0; rev_hits int:=0;
  cx uuid; ctid uuid; cpod uuid; ctoks text[]; msg text; other uuid; plan text:=''; muts jsonb:='{}'; q text; ids50 uuid[]; fn text;
 BEGIN
@@ -480,13 +480,13 @@ BEGIN
  FOR r IN SELECT c.episode_id,c.transcript_id,tr.podcast_id,
      string_to_array(btrim(regexp_replace(lower(public.unaccent(regexp_replace(regexp_replace(tr.transcript,'<[^>]+>',' ','g'),'&[a-z#0-9]+;',' ','gi'))),'[^[:alnum:]]+',' ','g')),' ') t
    FROM _cur c JOIN episode_transcripts tr ON tr.id=c.transcript_id LOOP
-  all_t:=r.t; n:=cardinality(all_t); toks:=NULL;
+  all_t:=r.t; n:=cardinality(all_t); ptoks:=NULL;
   FOR i IN greatest(n/2,1)..least(n/2+400,n-3) LOOP
-   IF all_t[i] ~ '^[a-z]{5,48}$' AND all_t[i+3] ~ '^[a-z]{5,48}$' AND all_t[i+1] ~ '^[a-z0-9]{1,48}$' AND all_t[i+2] ~ '^[a-z0-9]{1,48}$' THEN toks:=all_t[i:i+3]; EXIT; END IF;
+   IF all_t[i] ~ '^[a-z]{5,48}$' AND all_t[i+3] ~ '^[a-z]{5,48}$' AND all_t[i+1] ~ '^[a-z0-9]{1,48}$' AND all_t[i+2] ~ '^[a-z0-9]{1,48}$' THEN ptoks:=all_t[i:i+3]; EXIT; END IF;
   END LOOP;
-  IF toks IS NOT NULL THEN INSERT INTO _ph VALUES(r.episode_id,r.transcript_id,r.podcast_id,toks); END IF;
+  IF ptoks IS NOT NULL THEN INSERT INTO _ph VALUES(r.episode_id,r.transcript_id,r.podcast_id,ptoks); END IF;
  END LOOP;
- SELECT episode_id,transcript_id,podcast_id,toks INTO cx,ctid,cpod,ctoks FROM _ph ORDER BY episode_id LIMIT 1;
+ SELECT _ph.episode_id,_ph.transcript_id,_ph.podcast_id,_ph.toks INTO cx,ctid,cpod,ctoks FROM _ph ORDER BY episode_id LIMIT 1;
  log:=log||jsonb_build_object('phrases_prepared',(SELECT count(*) FROM _ph),
   'flag_absent_known_phrase_rows',(SELECT count(*) FROM public.search_publisher_transcript_exact_v1(ctoks,50)));
  UPDATE app_settings SET value=value||'{"publisher_transcript_exact_enabled":true}'::jsonb WHERE key='search_engine';
