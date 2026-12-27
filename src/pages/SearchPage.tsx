@@ -237,7 +237,10 @@ export default function SearchPage() {
         : "Keress magyar podcast epizódok között téma, név, cég vagy ötlet alapján.",
       noindex: !initial,
     });
-    const cached = initial ? readSearchResultsCache(initial) : null;
+    // Quoted results can contain a permission-gated publisher transcript
+    // match. Never serve a cached result across source/rights revocation or
+    // feature-flag changes. Normal searches retain the existing cache.
+    const cached = initial && !exactQuery.hasExact ? readSearchResultsCache(initial) : null;
     setBroadened(Boolean(cached?.metadata.broadened));
     setSemanticUsed(false);
     setSuggestion("");
@@ -254,6 +257,7 @@ export default function SearchPage() {
     setNoRelevant(Boolean(cached?.metadata.noRelevant));
     setExactInfo((cached?.metadata.exactPhrase as ExactPhraseInfo | null | undefined) || null);
     answerAbortRef.current?.abort();
+    if (exactQuery.hasExact) setAiAnswerLoading(false);
     if (!initial) { setPodcasts([]); setEpisodes([]); setAiAnswerLoading(false); return; }
     if (cached) {
       setEpisodes(cached.episodes as EpisodeLite[]);
@@ -265,6 +269,8 @@ export default function SearchPage() {
       setAiAnswerLoading(false);
       return;
     }
+    setEpisodes([]);
+    setPodcasts([]);
     pushRecentSearch(initial);
     notifyLiveEvent("search_submit", { q: initial });
 
@@ -457,8 +463,8 @@ export default function SearchPage() {
         .map((x) => x.p);
       setPodcasts(rankedPs);
 
-      const previousCache = readSearchResultsCache(initial);
-      writeSearchResultsCache(initial, {
+      const previousCache = exactQuery.hasExact ? null : readSearchResultsCache(initial);
+      if (!exactQuery.hasExact) writeSearchResultsCache(initial, {
         createdAt: Date.now(),
         episodes: mapped,
         podcasts: rankedPs,
@@ -485,7 +491,7 @@ export default function SearchPage() {
       // query looks like a name, ask PI byterm. The fallback fn also stages best
       // matches into pi_feed_staging so the pipeline ingests them in minutes.
       const looksLikeName = fullPhrase.length >= 3 && /[a-zA-ZáéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(fullPhrase);
-      if (rankedPs.length === 0 && mapped.length === 0 && looksLikeName) {
+      if (!exactQuery.hasExact && rankedPs.length === 0 && mapped.length === 0 && looksLikeName) {
         supabase.functions.invoke("search-pi-fallback", {
           body: { query: fullPhrase, maxStage: 5 },
         }).then(({ data, error }) => {
@@ -495,7 +501,7 @@ export default function SearchPage() {
       }
 
       // Kick off streaming AI answer when we have enough top results.
-      if (mapped.length >= 1) {
+      if (!exactQuery.hasExact && mapped.length >= 1) {
         setAiAnswerLoading(true);
         setAiSources(mapped.slice(0, 6).map((e: any) => ({
           title: e.display_title || e.title,
