@@ -12,10 +12,9 @@
 //    classifier input changed (fingerprint), never on an unchanged input;
 //  - "thin" accepts (a few accents/words in a title, no episode text) are re-judged
 //    the same way but only confirmed or, with ≥3 real episode titles, rejected;
-//  - content-proven or AI-verified accepts are re-judged only when the feed's
-//    real language label differs from the one the decision was made with, and
-//    are downgraded only to reject_foreign on a non-HU label with ≥3 real
-//    episode titles (an AI-verified accept is never downgraded here);
+//  - source-proven or AI-verified accepts are durable, even if a publisher
+//    changes its label or publishes a guest episode in a different language;
+//  - existing rejected shows are stopped; review is an explicit separate operation;
 //  - a feed with no meaningful text never changes any decision.
 import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "./language-manual-guard.ts";
 export { hasManualLanguageDecision };
@@ -164,8 +163,7 @@ export function planLanguageReevaluation(stored: StoredLanguageState, feed: Feed
 
   const provenLike = prior === "proven" || prior === "ai_verified";
   if (provenLike && !labelChanged) return langOnly(stored.language_decision);
-  if (prior === "rejected" && !labelChanged) return langOnly(stored.language_decision);
-  if (!provenLike && prior !== "rejected" && ev.reeval_input === input) return langOnly(stored.language_decision);
+  if (!provenLike && ev.reeval_input === input) return langOnly(stored.language_decision);
 
   const result = classifyHungarianPodcastCandidate(candidate);
   const stamp = now.toISOString();
