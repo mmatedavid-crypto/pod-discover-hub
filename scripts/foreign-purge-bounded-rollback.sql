@@ -24,6 +24,10 @@ BEGIN
     IF cnt<>0 THEN RAISE EXCEPTION 'post-delete orphan %',q.table_name; END IF;
   END LOOP;
   IF EXISTS(SELECT 1 FROM fp_people_control c LEFT JOIN public.people p ON p.id=c.id WHERE p.id IS NULL OR md5(to_jsonb(p)::text)<>c.h) THEN RAISE EXCEPTION 'shared people collateral change'; END IF;
+  FOR q IN SELECT * FROM fp_entity_control ORDER BY table_name,id LOOP
+    EXECUTE format('SELECT md5(to_jsonb(x)::text) FROM public.%I x WHERE id=$1',q.table_name) INTO dg USING q.id;
+    IF dg IS DISTINCT FROM q.h THEN RAISE EXCEPTION 'shared entity collateral change %',q.table_name; END IF;
+  END LOOP;
   INSERT INTO public.podcast_language_cleanup_log(podcast_id,title,rss_url,deletion_reason,deleted_related_episode_count,evidence)
   SELECT s.id,NULL,NULL,'owner_confirmed_foreign:exact_identity_blocked',s.eps,'{"decision":"reject_foreign"}' FROM fp_scope s;
   -- Test all actual feed and independently confirmed provider insert gates.
@@ -53,6 +57,10 @@ BEGIN
     IF cnt<>coalesce(expected_n,0) OR (expected_n IS NOT NULL AND dg<>expected_h) THEN RAISE EXCEPTION 'rollback/snapshot mismatch %',q.table_name; END IF;
   END LOOP;
   IF EXISTS(SELECT 1 FROM fp_people_control c LEFT JOIN public.people p ON p.id=c.id WHERE p.id IS NULL OR md5(to_jsonb(p)::text)<>c.h) THEN RAISE EXCEPTION 'shared people rollback mismatch'; END IF;
+  FOR q IN SELECT * FROM fp_entity_control ORDER BY table_name,id LOOP
+    EXECUTE format('SELECT md5(to_jsonb(x)::text) FROM public.%I x WHERE id=$1',q.table_name) INTO dg USING q.id;
+    IF dg IS DISTINCT FROM q.h THEN RAISE EXCEPTION 'shared entity collateral change %',q.table_name; END IF;
+  END LOOP;
   IF EXISTS(SELECT 1 FROM public.podcast_feed_blocklist WHERE rss_url_key IN(SELECT key FROM fp_feeds)) OR EXISTS(SELECT 1 FROM public.foreign_show_identity_blocks_v1 b JOIN fp_provider p ON p.kind=b.identity_kind AND p.key=b.identity_key) THEN RAISE EXCEPTION 'rollback left blocks'; END IF;
 END $verify$;
 SELECT CASE WHEN (SELECT expected_digest FROM fp_mode) IS NULL THEN 'manifest_only' ELSE 'rollback_verified' END result;
