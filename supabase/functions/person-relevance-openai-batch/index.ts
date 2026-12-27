@@ -10,6 +10,7 @@ import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
 import { promoEditorialTick, promoEditorialDrain, promoEditorialStatus } from "../_shared/promo-editorial-review-worker.ts";
+import { promoScopedOrganization, explicitOrganizationHeaders } from "../_shared/promo-organization-routing.ts";
 import { legacyEditorialTick, legacyEditorialStatus, legacyEditorialProviderPreflight } from "../_shared/legacy-editorial-review-worker.ts";
 import { personBlindBenchmarkTick } from "../_shared/person-blind-benchmark-worker.ts";
 import {
@@ -70,6 +71,21 @@ async function openai(path: string, init: RequestInit = {}) {
   let data: any = null;
   try { data = JSON.parse(text); } catch { /* non-json */ }
   return { ok: res.ok, status: res.status, data, organization: res.headers.get('openai-organization'), error: res.ok ? null : String(data?.error?.code || data?.error?.type || `http_${res.status}`).slice(0, 120) };
+}
+
+// Separate promo-only routing. Never modify the existing legacy transport or its already-open jobs.
+async function promoTransport(db: any) {
+  const { data, error } = await db.from("app_settings").select("value").eq("key", "promo_editorial_review_controls").maybeSingle();
+  if (error) throw new Error("promo_controls_unavailable");
+  const organization = promoScopedOrganization(data?.value);
+  return organization ? ((path: string, init: RequestInit = {}) => openai(path, { ...init, headers: explicitOrganizationHeaders(init.headers, organization) })) : null;
+}
+async function promoOrganizationPreflight(expected: unknown) {
+  if (typeof expected !== "string" || !/^org-[A-Za-z0-9]+$/.test(expected)) return { ok: false, error: "invalid_expected_organization" };
+  const r = await openai("/models", { headers: explicitOrganizationHeaders(undefined, expected) });
+  const header = "organization" in r ? r.organization : null;
+  const ids = Array.isArray(r.data?.data) ? new Set(r.data.data.map((m: any) => m.id)) : new Set();
+  return { ok: r.ok, status: r.status, explicit_organization_requested: true, organization_reported: !!header, organization_id_format: typeof header === "string" && /^org-[A-Za-z0-9]+$/.test(header), organization_match: header === expected, primary_available: ids.has("gpt-6-luna"), secondary_available: ids.has("gpt-6.1-terra") };
 }
 
 // Auth/permission denials pause the whole pipeline; 429/5xx stay transient.
@@ -444,9 +460,11 @@ const ESCALATION_MAX_PER_JOB = 600;
 async function tickAction(db: any) {
   const polled = await (await pollAction(db, await loadControls(db), {})).json();
   const legacyEditorial = await legacyEditorialTick(db, openai);
-  if (!(legacyEditorial as any).skipped) return { ok: true, polled, legacy_editorial: legacyEditorial };
-  const promoEditorial = await promoEditorialDrain(db, openai);
-  if (!(promoEditorial as any).skipped) return { ok: true, polled, promo_editorial: promoEditorial };
+  // An outstanding provider wait must not starve the separately budgeted promo lane.
+  if (!(legacyEditorial as any).skipped && !(legacyEditorial as any).waiting) return { ok: true, polled, legacy_editorial: legacyEditorial };
+  const promoApi = await promoTransport(db);
+  const promoEditorial = promoApi ? await promoEditorialDrain(db, promoApi) : { skipped: "organization_not_verified" };
+  if (!(promoEditorial as any).skipped || (legacyEditorial as any).waiting) return { ok: true, polled, legacy_editorial: legacyEditorial, promo_editorial: promoEditorial };
   const benchmark = await personBlindBenchmarkTick(db, openai);
   // Uses this worker's existing key/transport and unchanged global budget ledger.
   // Disabled until the owner-authorized 10,000-episode pilot has been deployed.
@@ -524,8 +542,13 @@ Deno.serve(async (req) => {
     switch (body.action || "status") {
       case "episode_pilot_status": return json(await episodePilotStatus(db));
       case "promo_editorial_review_status": return json(await promoEditorialStatus(db));
-      case "promo_editorial_review_tick": return json(await promoEditorialTick(db,openai));
-      case "promo_editorial_review_drain": return json(await promoEditorialDrain(db,openai));
+      case "promo_editorial_provider_preflight": return json(await promoOrganizationPreflight(body.expected_organization_id));
+      case "promo_editorial_review_tick":
+      case "promo_editorial_review_drain": {
+        const api = await promoTransport(db);
+        if (!api) return json({ ok:false,error:"organization_not_verified" }, 409);
+        return json(await (body.action==="promo_editorial_review_tick" ? promoEditorialTick(db,api) : promoEditorialDrain(db,api)));
+      }
       case "promo_editorial_admit": {
         const ids=body.episode_ids;
         if(!Array.isArray(ids)||ids.length===0||ids.length>250||ids.some((id:any)=>typeof id!=="string"||!UUID.test(id))||![1,2,3].includes(body.priority)) return json({ok:false,error:"1_to_250_ids_and_priority_required"},400);
