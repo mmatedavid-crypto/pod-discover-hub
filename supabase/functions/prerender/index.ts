@@ -2721,6 +2721,8 @@ async function buildPodcastYear(
   const podTitle = pod.display_title || pod.title;
   const copy = formatAnnualArchiveCopy({
     podcastTitle: podTitle,
+    podcastId: pod.id,
+    podcastSlug: pod.slug,
     year,
     page: parsedPage,
     totalCount,
@@ -2729,10 +2731,11 @@ async function buildPodcastYear(
     endIndex: pagination.endIndex,
   });
 
-  const html = eps.map((e) => {
+  const html = eps.map((e, index) => {
     const u = `${SITE}/podcast/${pod.slug}/${e.slug}`;
     const s = truncate(stripHtml(e.card_summary || e.summary || e.description), 220);
-    return `<li><a href="${esc(u)}"><strong>${esc(e.display_title || e.title)}</strong></a>${e.published_at ? ` <time datetime="${esc(e.published_at)}">${esc(e.published_at.slice(0, 10))}</time>` : ""}${s ? `<p>${esc(s)}</p>` : ""}</li>`;
+    const latest = index === 0 && copy.latestEpisodeLabel && String(e.published_at || "").startsWith(`${year}-`) ? `<h3>${esc(copy.latestEpisodeLabel)}</h3>` : "";
+    return `<li>${latest}<a href="${esc(u)}"><strong>${esc(e.display_title || e.title)}</strong></a>${e.published_at ? ` <time datetime="${esc(e.published_at)}">${esc(e.published_at.slice(0, 10))}</time>` : ""}${s ? `<p>${esc(s)}</p>` : ""}</li>`;
   }).join("");
 
   const paginationLinksHtml = pagination.totalPages > 1
