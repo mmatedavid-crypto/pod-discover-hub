@@ -1618,6 +1618,20 @@
       "when": 1797850821978,
       "tag": "0230_literary_author_guard_and_same_show_episode_alias",
       "breakpoints": true
+    },
+    {
+      "idx": 231,
+      "version": "7",
+      "when": 1798361623040,
+      "tag": "0231_revalidate_existing_rss_quality",
+      "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1798361637511,
+      "tag": "0232_legacy_editorial_review",
+      "breakpoints": true
     }
   ]
 }

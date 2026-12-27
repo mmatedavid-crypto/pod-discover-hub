@@ -239,3 +239,11 @@
 - [x] Migrations, deployment, 33 focused regressions and rolled-back SQL access/quota/idempotence/evidence tests; real source calls and first 15 normal-pipeline imports verified.
 - [x] Hardened-series production recheck: Viszony has 4 verified full episodes, repeated announcements insert zero leads; incremental Podcast Index dry run returns HTTP 200 with zero writes. 400-feed duplicate lookup EXPLAIN: 734 ms. Independent review findings fixed.
 - [ ] Three actual scheduled discovery completions with persistent progress: waits on 00:37 / 06:37 / 12:37 UTC scheduler windows. Status: deployed, under verification.
+
+## Done (2026-12-27)
+- [x] Literary-author guard + same-show episode alias fix: migration 0230 applied 2026-12-21; follow-up commits 819cd7e4 / fe17e20e are on main.
+- [x] PR #26 deployment (main 340703d0): rehearsed in a rolled-back transaction, applied as 0231 + 0232 (byte-identical to the two supabase/migrations files), deployed clean-text-repair and person-relevance-openai-batch, gates verified disabled, fixture CAS/rollback suite ALL_PASS (rolled back).
+
+## Open (2026-12-27)
+- [ ] Owner decision: clean-text-repair/index.ts line 94 has a type-check error (TS2345, `unknown` passed to a regex test); deployed as written, fix belongs in GitHub.
+- [ ] Owner decision: legacy_editorial_review_apply_log.job_id has no covering index (performance advisor, info level).
