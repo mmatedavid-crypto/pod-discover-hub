@@ -1010,7 +1010,7 @@ async function buildEpisode(
     .eq("slug", podcastSlug)
     .maybeSingle();
   if (podError) throw new Error("Episode parent lookup failed");
-  if (!pod || pod.rss_status === "inactive") return null;
+  if (!pod || !isAcceptedHungarianPrerenderPodcast(pod)) return null;
 
   const { data: ep, error: epError } = await supabase
     .from("episodes")
