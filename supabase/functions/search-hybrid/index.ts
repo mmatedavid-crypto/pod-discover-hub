@@ -15,6 +15,7 @@ import { callLovableAI } from "../_shared/lovable-ai.ts";
 import { createFullNameMatcher, foldSearchName, fullNameTsQuery, isNameShapedQuery, nameEvidenceTier, rankFullNameMatches } from "../_shared/search-name-match.ts";
 import { cleanTextNameTsQuery, isPersonEvidenceCandidate, personIdentityState, rankPersonEvidence, type PersonCandidate, type PersonLink } from "../_shared/search-person-evidence.ts";
 import { episodeExactFields, exactCleanTextTsQuery, exactMatchLabel, exactPhraseMatch, exactWebsearchQuery, parseExactPhraseQuery, type ExactPhraseQuery } from "../_shared/search-exact-phrase.ts";
+import { publisherTranscriptPhraseTokens, publisherTranscriptIds, publisherTranscriptMatch, PUBLISHER_TRANSCRIPT_FIELD, PUBLISHER_TRANSCRIPT_LABEL } from "../_shared/search-publisher-transcript.ts";
 import { detectTemporalIntent, isTemporalToken, preferWithinWindow } from "../_shared/search-temporal.ts";
 import { podcastPinAllowed, wordAlignedMatch } from "../_shared/search-podcast-pin.ts";
 import { rankByTermCoverage } from "../_shared/search-term-coverage.ts";
@@ -1085,7 +1086,7 @@ async function resolveAnchorEpisodeRows(
 // Google-style exact phrase mode: indexed FTS only (search_tsv + clean-text
 // FTS), every candidate re-verified in code. No synonyms, embeddings, HyDE,
 // rerankers or relaxation passes — those would reintroduce non-exact hits.
-async function runExactPhraseSearch(supa: any, parsed: ExactPhraseQuery, limit: number, lang: string | null, engine: string) {
+async function runExactPhraseSearch(supa: any, parsed: ExactPhraseQuery, limit: number, lang: string | null, engine: string, transcriptTokens: string[] | null = null) {
   const t0 = Date.now();
   let queryCount = 0;
   const timed = <T>(label: string, p: PromiseLike<T>, ms: number) => {
@@ -1094,7 +1095,7 @@ async function runExactPhraseSearch(supa: any, parsed: ExactPhraseQuery, limit: 
   };
   const websearch = exactWebsearchQuery(parsed);
   const cleanTsq = exactCleanTextTsQuery(parsed);
-  const [lexRes, cleanRes] = await Promise.all([
+  const [lexRes, cleanRes, transcriptRes] = await Promise.all([
     timed("exact_lex", supa.rpc("search_episodes_hybrid", {
       q: websearch, q_embedding: null, limit_n: 120, lang,
       required_terms: null, entity_terms: null, alpha_lex: 1, p_decay_lambda: 0,
@@ -1103,31 +1104,41 @@ async function runExactPhraseSearch(supa: any, parsed: ExactPhraseQuery, limit: 
     cleanTsq
       ? timed("exact_clean_text", supa.rpc("search_clean_text_name_candidates", { p_tsquery: cleanTsq, p_limit: 80 }), 4500)
       : Promise.resolve(null),
+    transcriptTokens
+      ? timed("exact_publisher_transcript", supa.rpc("search_publisher_transcript_exact_v1", { p_tokens: transcriptTokens, p_limit: 50 }), 3500)
+      : Promise.resolve(null),
   ]);
-  const degraded = !lexRes || !!(lexRes as any)?.error || (!!cleanTsq && (!cleanRes || !!(cleanRes as any)?.error));
+  const transcriptFailed = !!transcriptTokens && (!transcriptRes || !!(transcriptRes as any)?.error);
+  const provenTranscriptIds = transcriptFailed ? new Set<string>() : publisherTranscriptIds((transcriptRes as any)?.data);
+  let degraded = !lexRes || !!(lexRes as any)?.error || (!!cleanTsq && (!cleanRes || !!(cleanRes as any)?.error)) || transcriptFailed;
   const lexIds: string[] = (((lexRes as any)?.data || []) as any[]).map((r) => r.episode_id).filter(Boolean);
   const cleanMap = new Map<string, string>();
   for (const r of (((cleanRes as any)?.data || []) as any[])) if (r?.episode_id) cleanMap.set(r.episode_id, r.cleaned_text || "");
   const lexOrder = new Map(lexIds.map((id, i) => [id, i]));
-  const ids = [...new Set([...lexIds, ...cleanMap.keys()])].slice(0, 200);
+  const ids = [...new Set([...lexIds, ...cleanMap.keys(), ...provenTranscriptIds])].slice(0, 250);
 
   let eps: any[] = [];
   if (ids.length) {
-    const hyd = await timed("exact_hydrate", supa.from("episodes").select(EPISODE_SELECT).in("id", ids), 4000);
-    eps = visibleEpisodes(((hyd as any)?.data || []) as any[]);
+    // At most 200 existing metadata IDs plus 50 verified transcript IDs.
+    // Split only the expanded case to stay below proxy URL-length limits.
+    const groups = ids.length <= 200 ? [ids] : [ids.slice(0, 100), ids.slice(100, 200), ids.slice(200)];
+    const hydrated = await Promise.all(groups.map(group => timed("exact_hydrate", supa.from("episodes").select(EPISODE_SELECT).in("id", group), 4000)));
+    if (hydrated.some(h => !h || !!(h as any)?.error)) degraded = true;
+    eps = visibleEpisodes(hydrated.flatMap(h => (((h as any)?.data || []) as any[])));
   }
   let dropped = 0;
   const verified = eps
     .filter((e) => isAcceptedHungarianPodcast(e.podcasts))
     .map((e) => {
-      const m = exactPhraseMatch(episodeExactFields(e, cleanMap.get(e.id)), parsed);
+      const metadata = exactPhraseMatch(episodeExactFields(e, cleanMap.get(e.id)), parsed);
+      const m = publisherTranscriptMatch(metadata, e.id, transcriptTokens, provenTranscriptIds);
       if (!m.ok) dropped++;
       return { e, m };
     })
     .filter((x) => x.m.ok)
     .map(({ e, m }) => ({
-      e: { ...e, exact_match: { label: exactMatchLabel(m.fields), fields: m.fields } },
-      inTitle: m.fields.includes("title") ? 0 : 1,
+      e: { ...e, exact_match: { label: m.fields.includes(PUBLISHER_TRANSCRIPT_FIELD) ? PUBLISHER_TRANSCRIPT_LABEL : exactMatchLabel(m.fields), fields: m.fields } },
+      inTitle: m.fields.includes("title") ? 0 : m.fields.includes(PUBLISHER_TRANSCRIPT_FIELD) ? 2 : 1,
       lex: lexOrder.has(e.id) ? lexOrder.get(e.id)! : 10_000,
       ts: e.published_at ? Date.parse(e.published_at) || 0 : 0,
       id: String(e.id),
@@ -1144,6 +1155,7 @@ async function runExactPhraseSearch(supa: any, parsed: ExactPhraseQuery, limit: 
       total: verified.length,
       metadata_candidates: lexIds.length,
       clean_text_candidates: cleanMap.size,
+      publisher_transcript_matches: verified.filter(e => e.exact_match.fields.includes(PUBLISHER_TRANSCRIPT_FIELD)).length,
       dropped_unverified: dropped,
     },
     confidence_band: verified.length >= 3 ? "high" : verified.length ? "medium" : "low",
@@ -1163,6 +1175,7 @@ Deno.serve(async (req) => {
     let q = String(body.q || "").trim();
     const limit = Math.min(80, Math.max(5, Number(body.limit) || 50));
     const lang = body.lang === null ? null : (typeof body.lang === "string" ? body.lang : "hu");
+    const exactQuery = parseExactPhraseQuery(q);
 
     // Bot gate — crawlers, scrapers, AI training bots, link previewers and
     // monitoring agents get a lexical-only path. No LLM understanding, no
@@ -1175,7 +1188,7 @@ Deno.serve(async (req) => {
     const trustedAgent = isTrustedAgentSearch(req);
     let isBot = botCheck.isBot && !trustedAgent;
     // Visitor AI calls share a daily cap; over it, visitors get the free lexical path.
-    if (!isBot && !trustedAgent && !(await takePublicAiCall("search_hybrid"))) {
+    if (!exactQuery.hasExact && !isBot && !trustedAgent && !(await takePublicAiCall("search_hybrid"))) {
       isBot = true;
       console.log("search-hybrid daily visitor AI cap reached — lexical path");
     }
@@ -1191,6 +1204,8 @@ Deno.serve(async (req) => {
       default_engine: "v13",
       fallback_engine: "v12",
       chunk_aug_enabled: false,
+      publisher_transcript_exact_enabled: false,
+      publisher_transcript_exact_staging_ref: null,
       quality_guard_enabled: true,
       // Bumped whenever ranking logic changes — invalidates cached understanding / rerank rows.
       ranking_version: 6,
@@ -1225,9 +1240,9 @@ Deno.serve(async (req) => {
 
     // Quoted phrase ("..." / „...”) => exact mode, like Google. Empty quotes
     // fall through to the normal pipeline with the quote marks removed.
-    const exactQuery = parseExactPhraseQuery(q);
     if (exactQuery.hasExact) {
-      const out = await runExactPhraseSearch(supaPre, exactQuery, limit, lang, `v${engN}`);
+      const transcriptTokens = publisherTranscriptPhraseTokens(q, exactQuery, engineCfg, { bot: botCheck.isBot, trustedAgent, lang });
+      const out = await runExactPhraseSearch(supaPre, exactQuery, limit, lang, `v${engN}`, transcriptTokens);
       return new Response(JSON.stringify(out), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
     if (/["„“”‟″«»]/.test(q)) q = exactQuery.plainText || q;
