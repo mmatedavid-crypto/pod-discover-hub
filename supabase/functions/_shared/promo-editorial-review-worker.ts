@@ -15,7 +15,7 @@ const bytes=(v:string)=>new TextEncoder().encode(v).length;
 const roundUp=(n:number)=>Math.ceil(n*1e8)/1e8;
 const check=(r:any)=>{if(r.error) throw Error(r.error.message);return r.data;};
 const rpc=async(db:any,name:string,args:any={})=>check(await db.rpc(name,args));
-const itemsFor=async(db:any,id:string,status?:string)=>{
+const itemsFor=async(db:any,id:string,status?:string):Promise<any[]>=>{
  let q=db.from(ITEMS).select('episode_id,ordinal,priority,admitted_fingerprint,expected_clean_hash,expected_summary_source,signals,job_id,status,fingerprint,proposals,final_fields,primary_usd,second_usd,error').eq('job_id',id).order('priority').order('ordinal').limit(500);
  if(status) q=q.eq('status',status);
  return check(await q)||[];
