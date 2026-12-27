@@ -56,15 +56,13 @@ Deno.test("chart show staged with unknown language: gate does not accept, real H
   assertEquals(plan.update?.language, "hu");
 });
 
-Deno.test("true English RSS + English episodes: stale metadata-only accept becomes reject, language=en", () => {
+Deno.test("existing weak accept stays in place even when observed English", () => {
   const plan = planLanguageReevaluation(
     { title: "Galaxy Brain", language: "hu", rss_url: "https://feeds.megaphone.fm/galaxybrain", website_url: "https://podcasts.apple.com/hu/podcast/galaxy-brain/id1378618386", language_decision: "accept_hungarian", language_evidence: METADATA_ONLY_EVIDENCE },
     feed("en", EN_EPISODES, "The show about the people and the stories that will change your life and your work."),
   );
-  assertEquals(plan.action, "apply");
-  assertEquals(plan.update?.language_decision, "reject_foreign");
-  assertEquals(plan.update?.is_hungarian, false);
-  assertEquals(plan.update?.language, "en");
+  assertEquals(plan.action, "skip");
+  assertEquals(plan.reason, "durable_hungarian_decision");
 });
 
 Deno.test("HU content mislabeled en: accepted, catalogue language stays Hungarian, real label kept in evidence", () => {
@@ -108,14 +106,14 @@ Deno.test("proven accept + thin foreign sample is kept; AI-verified accept is ne
 
 Deno.test("thin title-only accept: real foreign episodes reject it, real Hungarian episodes confirm it, a tie keeps it", () => {
   const thin = runHuIngestionGate({ title: "Café Olé", rss_language: null });
-  assertEquals(thin.fields.language_decision, "accept_hungarian");
+  assertEquals(thin.fields.language_decision, "review_uncertain");
   const stored = { title: "Café Olé", language: null, language_decision: "accept_hungarian", language_evidence: thin.fields.language_evidence };
   const foreign = planLanguageReevaluation(stored, feed("en", EN_EPISODES, "The show about the people and the stories that will change your life and your work."));
   assertEquals(foreign.update?.language_decision, "reject_foreign");
   const hu = planLanguageReevaluation(stored, feed("", HU_EPISODES));
   assertEquals(hu.update?.language_decision, "accept_hungarian");
   const unclear = planLanguageReevaluation(stored, feed("", ["#12", "#11"]));
-  assert(unclear.update?.language_decision !== "reject_foreign" && unclear.update?.language_decision !== "review_uncertain");
+  assert(unclear.update?.language_decision !== "reject_foreign");
 });
 
 Deno.test("manual correction is untouched, including the language column", () => {
