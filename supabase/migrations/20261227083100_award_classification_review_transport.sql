@@ -14,12 +14,12 @@ ALTER TABLE public.award_classification_review_jobs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.award_classification_review_jobs FROM PUBLIC,anon,authenticated;
 -- Reserve both passes atomically. No reuse of an old ref, no competing provider grant.
 CREATE OR REPLACE FUNCTION public.reserve_award_classification_review_v1(
- _ref text,_manifest_hash text,_primary_hash text,_independent_hash text,_count integer,_packets integer,_amount numeric,_token uuid)
+ _ref text,_manifest_hash text,_primary_hash text,_independent_hash text,_count integer,_packets integer,_amount numeric,_token uuid,_ids uuid[])
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE g public.external_ai_budget_grants; total numeric; daily numeric;
 BEGIN
  PERFORM pg_advisory_xact_lock(hashtextextended('external_ai_budget',0));
- IF _ref !~ '^legacy_classification_review:[0-9a-f]{40}$' OR _manifest_hash !~ '^[0-9a-f]{64}$' OR
+ IF _ref IS NULL OR _manifest_hash IS NULL OR _primary_hash IS NULL OR _independent_hash IS NULL OR _count IS NULL OR _packets IS NULL OR _ids IS NULL OR _ref !~ '^legacy_classification_review:[0-9a-f]{40}$' OR _manifest_hash !~ '^[0-9a-f]{64}$' OR
  _primary_hash !~ '^[0-9a-f]{64}$' OR _independent_hash !~ '^[0-9a-f]{64}$' OR
  _primary_hash=_independent_hash OR _count NOT BETWEEN 1 AND 1779 OR _packets NOT BETWEEN 1 AND _count OR
  _amount IS NULL OR _amount<=0 OR _token IS NULL THEN RAISE EXCEPTION 'invalid_classification_manifest'; END IF;
@@ -33,6 +33,14 @@ BEGIN
  IF EXISTS(SELECT 1 FROM external_ai_budget_grants x WHERE x.id<>g.id AND x.status='active' AND now()<x.expires_at)
  OR EXISTS(SELECT 1 FROM external_ai_budget_ledger x WHERE x.grant_id<>g.id AND x.status='reserved')
  THEN RAISE EXCEPTION 'other_grant_or_unresolved_reservation'; END IF;
+ IF cardinality(_ids)<>_count OR (SELECT count(DISTINCT id) FROM unnest(_ids) id)<>_count
+ OR (SELECT count(*) FROM person_episode_mentions m JOIN people p ON p.id=m.person_id
+      WHERE m.id=ANY(_ids) AND p.is_public IS TRUE AND m.relevance_status='accepted' AND m.source='ai_summary'
+      AND m.validation_source IN ('ai','person_openai_batch_v1','person_openai_escalation_v1')
+      AND NOT(coalesce(p.manually_seeded,false) OR coalesce(p.manual_approved,false)
+      OR coalesce(p.identity_ambiguous,false) OR coalesce(p.needs_human_review_identity,false)
+      OR coalesce(p.ai_review_status,'') IN ('needs_human_review','duplicate_candidate')))
+      <>_count THEN RAISE EXCEPTION 'classification_scope_changed_or_protected'; END IF;
  IF EXISTS(SELECT 1 FROM award_classification_review_jobs j) THEN RAISE EXCEPTION 'one_manifest_only'; END IF;
  SELECT coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))),0),
  coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))) FILTER (WHERE created_at>=date_trunc('day',now())),0)
@@ -78,8 +86,8 @@ BEGIN
  ELSE RAISE EXCEPTION 'bad_pass'; END IF;
  IF NOT FOUND THEN RAISE EXCEPTION 'batch_state_changed'; END IF; RETURN true;
 END $$;
-REVOKE ALL ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid),
+REVOKE ALL ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[]),
  public.mark_award_classification_submit_v1(text,uuid,text,text),public.record_award_classification_batch_v1(text,uuid,text,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid),
+GRANT EXECUTE ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[]),
  public.mark_award_classification_submit_v1(text,uuid,text,text),public.record_award_classification_batch_v1(text,uuid,text,text) TO service_role;
 -- Intentionally no settle RPC until remote cost and terminal output are validated. Keep full amount reserved.
