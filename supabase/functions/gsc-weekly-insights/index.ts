@@ -10,6 +10,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { callLovableAI } from "../_shared/lovable-ai.ts";
+import { assertFinalPageSnapshotWindow, collectPageSnapshot, pageSnapshotFailure, parsePageSnapshotWindow, PageSnapshotError, type PageSnapshotWindow } from "../_shared/gsc-page-snapshot.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,7 +30,7 @@ function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-async function gscQuery(body: unknown): Promise<{ rows: Row[]; firstIncompleteDate?: string }> {
+async function gscQuery(body: unknown, strictPage = false): Promise<{ rows: Row[]; firstIncompleteDate?: string; responseAggregationType?: unknown }> {
   const r = await fetch(
     `${GATEWAY}/webmasters/v3/sites/${encodeURIComponent(SITE_URL)}/searchAnalytics/query`,
     {
@@ -40,11 +41,24 @@ async function gscQuery(body: unknown): Promise<{ rows: Row[]; firstIncompleteDa
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
+      ...(strictPage ? { signal: AbortSignal.timeout(30000) } : {}),
     },
   );
   if (!r.ok) throw new Error(`GSC ${r.status}: ${await r.text().catch(() => "")}`);
   const j = await r.json();
-  return { rows: (j.rows || []) as Row[], firstIncompleteDate: j?.metadata?.firstIncompleteDate };
+  // The new page snapshot validates explicit malformed response shapes.
+  // Existing sync/weekly callers keep their original response behavior.
+  if (strictPage && (!j || typeof j !== "object" || Array.isArray(j) ||
+      (Object.hasOwn(j, "rows") && !Array.isArray(j.rows)))) {
+    throw new Error("malformed_page_gateway_response");
+  }
+  return {
+    rows: (j.rows || []) as Row[],
+    firstIncompleteDate: strictPage
+      ? j?.metadata?.first_incomplete_date ?? j?.metadata?.firstIncompleteDate
+      : j?.metadata?.firstIncompleteDate,
+    ...(strictPage ? { responseAggregationType: j.responseAggregationType } : {}),
+  };
 }
 
 function addDays(day: string, n: number): string {
@@ -194,6 +208,40 @@ Deno.serve(async (req) => {
     new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
   try {
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const action = String(body.action || "weekly");
+
+    // Explicit admin/service/scheduler-authenticated read-only action. Early
+    // return BEFORE site sync, restatement, query detail, AI and email.
+    if (action === "page_snapshot") {
+      const noStore = (value: unknown, status = 200) =>
+        new Response(JSON.stringify(value), { status, headers: {
+          ...cors, "Content-Type": "application/json", "Cache-Control": "no-store",
+          "Pragma": "no-cache", "Vary": "Authorization",
+        } });
+      let window: PageSnapshotWindow | undefined;
+      try {
+        window = parsePageSnapshotWindow(body.start_date, body.end_date);
+        if (!LOVABLE_API_KEY || !GSC_KEY) throw new PageSnapshotError("missing_credentials");
+        const reader = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+        // Verify every requested GSC Pacific calendar day using existing
+        // read-only finalized site records; do not make a sync or guess dates.
+        const { data: finalDays, error: finalError } = await reader.from("gsc_site_daily")
+          .select("date,data_state").eq("site_url", SITE_URL)
+          .gte("date", window.start).lte("date", window.end).order("date").limit(32);
+        if (finalError) throw new PageSnapshotError("final_window_verification_failed");
+        assertFinalPageSnapshotWindow(window, finalDays);
+        return noStore(await collectPageSnapshot(window, request => gscQuery(request, true)));
+      } catch (e) {
+        const failed = pageSnapshotFailure(e, window);
+        const status = failed.error === "invalid_date_window" ? 400 :
+          failed.error === "window_not_fully_final" ? 409 :
+          failed.error === "page_pagination_cap" ? 422 :
+          failed.error === "missing_credentials" ? 500 : 502;
+        return noStore(failed, status);
+      }
+    }
+
     if (!LOVABLE_API_KEY || !GSC_KEY) {
       return json({ ok: false, error: "missing_credentials" }, 500);
     }
@@ -201,9 +249,6 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-    const action = String(body.action || "weekly");
     const dryRun = body.dry_run === true;
 
     // 1. Whole-site daily totals (always; cheap: one request).
