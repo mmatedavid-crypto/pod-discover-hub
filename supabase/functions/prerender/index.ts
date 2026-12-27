@@ -18,6 +18,7 @@ import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
+import { formatEpisodeSearchIntentSeo } from "../_shared/episode-search-intent-seo.ts";
 import { getReviewedPersonProfile } from "../_shared/reviewed-person-profiles.ts";
 import { formatPersonPage, personEpisodeRoleLabel, personRelatedListHeading } from "../_shared/person-page-copy.ts";
 import { categoryHeading, categoryIntro, categoryMetaDescription, categoryTitle } from "../_shared/category-copy.ts";
@@ -1006,7 +1007,7 @@ async function buildEpisode(
 
   const { data: ep, error: epError } = await supabase
     .from("episodes")
-    .select("id, title, display_title, slug, published_at, audio_url, audio_health_status, audio_manual_override, episode_url, spotify_url, apple_url, youtube_url, duration_seconds, image_url, ai_summary, summary, description, seo_title, seo_description, topics, people, companies, tickers, ingredients")
+    .select("id, title, display_title, slug, published_at, audio_url, audio_health_status, audio_manual_override, episode_url, spotify_url, apple_url, youtube_url, duration_seconds, image_url, ai_summary, summary, description, seo_title, seo_description, ai_summary_source, is_prefetch_placeholder, topics, people, companies, tickers, ingredients")
     .eq("podcast_id", pod.id)
     .eq("slug", episodeSlug)
     .maybeSingle();
@@ -1142,9 +1143,10 @@ async function buildEpisode(
   const editorialImage = selectEpisodeEditorialImage({ episodeImage: ep.image_url, podcastImage: pod.image_url, checks: imageAudit?.checks });
   const isAcceptedHungarian = isAcceptedHungarianPrerenderPodcast(pod);
   const safeSeoTitle = stripHtml(ep.seo_title || "");
-  const title = safeSeoTitle || `${ep.display_title || ep.title} — ${pod.display_title || pod.title} | Podiverzum`;
+  const intentSeo = await formatEpisodeSearchIntentSeo(ep, pod);
+  const title = intentSeo?.title || safeSeoTitle || `${ep.display_title || ep.title} — ${pod.display_title || pod.title} | Podiverzum`;
   const aiSummaryText = stripHtml(ep.ai_summary || ep.summary);
-  const desc = peopleAwareEpisodeDescription(
+  const desc = intentSeo?.description || peopleAwareEpisodeDescription(
     ep.seo_description || aiSummaryText || cleanText || rawDescText || ep.title,
     ep.people,
   );

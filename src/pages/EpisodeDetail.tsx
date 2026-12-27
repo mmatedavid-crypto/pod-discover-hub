@@ -5,6 +5,7 @@ import Layout from "@/components/Layout";
 import { Apple, Brain, Music, Youtube, ExternalLink, Play, Pause, Globe, CalendarDays, ArrowLeft, Sparkles, Clock } from "lucide-react";
 import { setSeo, breadcrumbJsonLd } from "@/lib/seo";
 import { selectEpisodeEditorialImage } from "../../supabase/functions/_shared/episode-editorial-image";
+import { formatEpisodeSearchIntentSeo } from "../../supabase/functions/_shared/episode-search-intent-seo";
 import { dailySeriesSeo } from "@/lib/dailySeriesSeo";
 import { PERSON_JSONLD_SELECT, isSafeIndexablePerson, buildPersonJsonLd, personMentionRef } from "@/lib/personSchema";
 import { formatDurationHu, toIsoDuration } from "@/lib/duration";
@@ -165,6 +166,7 @@ export default function EpisodeDetail() {
       const bestDesc = pickEpisodeDescription(e, 320);
       const safeSeoDescription = sanitizeHungarianPublicText(e.seo_description);
       const safeSeoTitle = sanitizeHungarianPublicText(e.seo_title);
+      const intentSeo = await formatEpisodeSearchIntentSeo(e, p);
       // Daily-numbered series override (e.g. Fábry Kornél "N. nap:") — bake host name +
       // day number into <title>/description so we rank #1 on "<host> <N>" queries.
       const isPlaceholder = !!e.is_prefetch_placeholder;
@@ -178,9 +180,10 @@ export default function EpisodeDetail() {
         : [];
       const snippetBase = dailySeries?.description || safeSeoDescription || bestDesc || `${p.display_title || p.title} podcast epizódja — Podiverzum.`;
       const snippetPeopleLabel = `Szereplők: ${snippetPeople.join(", ")}.`;
-      const metaDesc = snippetPeople.length && !snippetPeople.some((name) => snippetBase.toLocaleLowerCase("hu-HU").includes(name.toLocaleLowerCase("hu-HU")))
+      const fallbackMetaDesc = snippetPeople.length && !snippetPeople.some((name) => snippetBase.toLocaleLowerCase("hu-HU").includes(name.toLocaleLowerCase("hu-HU")))
         ? `${snippetBase.slice(0, Math.max(40, 160 - snippetPeopleLabel.length - 1)).trimEnd()} ${snippetPeopleLabel}`.slice(0, 160)
         : snippetBase.slice(0, 160);
+      const metaDesc = intentSeo?.description || fallbackMetaDesc;
       const moments = extractKeyMoments(desc || summary);
 
       const canonical = typeof window !== "undefined" ? `https://podiverzum.hu/podcast/${p.slug}/${e.slug}` : undefined;
@@ -217,7 +220,7 @@ export default function EpisodeDetail() {
 
 
       setSeo({
-        title: dailySeries?.title || safeSeoTitle || `${e.display_title || e.title} — ${p.display_title || p.title} | Podiverzum`,
+        title: intentSeo?.title || dailySeries?.title || safeSeoTitle || `${e.display_title || e.title} — ${p.display_title || p.title} | Podiverzum`,
         description: metaDesc,
         canonical,
         noindex: !isAcceptedHungarian,
