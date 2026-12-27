@@ -20,7 +20,7 @@ export async function submitReview({manifest:m,primary,independent,rpc,upload,ba
   if(ids.length!==m.candidate_count||new Set(ids).size!==ids.length||ids.length>1779||required!==m.reservation_usd||rendered('primary')!==primary||rendered('independent')!==independent)
     throw Error('review manifest candidate, cost or payload mismatch');
   const reservation=await rpc('reserve_award_classification_review_v1',{_ref:ref,_manifest_hash:hash(JSON.stringify(m)),
-    _primary_hash:m.primary_sha256,_independent_hash:m.independent_sha256,_count:m.candidate_count,_packets:m.packet_count,_amount:m.reservation_usd,_token:token});
+    _primary_hash:m.primary_sha256,_independent_hash:m.independent_sha256,_count:m.candidate_count,_packets:m.packet_count,_amount:m.reservation_usd,_token:token,_ids:ids});
   if(reservation?.grant_id!==GRANT_ID||reservation.ref!==ref||reservation.review_only!==true||Number(reservation.reserved_usd)!==m.reservation_usd)
     throw Error('central reservation not verified');
   const batches={};
