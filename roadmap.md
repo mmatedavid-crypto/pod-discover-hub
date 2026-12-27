@@ -265,3 +265,7 @@
 ## Release 5 (2026-12-27, main 91f6c166, PR43)
 - [x] First 23 reviewed, source-linked person profiles published (frontend) and prerender deployed (source SHA-256 76856e5d…be47); no SQL or data change. Crawler and visitor checks passed 23/23, non-reviewed page shows no reviewed section.
 - [ ] Owner decision: 10 older static tests (pageConsistencyStatic 8, personIdentityRecommendations 2) fail identically before and after this release; fix belongs in GitHub.
+
+## Release 7 (2026-12-27, main ff0abaa5, PR45)
+- [x] 0238 award reviewed guest pairs applied (byte-identical to 20261227203000, SHA-256 d5ed5520…b070): six service-only functions, no data applied. Rolled-back rehearsal passed: both dry-runs ready, apply gave three verified guest links, 23 refusal cases, reverse-order undo restored mention/disposition/identity state.
+- [ ] Root: canary apply of the two Kun Bálint links after independent preflight. Known from rehearsal: undo recomputes the profile counts (participant/guest 0→1) instead of restoring the cached values; the accepted disposition row is not shielded from a later automated rewrite (the mention row is); two-session lock contention was not exercised.

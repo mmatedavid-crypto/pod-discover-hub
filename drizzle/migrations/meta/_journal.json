@@ -1667,6 +1667,13 @@
       "when": 1798377889608,
       "tag": "0237_person_page_canonical_display",
       "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1798399570125,
+      "tag": "0238_award_reviewed_guest_pairs",
+      "breakpoints": true
     }
   ]
 }

@@ -18993,6 +18993,35 @@ export type Database = {
         Args: { _dry_run?: boolean; _run_id: string }
         Returns: Json
       }
+      award_reviewed_guest_json_hash_v1: { Args: { v: Json }; Returns: string }
+      award_reviewed_guest_manifest_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          anchor_disposition_hash: string
+          anchor_id: string
+          anchor_mention_hash: string
+          anchor_source_hash: string
+          disposition_hash: string
+          episode_id: string
+          identity_hash: string
+          mention_hash: string
+          person_id: string
+          proof: Json
+          source_hash: string
+        }[]
+      }
+      award_reviewed_guest_pair_state_v1: {
+        Args: { _episode: string; _person: string }
+        Returns: Json
+      }
+      award_reviewed_guest_pair_v1: {
+        Args: { _apply?: boolean; _episode: string }
+        Returns: Json
+      }
+      award_reviewed_guest_refresh_counts_v1: {
+        Args: { _person: string }
+        Returns: undefined
+      }
       award_topic_fixture_manifest_v1: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -22219,6 +22248,10 @@ export type Database = {
       undo_ai_summary_restore_v1: {
         Args: { p_episode_id: string }
         Returns: string
+      }
+      undo_award_reviewed_guest_pair_v1: {
+        Args: { _apply?: boolean; _audit_id: number }
+        Returns: Json
       }
       undo_award_topic_fixture_v1: {
         Args: { _audit_ids: number[]; _dry_run?: boolean; _run_id: string }
