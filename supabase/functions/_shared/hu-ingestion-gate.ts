@@ -7,6 +7,7 @@
 //   - 'review_uncertain'→ insert with is_hungarian=false, decision=review_uncertain
 //                         and enqueue into podcast_language_review_queue
 //   - 'accept_hungarian'→ insert with is_hungarian=true,  decision=accept_hungarian
+import { hasDurableHungarianDecision } from "./hu-language-reeval.ts";
 import { classifyHungarianPodcastCandidate, LanguageCandidate, LanguageResult } from "./hu-language-classifier.ts";
 
 export interface GateApplyFields {
@@ -21,7 +22,10 @@ export interface GateApplyFields {
 }
 
 export function runHuIngestionGate(c: LanguageCandidate): { result: LanguageResult; fields: GateApplyFields } {
-  const result = classifyHungarianPodcastCandidate(c);
+  const detected = classifyHungarianPodcastCandidate(c);
+  const result: LanguageResult = detected.language_decision === "accept_hungarian" && !hasDurableHungarianDecision("accept_hungarian", detected.evidence)
+    ? { ...detected, language_decision: "review_uncertain", rejection_reason: "insufficient_hungarian_content" }
+    : detected;
   const isHu = result.language_decision === "accept_hungarian";
   return {
     result,
