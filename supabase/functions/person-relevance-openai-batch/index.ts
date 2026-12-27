@@ -9,7 +9,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
-import { legacyEditorialTick, legacyEditorialStatus } from "../_shared/legacy-editorial-review-worker.ts";
+import { legacyEditorialTick, legacyEditorialStatus, legacyEditorialProviderPreflight } from "../_shared/legacy-editorial-review-worker.ts";
 import { personBlindBenchmarkTick } from "../_shared/person-blind-benchmark-worker.ts";
 import {
   actualCostUsd, BATCH_MAX_BYTES, buildCustomId, buildRequestLine, countsAsAttempt, decidePolicy, ESCALATION_MAX_OUTPUT_TOKENS, escalationFinal, estimateTokens, goldenMetrics,
@@ -68,7 +68,7 @@ async function openai(path: string, init: RequestInit = {}) {
   const text = await res.text();
   let data: any = null;
   try { data = JSON.parse(text); } catch { /* non-json */ }
-  return { ok: res.ok, status: res.status, data, error: res.ok ? null : String(data?.error?.code || data?.error?.type || `http_${res.status}`).slice(0, 120) };
+  return { ok: res.ok, status: res.status, data, organization: res.headers.get('openai-organization'), error: res.ok ? null : String(data?.error?.code || data?.error?.type || `http_${res.status}`).slice(0, 120) };
 }
 
 // Auth/permission denials pause the whole pipeline; 429/5xx stay transient.
@@ -521,6 +521,7 @@ Deno.serve(async (req) => {
     switch (body.action || "status") {
       case "episode_pilot_status": return json(await episodePilotStatus(db));
       case "legacy_editorial_review_status": return json(await legacyEditorialStatus(db));
+      case "legacy_editorial_provider_preflight": return json(await legacyEditorialProviderPreflight(openai,body.expected_organization_id));
       case "legacy_editorial_review_tick": return json(await legacyEditorialTick(db,openai));
       case "legacy_editorial_review_seed":
         return json({seeded:await rpc(db,"seed_legacy_editorial_review_v1",{p_rows:body.rows})});
