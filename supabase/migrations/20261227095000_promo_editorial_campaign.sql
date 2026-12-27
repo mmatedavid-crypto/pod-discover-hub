@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS public.promo_editorial_review_jobs (
   actual_cost_usd numeric CHECK(actual_cost_usd>=0),
   primary_accounted_usd numeric NOT NULL DEFAULT 0 CHECK(primary_accounted_usd>=0),
   second_reserved_usd numeric NOT NULL DEFAULT 0 CHECK(second_reserved_usd>=0),
+  second_prepared boolean NOT NULL DEFAULT false,
+  primary_custom_ids text[] NOT NULL DEFAULT '{}',second_custom_ids text[] NOT NULL DEFAULT '{}',
   primary_batch_id text, second_batch_id text,
   primary_input_file_id text, second_input_file_id text,
   files text[] NOT NULL DEFAULT '{}',
@@ -74,24 +76,52 @@ END $$;
 REVOKE ALL ON FUNCTION public.patch_promo_editorial_review_item_v1(uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.patch_promo_editorial_review_item_v1(uuid,uuid,uuid,text,jsonb) TO service_role;
 
+CREATE OR REPLACE FUNCTION public.patch_promo_editorial_review_items_v1(p_job uuid,p_token uuid,p_changes jsonb)
+RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
+DECLARE r record;n integer:=0;
+BEGIN
+ IF jsonb_typeof(p_changes) IS DISTINCT FROM 'array' OR jsonb_array_length(p_changes) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'bounded_patch'; END IF;
+ FOR r IN SELECT * FROM jsonb_to_recordset(p_changes) AS x(episode_id uuid,expected text,patch jsonb) LOOP
+  IF NOT patch_promo_editorial_review_item_v1(p_job,p_token,r.episode_id,r.expected,r.patch) THEN RAISE EXCEPTION 'batch_item_cas_lost'; END IF;
+  n:=n+1;
+ END LOOP;
+ RETURN n;
+END $$;
+REVOKE ALL ON FUNCTION public.patch_promo_editorial_review_items_v1(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.patch_promo_editorial_review_items_v1(uuid,uuid,jsonb) TO service_role;
+
+
 
 INSERT INTO public.app_settings(key,value) VALUES ('promo_editorial_review_controls',
- '{"enabled":false,"apply_enabled":false,"scope":"dec27_promo_review_v1","authorization_ref":null,"verified_balance_usd":null,"allow_partial_states":false,"allow_prior_automated_restore":false,"max_items_per_job":500,"max_open_jobs":32}')
+ '{"enabled":false,"apply_enabled":false,"scope":"dec27_promo_review_v1","authorization_ref":null,"staging_canary_ref":null,"allow_initial_overlap":false,"verified_balance_usd":null,"allow_partial_states":false,"allow_prior_automated_restore":false,"max_items_per_job":500,"max_open_jobs":32}')
 ON CONFLICT(key) DO NOTHING;
 
--- Initial lane must be disabled and fully settled. Do not mix with other
--- generic OpenAI workers while using this expiring credit authorization.
+-- Account-wide exclusivity: the original $5 and new $185 grants may
+-- overlap only under explicitly staged canary authorization. Other generic
+-- active grants or unresolved reservations always block both lanes.
+CREATE OR REPLACE FUNCTION public.promo_unified_account_ok_v1()
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
+ SELECT NOT EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE provider LIKE 'openai%' AND id NOT IN('openai_legacy_editorial_review_2026_12_27','openai_promo_editorial_review_2026_12_27') AND status='active' AND now() BETWEEN starts_at AND expires_at)
+ AND NOT EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE status='reserved' AND grant_id NOT IN('openai_legacy_editorial_review_2026_12_27','openai_promo_editorial_review_2026_12_27'))
+ AND coalesce((SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM external_ai_budget_ledger WHERE grant_id='openai_legacy_editorial_review_2026_12_27' AND status<>'released'),0)<=5
+ AND coalesce((SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM external_ai_budget_ledger WHERE grant_id='openai_promo_editorial_review_2026_12_27' AND status<>'released'),0)<=185
+ AND coalesce((SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM external_ai_budget_ledger WHERE grant_id IN('openai_legacy_editorial_review_2026_12_27','openai_promo_editorial_review_2026_12_27') AND status<>'released'),0)<=190
+$$;
+REVOKE ALL ON FUNCTION public.promo_unified_account_ok_v1() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.promo_unified_account_ok_v1() TO service_role;
+
 CREATE OR REPLACE FUNCTION public.promo_editorial_review_allowed_v1()
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
  SELECT EXISTS(SELECT 1 FROM app_settings WHERE key='background_jobs' AND value->>'enabled'='true' AND coalesce(value->>'incident_mode','false')='false')
  AND EXISTS(SELECT 1 FROM app_settings WHERE key='promo_editorial_review_controls' AND value->>'enabled'='true' AND value->>'scope'='dec27_promo_review_v1'
-   AND nullif(btrim(coalesce(value->>'authorization_ref','')),'') IS NOT NULL AND value->>'verified_balance_usd' ~ '^[0-9]+(\.[0-9]+)?$'
-   AND (value->>'verified_balance_usd')::numeric>=190)
- AND EXISTS(SELECT 1 FROM app_settings WHERE key='legacy_editorial_review_controls' AND value->>'enabled'='false')
- AND NOT EXISTS(SELECT 1 FROM legacy_editorial_review_jobs WHERE status NOT IN('ingested','aborted'))
+   AND nullif(btrim(coalesce(value->>'authorization_ref','')),'') IS NOT NULL AND nullif(btrim(coalesce(value->>'staging_canary_ref','')),'') IS NOT NULL
+   AND value->>'verified_balance_usd' ~ '^[0-9]+(\.[0-9]+)?$' AND (value->>'verified_balance_usd')::numeric>=190
+   AND (value->>'allow_initial_overlap'='true' OR (
+      EXISTS(SELECT 1 FROM app_settings WHERE key='legacy_editorial_review_controls' AND value->>'enabled'='false')
+      AND NOT EXISTS(SELECT 1 FROM legacy_editorial_review_jobs WHERE status NOT IN('ingested','aborted')))))
+ AND promo_unified_account_ok_v1()
+ AND NOT EXISTS(SELECT 1 FROM legacy_editorial_review_jobs WHERE actual_cost_usd>reserved_cost_usd)
  AND NOT EXISTS(SELECT 1 FROM promo_editorial_review_jobs WHERE (status NOT IN('ingested','aborted') AND last_error LIKE 'provider_rejected:%') OR last_error='account_over_reservation')
- AND NOT EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE provider='openai' AND status='active' AND now() BETWEEN starts_at AND expires_at)
- AND NOT EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE status='reserved' AND grant_id<>'openai_promo_editorial_review_2026_12_27')
 $$;
 REVOKE ALL ON FUNCTION public.promo_editorial_review_allowed_v1() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.promo_editorial_review_allowed_v1() TO service_role;
@@ -104,7 +134,8 @@ DECLARE x jsonb; ctl jsonb; kind text;
 BEGIN
  IF EXISTS(SELECT 1 FROM legacy_editorial_review_apply_log WHERE episode_id=p_episode)
  OR EXISTS(SELECT 1 FROM legacy_editorial_review_items WHERE episode_id=p_episode
-   AND (coalesce(primary_usd,0)>0 OR coalesce(second_usd,0)>0 OR fingerprint IS NOT NULL OR status NOT IN('selected','source_needed','stale')))
+   AND ((NOT EXISTS(SELECT 1 FROM promo_editorial_review_items p WHERE p.episode_id=p_episode) AND (EXISTS(SELECT 1 FROM app_settings WHERE key='legacy_editorial_review_controls' AND value->>'enabled'='true')
+    OR EXISTS(SELECT 1 FROM legacy_editorial_review_jobs WHERE status NOT IN('ingested','aborted')))) OR coalesce(primary_usd,0)>0 OR coalesce(second_usd,0)>0 OR fingerprint IS NOT NULL OR status NOT IN('selected','source_needed','stale')))
  OR EXISTS(SELECT 1 FROM ai_enrichment_jobs WHERE target_type='episode' AND target_id=p_episode AND kind='seo_episode' AND status NOT IN('done','failed')) THEN
   RETURN jsonb_build_object('episode_id',p_episode,'source_complete',false,'protected_reason','prior_review_or_pending');
  END IF;
@@ -133,6 +164,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp A
 DECLARE id uuid; x jsonb; ctl jsonb; added integer:=0; skipped integer:=0;
 BEGIN
  IF cardinality(coalesce(p_ids,'{}')) NOT BETWEEN 1 AND 250 OR p_priority NOT BETWEEN 1 AND 3 THEN RAISE EXCEPTION 'bounded_admission'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtext('legacy_editorial_review'));
  IF NOT promo_editorial_review_allowed_v1() THEN RETURN jsonb_build_object('blocked','campaign_disabled'); END IF;
  SELECT value INTO ctl FROM app_settings WHERE key='promo_editorial_review_controls';
  FOR id IN SELECT k FROM unnest(p_ids) WITH ORDINALITY AS keys(k,ix) GROUP BY k ORDER BY min(ix) LOOP
@@ -159,16 +191,106 @@ END $$;
 REVOKE ALL ON FUNCTION public.promo_editorial_read_inputs_v1(uuid[]) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.promo_editorial_read_inputs_v1(uuid[]) TO service_role;
 
--- Prevent new initial claims while the promo grant is active. Original
--- initial controls/cap and already-open poll/settlement are left unchanged.
+-- Initial lane remains byte-for-byte scope/cap-compatible except the
+-- explicit two-grant account gate. No other grant is permitted. If overlap
+-- is not explicitly canary-authorized, it refuses new initial submissions
+-- while the promo grant is active.
 ALTER FUNCTION public.legacy_editorial_review_allowed_v1() RENAME TO legacy_editorial_review_allowed_initial_v1;
 CREATE OR REPLACE FUNCTION public.legacy_editorial_review_allowed_v1()
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
- SELECT legacy_editorial_review_allowed_initial_v1() AND NOT EXISTS(
- SELECT 1 FROM external_ai_budget_grants WHERE id='openai_promo_editorial_review_2026_12_27' AND status='active' AND now() BETWEEN starts_at AND expires_at)
+ SELECT legacy_editorial_review_allowed_initial_v1() AND promo_unified_account_ok_v1() AND (
+  NOT EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE id='openai_promo_editorial_review_2026_12_27' AND status='active' AND now() BETWEEN starts_at AND expires_at)
+  OR EXISTS(SELECT 1 FROM app_settings WHERE key='promo_editorial_review_controls' AND value->>'enabled'='true' AND value->>'allow_initial_overlap'='true'
+    AND value->>'scope'='dec27_promo_review_v1' AND nullif(btrim(coalesce(value->>'authorization_ref','')),'') IS NOT NULL
+    AND nullif(btrim(coalesce(value->>'staging_canary_ref','')),'') IS NOT NULL))
 $$;
 REVOKE ALL ON FUNCTION public.legacy_editorial_review_allowed_v1() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.legacy_editorial_review_allowed_v1() TO service_role;
+
+CREATE OR REPLACE FUNCTION public.claim_legacy_editorial_review_job_v1()
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
+DECLARE j legacy_editorial_review_jobs; tok uuid:=gen_random_uuid(); lim integer;
+BEGIN
+ PERFORM pg_advisory_xact_lock(hashtext('legacy_editorial_review'));
+ -- Existing paid jobs may be polled and cleaned even while new submissions are
+ -- paused; a worker never starts fresh jobs while the controls are off.
+ SELECT * INTO j FROM legacy_editorial_review_jobs
+ WHERE status NOT IN('ingested','aborted') AND (lease_until IS NULL OR lease_until<=now()) AND next_poll_at<=now()
+ ORDER BY CASE WHEN status IN('cleanup','prepare_second','primary_submitting','second_submitting') THEN 0
+   WHEN status IN('primary_submitted','second_submitted') THEN 1 ELSE 2 END,created_at
+ LIMIT 1 FOR UPDATE SKIP LOCKED;
+ IF NOT FOUND THEN
+  -- Provider jobs may take 24h. Do not block all other canary inputs behind
+  -- one pending batch; bounded independent cohorts share the exact ledger.
+  IF (SELECT count(*) FROM legacy_editorial_review_jobs WHERE status NOT IN('ingested','aborted'))>=4 THEN RETURN jsonb_build_object('blocked','max_open_jobs'); END IF;
+  IF NOT legacy_editorial_review_allowed_v1() THEN RETURN jsonb_build_object('blocked','disabled'); END IF;
+  IF NOT EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE id='openai_legacy_editorial_review_2026_12_27' AND provider='openai_legacy_editorial_review' AND status='active' AND now()>=starts_at AND now()+interval '48 hours'<expires_at) THEN RETURN jsonb_build_object('blocked','grant_unavailable'); END IF;
+  IF EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE provider='openai' AND status='active' AND now() BETWEEN starts_at AND expires_at) OR NOT promo_unified_account_ok_v1() THEN RETURN jsonb_build_object('blocked','account_scope_conflict'); END IF;
+  IF NOT EXISTS(SELECT 1 FROM legacy_editorial_review_items WHERE status='selected' AND NOT EXISTS(SELECT 1 FROM promo_editorial_review_items p WHERE p.episode_id=legacy_editorial_review_items.episode_id)) THEN RETURN jsonb_build_object('blocked','no_selected'); END IF;
+  SELECT least(greatest(coalesce((value->>'max_items_per_job')::int,40),1),100) INTO lim FROM app_settings WHERE key='legacy_editorial_review_controls';
+  INSERT INTO legacy_editorial_review_jobs DEFAULT VALUES RETURNING * INTO j;
+  UPDATE legacy_editorial_review_items SET job_id=j.id,status='prepared' WHERE episode_id IN
+   (SELECT episode_id FROM legacy_editorial_review_items WHERE status='selected' AND NOT EXISTS(SELECT 1 FROM promo_editorial_review_items p WHERE p.episode_id=legacy_editorial_review_items.episode_id) ORDER BY ordinal LIMIT lim FOR UPDATE SKIP LOCKED);
+ END IF;
+ UPDATE legacy_editorial_review_jobs SET lease_token=tok,lease_until=now()+interval '5 minutes',updated_at=now() WHERE id=j.id RETURNING * INTO j;
+ RETURN to_jsonb(j);
+END $$;
+REVOKE ALL ON FUNCTION public.claim_legacy_editorial_review_job_v1() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_legacy_editorial_review_job_v1() TO service_role;
+
+CREATE OR REPLACE FUNCTION public.reserve_legacy_editorial_review_v1(p_job uuid,p_token uuid,p_amount numeric)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
+DECLARE j legacy_editorial_review_jobs; g external_ai_budget_grants; total numeric;
+BEGIN
+ PERFORM pg_advisory_xact_lock(hashtextextended('external_ai_budget',0));
+ SELECT * INTO j FROM legacy_editorial_review_jobs WHERE id=p_job AND lease_token=p_token AND lease_until>now() FOR UPDATE;
+ IF NOT FOUND OR j.status<>'preparing' THEN RAISE EXCEPTION 'lease_or_stage'; END IF;
+ IF NOT legacy_editorial_review_allowed_v1() OR p_amount IS NULL OR p_amount<=0 THEN RETURN false; END IF;
+ SELECT * INTO g FROM external_ai_budget_grants WHERE id='openai_legacy_editorial_review_2026_12_27' AND provider='openai_legacy_editorial_review'
+ AND status='active' AND now()>=starts_at AND now()+interval '48 hours'<expires_at;
+ IF NOT FOUND THEN RETURN false; END IF;
+ IF EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE provider='openai' AND status='active' AND now() BETWEEN starts_at AND expires_at)
+ OR NOT promo_unified_account_ok_v1() THEN RETURN false; END IF;
+ IF j.reserved_cost_usd>0 THEN RETURN j.reserved_cost_usd=p_amount AND EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE ref='legacy_editorial_review:'||p_job::text AND grant_id=g.id AND status='reserved' AND reserved_usd=p_amount); END IF;
+ SELECT coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))),0) INTO total FROM external_ai_budget_ledger WHERE grant_id=g.id AND status<>'released';
+ IF total+p_amount>least(5,g.total_cap_usd,g.legacy_cap_usd,g.account_ceiling_usd,g.daily_cap_usd) OR total+p_amount+coalesce((SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM external_ai_budget_ledger WHERE grant_id='openai_promo_editorial_review_2026_12_27' AND status<>'released'),0)>190 THEN RETURN false; END IF;
+ INSERT INTO external_ai_budget_ledger(ref,grant_id,lane,reserved_usd,status) VALUES('legacy_editorial_review:'||p_job::text,g.id,'legacy',p_amount,'reserved');
+ UPDATE legacy_editorial_review_jobs SET reserved_cost_usd=p_amount,updated_at=now() WHERE id=p_job;
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.reserve_legacy_editorial_review_v1(uuid,uuid,numeric) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_legacy_editorial_review_v1(uuid,uuid,numeric) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.legacy_editorial_review_may_submit_v1(p_job uuid,p_token uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
+ SELECT legacy_editorial_review_allowed_v1() AND EXISTS(
+ SELECT 1 FROM legacy_editorial_review_jobs j JOIN external_ai_budget_ledger l ON l.ref='legacy_editorial_review:'||j.id::text
+ JOIN external_ai_budget_grants g ON g.id=l.grant_id
+ WHERE j.id=p_job AND j.lease_token=p_token AND j.lease_until>now() AND j.status IN ('preparing','primary_submitting','prepare_second','second_submitting')
+ AND j.reserved_cost_usd>0 AND l.status='reserved' AND l.reserved_usd=j.reserved_cost_usd
+ AND g.id='openai_legacy_editorial_review_2026_12_27' AND g.provider='openai_legacy_editorial_review'
+ AND g.status='active' AND now()>=g.starts_at AND now()+CASE WHEN j.status IN ('preparing','primary_submitting') THEN interval '48 hours' ELSE interval '24 hours' END<g.expires_at
+ AND NOT EXISTS(SELECT 1 FROM external_ai_budget_grants other WHERE other.provider='openai' AND other.status='active' AND now() BETWEEN other.starts_at AND other.expires_at)
+ AND promo_unified_account_ok_v1())
+$$;
+REVOKE ALL ON FUNCTION public.legacy_editorial_review_may_submit_v1(uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.legacy_editorial_review_may_submit_v1(uuid,uuid) TO service_role;
+
+-- Original extension requeue must not acquire any ID already admitted by
+-- promo. Acquire same admission/initial-claim lock before filtering.
+ALTER FUNCTION public.requeue_legacy_editorial_extension_v1(uuid[]) RENAME TO requeue_legacy_editorial_extension_base_v1;
+CREATE OR REPLACE FUNCTION public.requeue_legacy_editorial_extension_v1(p_ids uuid[])
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
+DECLARE ids uuid[];
+BEGIN
+ IF cardinality(coalesce(p_ids,'{}')) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'bounded_extension_ids'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtext('legacy_editorial_review'));
+ SELECT array_agg(k) INTO ids FROM unnest(p_ids) keys(k) WHERE NOT EXISTS(SELECT 1 FROM promo_editorial_review_items p WHERE p.episode_id=k);
+ IF cardinality(coalesce(ids,'{}'))=0 THEN RETURN jsonb_build_object('requeued',0,'paid_calls',0); END IF;
+ RETURN requeue_legacy_editorial_extension_base_v1(ids);
+END $$;
+REVOKE ALL ON FUNCTION public.requeue_legacy_editorial_extension_v1(uuid[]) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.requeue_legacy_editorial_extension_v1(uuid[]) TO service_role;
 
 -- Conservative absolute expiry: if dashboard only says Dec30, never assume
 -- end-of-day. The grant's own timestamp may be even earlier.
@@ -186,10 +308,10 @@ DECLARE j promo_editorial_review_jobs; lim integer; max_open integer;
 BEGIN
  PERFORM pg_advisory_xact_lock(hashtext('promo_editorial_review'));
  SELECT * INTO j FROM promo_editorial_review_jobs WHERE status NOT IN('ingested','aborted') AND (lease_until IS NULL OR lease_until<=now()) AND next_poll_at<=now()
- ORDER BY CASE WHEN status IN('cleanup','prepare_second','primary_submitting','second_submitting') THEN 0 WHEN status IN('primary_submitted','second_submitted') THEN 2 ELSE 1 END,created_at LIMIT 1 FOR UPDATE SKIP LOCKED;
+ ORDER BY CASE WHEN status IN('cleanup','prepare_second','primary_submitting','second_submitting') THEN 0 WHEN status IN('primary_submitted','second_submitted') THEN 1 ELSE 2 END,created_at LIMIT 1 FOR UPDATE SKIP LOCKED;
  IF NOT FOUND THEN
   IF NOT promo_editorial_review_allowed_v1() THEN RETURN jsonb_build_object('blocked','disabled'); END IF;
-  IF now()+interval '48 hours'>=promo_editorial_expiry_v1() OR promo_editorial_expiry_v1() IS NULL THEN RETURN jsonb_build_object('blocked','expiry'); END IF;
+  IF now()+interval '50 hours'>=promo_editorial_expiry_v1() OR promo_editorial_expiry_v1() IS NULL THEN RETURN jsonb_build_object('blocked','expiry'); END IF;
   SELECT least(greatest(coalesce((value->>'max_items_per_job')::int,500),1),500),least(greatest(coalesce((value->>'max_open_jobs')::int,32),1),32)
    INTO lim,max_open FROM app_settings WHERE key='promo_editorial_review_controls';
   IF (SELECT count(*) FROM promo_editorial_review_jobs WHERE status NOT IN('ingested','aborted'))>=max_open THEN RETURN jsonb_build_object('blocked','max_open_jobs'); END IF;
@@ -208,34 +330,35 @@ GRANT EXECUTE ON FUNCTION public.claim_promo_editorial_review_job_v1() TO servic
 -- cheap-review ceiling $65 leaves $120 next-campaign money for conditional
 -- independent verification. Total credit ceiling $190 includes all initial
 -- actual/reserved up to $5. Do not revive any other grant.
-CREATE OR REPLACE FUNCTION public.reserve_promo_editorial_review_v1(p_job uuid,p_token uuid,p_amount numeric,p_stage text)
+CREATE OR REPLACE FUNCTION public.reserve_promo_editorial_review_v1(p_job uuid,p_token uuid,p_amount numeric,p_second numeric,p_stage text)
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
-DECLARE j promo_editorial_review_jobs; g external_ai_budget_grants; total numeric; initial_total numeric; primary_total numeric; actual_primary numeric; next_reserve numeric; gid constant text:='openai_promo_editorial_review_2026_12_27';
+DECLARE j promo_editorial_review_jobs;g external_ai_budget_grants;total numeric;initial_total numeric;primary_total numeric;actual_primary numeric;next_reserve numeric;next_second numeric;gid constant text:='openai_promo_editorial_review_2026_12_27';
 BEGIN
  PERFORM pg_advisory_xact_lock(hashtextextended('external_ai_budget',0));
  SELECT * INTO j FROM promo_editorial_review_jobs WHERE id=p_job AND lease_token=p_token AND lease_until>now() FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'lease_lost'; END IF;
- IF NOT promo_editorial_review_allowed_v1() OR p_amount IS NULL OR p_amount<=0 OR p_stage NOT IN('primary','second') THEN RETURN false; END IF;
- IF p_stage='primary' AND j.status<>'preparing' OR p_stage='second' AND j.status<>'prepare_second' THEN RETURN false; END IF;
- IF promo_editorial_expiry_v1() IS NULL OR now()+CASE WHEN p_stage='primary' THEN interval '48 hours' ELSE interval '24 hours' END>=promo_editorial_expiry_v1() THEN RETURN false; END IF;
+ IF NOT promo_editorial_review_allowed_v1() OR p_amount IS NULL OR p_amount<=0 OR p_second IS NULL OR p_second<0 OR p_stage NOT IN('primary','second') THEN RETURN false; END IF;
+ IF p_stage='primary' AND (j.status<>'preparing' OR p_second<=0) OR p_stage='second' AND (j.status<>'prepare_second' OR p_second<>0) THEN RETURN false; END IF;
+ IF promo_editorial_expiry_v1() IS NULL OR now()+CASE WHEN p_stage='primary' THEN interval '50 hours' ELSE interval '25 hours' END>=promo_editorial_expiry_v1() THEN RETURN false; END IF;
  SELECT * INTO g FROM external_ai_budget_grants WHERE id=gid AND provider='openai_promo_editorial_review' AND status='active' AND now()>=starts_at AND now()<expires_at;
  IF NOT FOUND THEN RETURN false; END IF;
  SELECT coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))),0) INTO total FROM external_ai_budget_ledger WHERE grant_id=gid AND status<>'released' AND ref<>'promo_editorial_review:'||p_job::text;
  SELECT coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))),0) INTO initial_total FROM external_ai_budget_ledger WHERE grant_id='openai_legacy_editorial_review_2026_12_27' AND status<>'released';
  IF initial_total>5 THEN RETURN false; END IF;
  IF p_stage='primary' THEN
-  IF j.reserved_cost_usd>0 THEN RETURN p_amount<=j.reserved_cost_usd AND j.second_reserved_usd=0 AND EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE ref='promo_editorial_review:'||p_job::text AND grant_id=gid AND status='reserved' AND reserved_usd=j.reserved_cost_usd); END IF;
+  IF j.reserved_cost_usd>0 THEN RETURN p_amount<=j.primary_accounted_usd AND p_second<=j.second_reserved_usd AND NOT j.second_prepared AND EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE ref='promo_editorial_review:'||p_job::text AND grant_id=gid AND status='reserved' AND reserved_usd=j.reserved_cost_usd); END IF;
   SELECT coalesce(sum(primary_accounted_usd),0) INTO primary_total FROM promo_editorial_review_jobs WHERE id<>p_job;
   IF primary_total+p_amount>65 THEN RETURN false; END IF;
-  next_reserve:=p_amount; actual_primary:=p_amount;
+  next_second:=p_second;next_reserve:=p_amount+p_second;actual_primary:=p_amount;
  ELSE
-  IF j.second_reserved_usd>0 THEN RETURN p_amount<=j.second_reserved_usd AND EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE ref='promo_editorial_review:'||p_job::text AND grant_id=gid AND status='reserved' AND reserved_usd=j.reserved_cost_usd); END IF;
-  -- Any unknown primary usage holds the entire original max. Only shrink
-  -- when every primary output has accounted usage, including zero-cost skips.
+  -- SECOND IS PRE-FUNDED. Never increase either held amount. Only release
+  -- excess once exact primary output usage is available.
+  IF p_amount>j.second_reserved_usd THEN RAISE EXCEPTION 'verifier_hold_invariant'; END IF;
+  IF j.second_prepared THEN RETURN EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE ref='promo_editorial_review:'||p_job::text AND grant_id=gid AND status='reserved' AND reserved_usd=j.reserved_cost_usd); END IF;
   SELECT coalesce(sum(primary_usd),0) INTO actual_primary FROM promo_editorial_review_items WHERE job_id=p_job;
   IF EXISTS(SELECT 1 FROM promo_editorial_review_items WHERE job_id=p_job AND primary_usd IS NULL) THEN actual_primary:=greatest(actual_primary,j.primary_accounted_usd); END IF;
   IF actual_primary>j.primary_accounted_usd THEN RAISE EXCEPTION 'primary_over_reservation'; END IF;
-  next_reserve:=actual_primary+p_amount;
+  next_second:=p_amount;next_reserve:=actual_primary+p_amount;
  END IF;
  IF total+next_reserve>least(185,g.total_cap_usd,g.legacy_cap_usd,g.account_ceiling_usd,g.daily_cap_usd,190-initial_total) THEN RETURN false; END IF;
  IF p_stage='primary' THEN
@@ -244,11 +367,11 @@ BEGIN
   UPDATE external_ai_budget_ledger SET reserved_usd=next_reserve,updated_at=now() WHERE ref='promo_editorial_review:'||p_job::text AND grant_id=gid AND status='reserved' AND reserved_usd=j.reserved_cost_usd;
   IF NOT FOUND THEN RAISE EXCEPTION 'ledger_absent'; END IF;
  END IF;
- UPDATE promo_editorial_review_jobs SET reserved_cost_usd=next_reserve,primary_accounted_usd=actual_primary,second_reserved_usd=CASE WHEN p_stage='second' THEN p_amount ELSE 0 END,updated_at=now() WHERE id=p_job;
+ UPDATE promo_editorial_review_jobs SET reserved_cost_usd=next_reserve,primary_accounted_usd=actual_primary,second_reserved_usd=next_second,second_prepared=(p_stage='second'),updated_at=now() WHERE id=p_job;
  RETURN true;
 END $$;
-REVOKE ALL ON FUNCTION public.reserve_promo_editorial_review_v1(uuid,uuid,numeric,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.reserve_promo_editorial_review_v1(uuid,uuid,numeric,text) TO service_role;
+REVOKE ALL ON FUNCTION public.reserve_promo_editorial_review_v1(uuid,uuid,numeric,numeric,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_promo_editorial_review_v1(uuid,uuid,numeric,numeric,text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.promo_editorial_review_may_submit_v1(p_job uuid,p_token uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
@@ -257,8 +380,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_t
  WHERE j.id=p_job AND j.lease_token=p_token AND j.lease_until>now() AND j.status IN ('preparing','primary_submitting','prepare_second','second_submitting')
  AND (SELECT coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))),0) FROM external_ai_budget_ledger WHERE grant_id IN('openai_legacy_editorial_review_2026_12_27','openai_promo_editorial_review_2026_12_27') AND status<>'released')<=190
  AND j.reserved_cost_usd>0 AND l.status='reserved' AND l.reserved_usd=j.reserved_cost_usd AND l.grant_id='openai_promo_editorial_review_2026_12_27'
- AND ((j.status IN('preparing','primary_submitting') AND j.second_reserved_usd=0 AND now()+interval '48 hours'<promo_editorial_expiry_v1())
-   OR (j.status IN('prepare_second','second_submitting') AND j.second_reserved_usd>0 AND now()+interval '24 hours'<promo_editorial_expiry_v1())))
+ AND ((j.status IN('preparing','primary_submitting') AND j.second_reserved_usd>0 AND NOT j.second_prepared AND now()+interval '50 hours'<promo_editorial_expiry_v1())
+   OR (j.status IN('prepare_second','second_submitting') AND j.second_reserved_usd>0 AND j.second_prepared AND now()+interval '25 hours'<promo_editorial_expiry_v1())))
 $$;
 REVOKE ALL ON FUNCTION public.promo_editorial_review_may_submit_v1(uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.promo_editorial_review_may_submit_v1(uuid,uuid) TO service_role;
