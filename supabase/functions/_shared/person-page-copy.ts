@@ -30,6 +30,28 @@ export interface PersonPageCopyInput {
 export const isVerifiedAuthorLink = (e: Pick<PersonPageEvidence, "mention_type" | "role_type" | "verified"> | null | undefined): boolean =>
   !!e && e.verified === true && e.mention_type === "author" && e.role_type !== "participant" && e.role_type !== "subject";
 
+/** Crawler lists contain mixed relationships; never describe every row as an appearance. */
+export function personEpisodeRoleLabel(e: PersonPageEvidence, historical = false): string {
+  if (e.verified !== true) return "Nem igazolt kapcsolat";
+  if (isVerifiedAuthorLink(e)) return "Szerző";
+  if (e.role_type === "participant") {
+    if (e.mention_type === "archival_source") return "Archív megszólalás";
+    if (historical) return "Kapcsolódó adás";
+    if (e.mention_type === "host") return "Házigazda";
+    if (["guest", "interviewee"].includes(e.mention_type || "")) return "Vendég";
+    return "Szereplő";
+  }
+  if (e.role_type === "subject") return "Róla szól";
+  return "Említés";
+}
+
+export function personRelatedListHeading(name: string, items: readonly PersonPageEvidence[], kind: "episodes" | "shows", historical = false): string {
+  const noun = kind === "episodes" ? "Epizódok" : "Műsorok";
+  if (items.length > 0 && items.every(isVerifiedAuthorLink)) return `${noun}, amelyekben ${name} művei hallhatók`;
+  if (!historical && items.length > 0 && items.every(e => e.verified === true && e.role_type === "participant")) return `${noun}, amelyekben ${name} szerepel`;
+  return `Kapcsolódó ${kind === "episodes" ? "epizódok" : "műsorok"} – ${name}`;
+}
+
 const plain = (value: unknown) => String(value ?? "").replace(/<[^>]*>/g, " ")
   .replace(/https?:\/\/\S+/g, "").replace(/&(?:nbsp|amp|quot|#\d+);/g, " ")
   .replace(/\s+/g, " ").trim();
@@ -87,7 +109,11 @@ export function formatPersonPage(input: PersonPageCopyInput) {
     : relation === "speaker" ? "podcastmegszólalások"
     : relation === "author" ? "művei podcastokban"
     : relation === "subject" || relation === "mention" || relation === "mixed" ? "kapcsolódó podcastok" : "";
-  const specific = [reviewedProfile?.label, ...candidates, fallback].find(value => value && `${name} – ${value}`.length <= 47) || "";
+  // Preserve professionally reviewed identity wording even when a full comma-separated
+  // label is too long. Keep a complete leading phrase; never cut a profession in two.
+  const reviewedParts = reviewedProfile?.label.split(",").map(value => value.trim()).filter(Boolean) || [];
+  const reviewedLabels = reviewedParts.map((_, i) => reviewedParts.slice(0, i + 1).join(", ")).reverse();
+  const specific = [reviewedProfile?.label, ...reviewedLabels, ...candidates, fallback].find(value => value && `${name} – ${value}`.length <= 47) || "";
   // Context describes the linked programmes, never the person's expertise.
   // Keep personal names unchanged; Hungarian name suffixes cannot be guessed safely.
   // Owner-approved, identity-scoped title test; no name-based homonym override.
