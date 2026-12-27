@@ -68,7 +68,14 @@ candidates AS (
 -- Raw publisher title/RSS only; use no derived summaries, no unverified clean state.
 -- Pager retains all candidate rows; client splits groups >8 without losing candidates.
 SELECT e.id AS episode_id,e.title,e.description AS rss_description,
- jsonb_agg(c.proposal ORDER BY c.proposal->>'id') FILTER (WHERE c.proposal->>'kind'='person') AS candidates
+ jsonb_agg(jsonb_set(c.proposal,'{expected_old,db_guard}',jsonb_build_object(
+ 'mention_hash',md5(to_jsonb(m)::text),'person_hash',md5(to_jsonb(p)::text),
+ 'source_hash',md5(jsonb_build_object('title',e.title,'description',e.description)::text),
+ 'disposition_hash',(SELECT md5(to_jsonb(d)::text) FROM person_pair_dispositions d WHERE d.person_id=m.person_id AND d.episode_id=m.episode_id),
+ 'pair_hash',(SELECT md5(jsonb_agg(to_jsonb(x) ORDER BY x.id)::text) FROM person_episode_mentions x WHERE x.person_id=m.person_id AND x.episode_id=m.episode_id)
+ ),true) ORDER BY c.proposal->>'id') AS candidates
 FROM candidates c JOIN episodes e ON e.id=c.episode_id
+JOIN person_episode_mentions m ON m.id=(CASE WHEN c.proposal->>'kind'='person' THEN c.proposal->>'id' END)::uuid
+JOIN people p ON p.id=m.person_id
 WHERE c.proposal->>'kind'='person'
 GROUP BY e.id,e.title,e.description ORDER BY e.id;
