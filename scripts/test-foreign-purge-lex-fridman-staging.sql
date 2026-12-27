@@ -5,6 +5,7 @@
 -- Spotify 2MAi0BvDc6GTFvKFPXnkCL; publisher corpus is English.
 BEGIN;
 SET LOCAL lock_timeout='2s';
+SET LOCAL TIME ZONE 'UTC';
 SET LOCAL statement_timeout='90s';
 CREATE TEMP TABLE purge_expected(table_name text primary key,n bigint,h text,predicate text,delete_order integer) ON COMMIT DROP;
 INSERT INTO purge_expected VALUES
