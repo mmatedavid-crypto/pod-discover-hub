@@ -34,18 +34,18 @@ REVOKE ALL ON public.existing_rss_quality_backfill_runs,public.existing_rss_qual
 -- Exact SHA and source protection prefilter, NOT approval. v1 pure validation and CAS remain mandatory.
 CREATE OR REPLACE FUNCTION public.existing_rss_backfill_candidate_v1(e public.episodes,c public.episode_clean_text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
- SELECT c.cleaner_method='deterministic_v4' AND c.quality_status IS NULL
- AND e.ai_summary_source='description' AND (c.source_type IS NULL OR c.source_type='rss')
- AND octet_length(coalesce(e.description,''))<=12000 AND octet_length(coalesce(c.cleaned_text,''))<=12000
- AND btrim(coalesce(e.description,''))<>'' AND length(btrim(coalesce(c.cleaned_text,'')))>=40
- AND c.source_hash IN(encode(sha256(convert_to('deterministic_v4::'||btrim(coalesce(e.description,'')),'UTF8')),'hex'),
-                      encode(sha256(convert_to('deterministic_v4::rss::'||btrim(coalesce(e.description,'')),'UTF8')),'hex'))
- AND NOT coalesce(e.is_prefetch_placeholder,false)
- AND coalesce(e.entity_extraction_evidence->>'source','')<>'editorial_literary_author_v1'
- AND coalesce(e.clean_text_status,'') NOT IN('pending','error')
- AND NOT EXISTS(SELECT 1 FROM episode_clean_text_quarantine q WHERE q.episode_id=e.id AND q.resolved_at IS NULL)
- AND NOT EXISTS(SELECT 1 FROM episode_clean_text_repair_backups b WHERE b.episode_id=e.id AND b.rolled_back_at IS NULL)
- AND NOT EXISTS(SELECT 1 FROM existing_rss_quality_revalidation_log l WHERE l.episode_id=e.id AND l.rolled_back_at IS NULL)
+ SELECT (c).cleaner_method='deterministic_v4' AND (c).quality_status IS NULL
+ AND (e).ai_summary_source='description' AND ((c).source_type IS NULL OR (c).source_type='rss')
+ AND octet_length(coalesce((e).description,''))<=12000 AND octet_length(coalesce((c).cleaned_text,''))<=12000
+ AND btrim(coalesce((e).description,''))<>'' AND length(btrim(coalesce((c).cleaned_text,'')))>=40
+ AND (c).source_hash IN(encode(sha256(convert_to('deterministic_v4::'||btrim(coalesce((e).description,'')),'UTF8')),'hex'),
+                      encode(sha256(convert_to('deterministic_v4::rss::'||btrim(coalesce((e).description,'')),'UTF8')),'hex'))
+ AND NOT coalesce((e).is_prefetch_placeholder,false)
+ AND coalesce((e).entity_extraction_evidence->>'source','')<>'editorial_literary_author_v1'
+ AND coalesce((e).clean_text_status,'') NOT IN('pending','error')
+ AND NOT EXISTS(SELECT 1 FROM episode_clean_text_quarantine q WHERE q.episode_id=(e).id AND q.resolved_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM episode_clean_text_repair_backups b WHERE b.episode_id=(e).id AND b.rolled_back_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM existing_rss_quality_revalidation_log l WHERE l.episode_id=(e).id AND l.rolled_back_at IS NULL)
 $$;
 
 CREATE OR REPLACE FUNCTION public.existing_rss_backfill_background_allowed_v1()
@@ -87,7 +87,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.claim_existing_rss_backfill_batch_v1(_run_id uuid,_token uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp SET statement_timeout='30s' AS $$
 DECLARE r public.existing_rss_quality_backfill_runs; b public.existing_rss_quality_backfill_batches;
- ids uuid[]; last_ord integer; last_uuid uuid; lim integer;
+ ids uuid[]; last_ord integer; last_uuid uuid; window_end uuid; lim integer;
 BEGIN
  IF _run_id IS NULL OR _token IS NULL THEN RAISE EXCEPTION 'run/token required'; END IF;
  SELECT * INTO r FROM existing_rss_quality_backfill_runs WHERE id=_run_id FOR UPDATE;
@@ -124,19 +124,26 @@ BEGIN
    END IF;
  END IF;
  IF r.phase='catalog' THEN
-   SELECT array_agg(x.id ORDER BY x.id),max(x.id::text)::uuid INTO ids,last_uuid FROM (
-    SELECT c.episode_id id FROM episode_clean_text c JOIN episodes e ON e.id=c.episode_id
-    WHERE c.episode_id>r.catalog_cursor AND c.cleaner_method='deterministic_v4'
-      AND c.quality_status IS NULL AND e.ai_summary_source='description'
-      AND public.existing_rss_backfill_candidate_v1(e,c)
-      -- All priority outcomes (including rejected/boilerplate) already recorded;
-      -- do not validate them twice in catalog sweep. Dry-run is also deduped.
-      AND NOT EXISTS(SELECT 1 FROM existing_rss_quality_backfill_priority p WHERE p.run_id=r.id AND p.episode_id=c.episode_id)
-    ORDER BY c.episode_id LIMIT lim) x;
-   IF ids IS NULL THEN
+   -- A hard index keyset window prevents an unbounded terminal sparse scan.
+   WITH key_page AS MATERIALIZED(
+     SELECT episode_id FROM episode_clean_text WHERE episode_id>r.catalog_cursor ORDER BY episode_id LIMIT 400
+   ), eligible AS MATERIALIZED(
+     SELECT c.episode_id id FROM key_page k JOIN episode_clean_text c ON c.episode_id=k.episode_id JOIN episodes e ON e.id=c.episode_id
+     WHERE c.cleaner_method='deterministic_v4' AND c.quality_status IS NULL AND e.ai_summary_source='description'
+       AND public.existing_rss_backfill_candidate_v1(e,c)
+       AND NOT EXISTS(SELECT 1 FROM existing_rss_quality_backfill_priority p WHERE p.run_id=r.id AND p.episode_id=c.episode_id)
+     ORDER BY c.episode_id LIMIT lim
+   ) SELECT array_agg(x.id ORDER BY x.id),max(x.id::text)::uuid,(SELECT max(k.episode_id::text)::uuid FROM key_page k)
+     INTO ids,last_uuid,window_end FROM eligible x;
+   IF window_end IS NULL THEN
      UPDATE existing_rss_quality_backfill_runs SET state='complete',updated_at=now() WHERE id=r.id;
      RETURN jsonb_build_object('status','complete');
    END IF;
+   IF ids IS NULL THEN
+     UPDATE existing_rss_quality_backfill_runs SET catalog_cursor=window_end,updated_at=now() WHERE id=r.id;
+     RETURN jsonb_build_object('status','advanced','cursor',window_end);
+   END IF;
+   IF cardinality(ids)<lim THEN last_uuid:=window_end; END IF;
  END IF;
  INSERT INTO existing_rss_quality_backfill_batches(run_id,phase,episode_ids,end_ordinal,end_cursor,lease_token,lease_until)
  VALUES(r.id,r.phase,ids,last_ord,last_uuid,_token,now()+interval '3 minutes') RETURNING * INTO b;
