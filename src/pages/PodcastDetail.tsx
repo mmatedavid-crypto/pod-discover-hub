@@ -22,6 +22,7 @@ import { useSmartPlayer } from "@/components/smart-player/SmartPlayerProvider";
 import { playableAudioUrl } from "@/lib/playerAudio";
 import { playbackAlternative, playbackPageUrl } from "@/lib/playerFallback";
 import { formatActiveShowTrial } from "../../supabase/functions/_shared/podcast-active-trial";
+import { reviewedShowIntent } from "../../supabase/functions/_shared/reviewed-show-intent";
 import { ANNUAL_ARCHIVE_MIN_EPISODES, podcastYearArchivePath } from "../../supabase/functions/_shared/podcast-annual-archive";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
 import { pickEpisodeDescription } from "@/lib/episodeText";
@@ -272,21 +273,22 @@ export default function PodcastDetail() {
           episodes: allEps,
           site: "https://podiverzum.hu",
         });
-        const seoTitle = activeTrial
+        const reviewedIntent = reviewedShowIntent(data, allEps);
+        const seoTitle = reviewedIntent?.title ?? (activeTrial
           ? activeTrial.title
-          : `${displayName} – ${epCountLabel} · podcast | Podiverzum`;
+          : `${displayName} – ${epCountLabel} · podcast | Podiverzum`);
         const alternateSeoName = safeSeoTitle
           ? safeSeoTitle.replace(/\s*\|\s*Podiverzum\s*$/i, "").trim()
           : undefined;
-        const seoDescription = activeTrial
+        const seoDescription = reviewedIntent?.description ?? (activeTrial
           ? activeTrial.description
-          : podcastSeoDescription(baseDesc, [hostLine, organizationLine]);
+          : podcastSeoDescription(baseDesc, [hostLine, organizationLine]));
         setSeo({
           title: seoTitle,
           description: seoDescription,
           canonical,
           noindex,
-          preserveTitle: Boolean(activeTrial),
+          preserveTitle: Boolean(reviewedIntent || activeTrial),
           image: ogImageUrl({ kind: "podcast", title: displayName, subtitle: seoCategory || "Podcast", image: data.image_url, podcastSlug: data.slug }),
           jsonLd: noindex ? undefined : [
             {
@@ -294,7 +296,7 @@ export default function PodcastDetail() {
               "@type": "PodcastSeries",
               name: data.title,
               alternateName: alternateSeoName && alternateSeoName !== data.title ? alternateSeoName : undefined,
-              description: activeTrial ? activeTrial.description : (safeSeoDescription || cleanSummary || cleanDesc || baseDesc),
+              description: reviewedIntent?.description ?? (activeTrial ? activeTrial.description : (safeSeoDescription || cleanSummary || cleanDesc || baseDesc)),
               image: data.image_url || undefined,
               url: typeof window !== "undefined" ? window.location.href : undefined,
               webFeed: data.rss_url || undefined,
@@ -360,7 +362,8 @@ export default function PodcastDetail() {
       externalUrl: playbackPageUrl(trialEpisode, trialAudio),
     });
   };
-  const description = sanitizeHungarianPublicText(p.summary) || sanitizeHungarianPublicText(p.description);
+  const reviewedIntent = reviewedShowIntent(p, eps);
+  const description = reviewedIntent?.intro ?? (sanitizeHungarianPublicText(p.summary) || sanitizeHungarianPublicText(p.description));
   const externalLinks = [
     p.apple_url ? { href: p.apple_url, label: "Apple", Icon: Apple } : null,
     p.spotify_url ? { href: p.spotify_url, label: "Spotify", Icon: Music } : null,
@@ -407,7 +410,9 @@ export default function PodcastDetail() {
                     {displayCategory}
                   </Link>
                 )}
-                {isHealthy ? (
+                {reviewedIntent?.olderCollection ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-3 py-1 text-[11px] font-medium text-muted-foreground">Korábbi adások</span>
+                ) : isHealthy ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-green-500/25 bg-green-500/10 px-2.5 py-1 text-[11px] font-medium text-green-500">
                     <Activity className="h-3 w-3" /> Frissül
                   </span>
@@ -437,10 +442,27 @@ export default function PodcastDetail() {
                 </p>
               )}
 
+              {reviewedIntent && (
+                <div className="mt-3 space-y-2 text-sm text-muted-foreground">
+                  {!activeTrial && reviewedIntent.latest && (
+                    <p className="leading-relaxed">Legutóbbi elérhető epizód:{" "}
+                      <Link className="font-medium text-foreground underline-offset-4 hover:underline" to={reviewedIntent.latest.href}>{reviewedIntent.latest.title}</Link>
+                      {" · "}<time dateTime={reviewedIntent.latest.dateIso}>{reviewedIntent.latest.dateLabel}</time>
+                    </p>
+                  )}
+                  {reviewedIntent.featured && (
+                    <p>Fodor Sándor egyik elérhető prédikációja:{" "}
+                      <Link className="font-medium text-foreground underline-offset-4 hover:underline" to={reviewedIntent.featured.href}>{reviewedIntent.featured.title}</Link>
+                    </p>
+                  )}
+                  <p>Forrás: <a className="underline underline-offset-4" href={reviewedIntent.sourceUrl} target="_blank" rel="noopener noreferrer">{reviewedIntent.sourceLabel}</a></p>
+                </div>
+              )}
+
               <div className="mt-5 grid grid-cols-3 gap-2 text-left sm:max-w-xl">
                 <PodcastStat icon={<Library className="h-4 w-4" />} label="epizód" value={eps.length.toLocaleString("hu-HU")} />
                 <PodcastStat icon={<CalendarDays className="h-4 w-4" />} label="legfrissebb" value={latestPublished || "nincs adat"} />
-                <PodcastStat icon={<Headphones className="h-4 w-4" />} label="állapot" value={isHealthy ? "aktív" : "ellenőrzés"} />
+                <PodcastStat icon={<Headphones className="h-4 w-4" />} label="állapot" value={reviewedIntent?.olderCollection ? "archívum" : isHealthy ? "aktív" : "ellenőrzés"} />
               </div>
 
               {hosts.length > 0 && (
