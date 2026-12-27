@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS public.legacy_editorial_review_jobs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   status text NOT NULL DEFAULT 'preparing' CHECK(status IN ('preparing','primary_submitting','primary_submitted','prepare_second','second_submitting','second_submitted','cleanup','ingested','aborted')),
-  lease_token uuid, lease_until timestamptz,
+  lease_token uuid, lease_until timestamptz, next_poll_at timestamptz NOT NULL DEFAULT now(),
   reserved_cost_usd numeric NOT NULL DEFAULT 0 CHECK(reserved_cost_usd>=0),
   actual_cost_usd numeric CHECK(actual_cost_usd>=0),
   primary_batch_id text, second_batch_id text,
@@ -58,6 +58,7 @@ CREATE OR REPLACE FUNCTION public.legacy_editorial_review_allowed_v1()
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
  SELECT EXISTS(SELECT 1 FROM app_settings WHERE key='background_jobs' AND value->>'enabled'='true' AND coalesce(value->>'incident_mode','false')='false')
  AND EXISTS(SELECT 1 FROM app_settings WHERE key='legacy_editorial_review_controls' AND value->>'enabled'='true' AND value->>'scope'='dec27_review_861')
+ AND NOT EXISTS(SELECT 1 FROM legacy_editorial_review_jobs WHERE status NOT IN('ingested','aborted') AND last_error LIKE 'provider_rejected:%')
 $$;
 REVOKE ALL ON FUNCTION public.legacy_editorial_review_allowed_v1() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.legacy_editorial_review_allowed_v1() TO service_role;
@@ -86,34 +87,38 @@ GRANT EXECUTE ON FUNCTION public.seed_legacy_editorial_review_v1(jsonb) TO servi
 -- rejected / unknown provenance abstain, never send a silent prefix as proof.
 CREATE OR REPLACE FUNCTION public.legacy_editorial_review_input_v1(p_episode uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
-DECLARE e public.episodes; c record; s record; p record; t record; v jsonb; why text; desc_text text; transcript_text text; fh text;
+DECLARE e public.episodes; c record; origin record; s record; p record; t record; v jsonb; why text; desc_text text; raw_text text; fh text;
 BEGIN
  SELECT * INTO e FROM episodes WHERE id=p_episode;
  IF NOT FOUND THEN RETURN NULL; END IF;
  SELECT title,display_title,language_decision INTO p FROM podcasts WHERE id=e.podcast_id;
  SELECT * INTO c FROM get_episode_derivation_inputs_v1(ARRAY[p_episode]);
+ SELECT source_type,source_hash INTO origin FROM episode_clean_text WHERE episode_id=p_episode;
  SELECT seo_status,seo_hash,seo_at,seo_block_reason INTO s FROM episode_derivation_state WHERE episode_id=p_episode;
- SELECT id,content_hash,octet_length(coalesce(transcript,'')) AS size,CASE WHEN octet_length(coalesce(transcript,''))<=12000 THEN transcript END AS transcript
- INTO t FROM episode_transcripts WHERE episode_id=p_episode AND status='ok' ORDER BY created_at DESC,id DESC LIMIT 1;
- desc_text:=coalesce(c.cleaned_text,''); transcript_text:=coalesce(t.transcript,'');
+ -- Rights metadata only, never load or send transcript text in this scope.
+ SELECT id,content_hash,rights_status INTO t FROM episode_transcripts WHERE episode_id=p_episode AND status='ok' ORDER BY created_at DESC,id DESC LIMIT 1;
+ desc_text:=coalesce(c.cleaned_text,''); raw_text:=btrim(coalesce(e.description,''));
  why:=CASE
  WHEN e.ai_summary_source IS NULL OR e.ai_summary_source NOT IN ('description','transcript') OR coalesce(e.is_prefetch_placeholder,false)
   OR episode_ingest_excluded_v1(to_jsonb(e)) OR EXISTS(SELECT 1 FROM episode_ai_summary_restore_backup b WHERE b.episode_id=e.id AND b.undone_at IS NULL) OR coalesce(e.entity_extraction_evidence->>'source','') ~* '(manual|human|editorial|literary|external_review)' THEN 'protected'
  WHEN p.language_decision IS DISTINCT FROM 'accept_hungarian' THEN 'language_unconfirmed'
+ WHEN e.ai_summary_source IS DISTINCT FROM 'description' THEN 'transcript_external_review_permission_not_verified'
  WHEN c.clean_hash IS NULL OR coalesce(c.cleaner_method,'') NOT LIKE 'deterministic_v4%' OR coalesce(c.quality_status,'') NOT IN ('valid','valid_short') THEN 'approved_clean_source_needed'
+ WHEN origin.source_type IS DISTINCT FROM 'rss' OR raw_text='' OR origin.source_hash IS NULL OR origin.source_hash NOT IN
+   (encode(sha256(convert_to(c.cleaner_method||'::'||raw_text,'UTF8')),'hex'),encode(sha256(convert_to(c.cleaner_method||'::rss::'||raw_text,'UTF8')),'hex')) THEN 'rss_provenance_needed'
+ WHEN (SELECT count(*) FROM (SELECT 1 FROM episodes other WHERE other.podcast_id=e.podcast_id AND other.description=e.description LIMIT 3) same_show)>=3 THEN 'possible_show_boilerplate'
  WHEN s.seo_status IN ('blocked','not_applicable') THEN 'protected_derivation_state'
  WHEN s.seo_status IS DISTINCT FROM 'current' OR s.seo_hash IS DISTINCT FROM c.clean_hash THEN 'aggregate_seo_not_current_review_deferred'
- WHEN octet_length(desc_text)>12000 OR coalesce(t.size,0)>12000 THEN 'full_source_too_large'
- WHEN e.ai_summary_source='transcript' AND octet_length(transcript_text)<200 THEN 'transcript_source_needed'
- WHEN nullif(btrim(desc_text),'') IS NULL AND nullif(btrim(transcript_text),'') IS NULL THEN 'empty_source'
+ WHEN octet_length(desc_text)>12000 OR octet_length(raw_text)>12000 THEN 'full_source_too_large'
+ WHEN nullif(btrim(desc_text),'') IS NULL THEN 'empty_source'
  ELSE NULL END;
  IF why IS NOT NULL THEN RETURN jsonb_build_object('episode_id',p_episode,'protected_reason',why,'source_complete',false); END IF;
  v:=jsonb_build_object('episode_id',p_episode,'clean_hash',c.clean_hash,'summary_source',e.ai_summary_source,'protected_reason',NULL,'source_complete',true,
-   'published_at',e.published_at,'facts',jsonb_build_object('title',coalesce(e.title,''),'show',coalesce(p.title,''),'description',desc_text,'transcript',transcript_text),
+   'published_at',e.published_at,'facts',jsonb_build_object('title',coalesce(e.title,''),'show',coalesce(p.title,''),'description',desc_text,'transcript',''),
    'fields',jsonb_build_object('ai_summary',e.ai_summary,'seo_title',e.seo_title,'seo_description',e.seo_description),'signals','[]'::jsonb);
  -- Hash additionally binds exact unnormalized originals and upstream metadata.
  fh:=encode(extensions.digest((v||jsonb_build_object('raw_title',e.title,'raw_description',e.description,'episode_url',e.episode_url,'podcast_id',e.podcast_id,
-   'clean_method',c.cleaner_method,'clean_quality',c.quality_status,'transcript_id',t.id,'transcript_hash',t.content_hash,
+   'clean_method',c.cleaner_method,'clean_quality',c.quality_status,'rss_source_hash',origin.source_hash,'rss_source_type',origin.source_type,'transcript_id',t.id,'transcript_hash',t.content_hash,'transcript_rights',t.rights_status,
    'protection_evidence',e.entity_extraction_evidence,'seo_state',to_jsonb(s),'ai_enriched_at',e.ai_enriched_at))::text,'sha256'),'hex');
  RETURN v||jsonb_build_object('fingerprint',fh);
 END $$;
@@ -127,12 +132,18 @@ BEGIN
  PERFORM pg_advisory_xact_lock(hashtext('legacy_editorial_review'));
  -- Existing paid jobs may be polled and cleaned even while new submissions are
  -- paused; a worker never starts fresh jobs while the controls are off.
- SELECT * INTO j FROM legacy_editorial_review_jobs WHERE status NOT IN('ingested','aborted') ORDER BY created_at LIMIT 1 FOR UPDATE;
- IF FOUND THEN
-  IF j.lease_until>now() THEN RETURN jsonb_build_object('blocked','lease_busy'); END IF;
- ELSE
+ SELECT * INTO j FROM legacy_editorial_review_jobs
+ WHERE status NOT IN('ingested','aborted') AND (lease_until IS NULL OR lease_until<=now()) AND next_poll_at<=now()
+ ORDER BY CASE WHEN status IN('cleanup','prepare_second','primary_submitting','second_submitting') THEN 0
+   WHEN status IN('primary_submitted','second_submitted') THEN 1 ELSE 2 END,created_at
+ LIMIT 1 FOR UPDATE SKIP LOCKED;
+ IF NOT FOUND THEN
+  -- Provider jobs may take 24h. Do not block all other canary inputs behind
+  -- one pending batch; bounded independent cohorts share the exact ledger.
+  IF (SELECT count(*) FROM legacy_editorial_review_jobs WHERE status NOT IN('ingested','aborted'))>=4 THEN RETURN jsonb_build_object('blocked','max_open_jobs'); END IF;
   IF NOT legacy_editorial_review_allowed_v1() THEN RETURN jsonb_build_object('blocked','disabled'); END IF;
   IF NOT EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE id='openai_legacy_editorial_review_2026_12_27' AND provider='openai_legacy_editorial_review' AND status='active' AND now()>=starts_at AND now()+interval '48 hours'<expires_at) THEN RETURN jsonb_build_object('blocked','grant_unavailable'); END IF;
+  IF EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE provider='openai' AND status='active' AND now() BETWEEN starts_at AND expires_at) OR EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE status='reserved' AND grant_id<>'openai_legacy_editorial_review_2026_12_27') THEN RETURN jsonb_build_object('blocked','account_scope_conflict'); END IF;
   IF NOT EXISTS(SELECT 1 FROM legacy_editorial_review_items WHERE status='selected') THEN RETURN jsonb_build_object('blocked','no_selected'); END IF;
   SELECT least(greatest(coalesce((value->>'max_items_per_job')::int,40),1),100) INTO lim FROM app_settings WHERE key='legacy_editorial_review_controls';
   INSERT INTO legacy_editorial_review_jobs DEFAULT VALUES RETURNING * INTO j;
@@ -256,7 +267,7 @@ BEGIN
  IF jsonb_typeof(i.final_fields) IS DISTINCT FROM 'object' OR
  EXISTS(SELECT 1 FROM jsonb_each(i.final_fields) kv WHERE kv.key NOT IN ('ai_summary','seo_title','seo_description')
   OR jsonb_typeof(kv.value)<>'string' OR length(btrim(kv.value#>>'{}'))=0 OR octet_length(kv.value#>>'{}')>3000
-  OR (kv.value#>>'{}') ~* '(<[^>]+>|https?://)' OR NOT is_hungarianish_public_ai_text(kv.value#>>'{}')) THEN RETURN 'replacement_guard'; END IF;
+  OR (kv.value#>>'{}') ~* '(<[^>]+>|https?://)' OR is_hungarianish_public_ai_text(kv.value#>>'{}') IS DISTINCT FROM true) THEN RETURN 'replacement_guard'; END IF;
  oldf:=(live->'fields')||jsonb_build_object('ai_summary_source',live->>'summary_source');
  newf:=oldf||i.final_fields;
  IF newf=oldf THEN RETURN 'unchanged'; END IF;
