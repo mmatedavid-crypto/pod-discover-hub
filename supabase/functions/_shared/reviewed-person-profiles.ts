@@ -1230,8 +1230,19 @@ export function getReviewedPersonProfile(person: ProfilePerson | null | undefine
       || person.activation_status !== "active"
       || ["needs_human_review", "duplicate_candidate"].includes(person.ai_review_status ?? "")
       || ["hide", "reject"].includes(person.ai_recommended_action ?? "")) return null;
-  const profile = REVIEWED_PERSON_PROFILES.find(p => p.personId === person.id && p.slug === person.slug && p.name === person.name);
+  const exact = REVIEWED_PERSON_PROFILES.find(p => p.personId === person.id && p.slug === person.slug && p.name === person.name);
+  // One independently verified identity consolidation. The original source-reviewed
+  // profile remains byte-for-byte; the canonical route receives it only when its
+  // own current verified relationship to the SAME anchor is present (e.g. after
+  // audited transfer). Before transfer and after rollback only the old exact row
+  // resolves. No general spelling/name-based merge fallback.
+  const transferred = !exact && person.id === "d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be"
+    && person.slug === "csernus-imre" && person.name === "Csernus Imre"
+    ? REVIEWED_PERSON_PROFILES.find(p => p.personId === "4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4"
+      && p.slug === "dr-csernus-imre" && p.name === "Dr. Csernus Imre"
+      && p.anchorEpisodeId === "0a1a2d24-6e5b-411d-9058-68e6214a98e8") : null;
+  const profile = exact ?? transferred;
   if (!profile || !episodes.slice(0, 40).some(e => e.id === profile.anchorEpisodeId && e.verified === true
       && e.role_type === profile.anchorRole && e.mention_type === profile.anchorMentionType)) return null;
-  return profile;
+  return transferred ? { ...profile, personId: person.id!, slug: person.slug!, name: person.name! } : profile;
 }

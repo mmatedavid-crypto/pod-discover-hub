@@ -35,6 +35,22 @@ describe("source-reviewed person page editorial context", () => {
       }
     }
   });
+  it("preserves the existing Csernus profile through exact verified-anchor transfer only", () => {
+    const source = REVIEWED_PERSON_PROFILES.find(p => p.personId === "4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4")!;
+    expect(source.slug).toBe("dr-csernus-imre");
+    const canonical = { ...person, id: "d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be", slug: "csernus-imre", name: "Csernus Imre" };
+    const exactAnchor = { id: source.anchorEpisodeId, verified: true, role_type: source.anchorRole, mention_type: source.anchorMentionType };
+    expect(getReviewedPersonProfile(canonical, [])).toBeNull();
+    expect(getReviewedPersonProfile(canonical, [{...exactAnchor, verified:false}])).toBeNull();
+    expect(getReviewedPersonProfile(canonical, [{...exactAnchor, role_type:"subject"}])).toBeNull();
+    expect(getReviewedPersonProfile({...canonical,id:"unrelated"}, [exactAnchor])).toBeNull();
+    const transferred = getReviewedPersonProfile(canonical, [exactAnchor]);
+    expect(transferred).toEqual({...source,personId:canonical.id,slug:canonical.slug,name:canonical.name});
+    expect(transferred?.claims).toBe(source.claims);
+    expect(getReviewedPersonProfile({...person,id:source.personId,slug:source.slug,name:source.name},[exactAnchor])).toBe(source);
+    expect(getReviewedPersonProfile({...person,id:source.personId,slug:source.slug,name:source.name,identity_status:"merged_into",is_public:false},[exactAnchor])).toBeNull();
+    expect(getReviewedPersonProfile(canonical, [])).toBeNull();
+  });
   it("shares description between visitor and prerender and does not invent a participant role", () => {
     const active = getReviewedPersonProfile(person,[anchor]);
     const input = { personId:person.id,name:person.name,count:1,episodes:[{...anchor,title:"HangAdó"}] };
