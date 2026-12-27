@@ -101,7 +101,7 @@ ON CONFLICT(key) DO NOTHING;
 -- active grants or unresolved reservations always block both lanes.
 CREATE OR REPLACE FUNCTION public.promo_unified_account_ok_v1()
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
- SELECT NOT EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE provider LIKE 'openai%' AND id NOT IN('openai_legacy_editorial_review_2026_12_27','openai_promo_editorial_review_2026_12_27') AND status='active' AND now() BETWEEN starts_at AND expires_at)
+ SELECT NOT EXISTS(SELECT 1 FROM external_ai_budget_grants WHERE provider LIKE 'openai%' AND NOT ((id='openai_legacy_editorial_review_2026_12_27' AND provider='openai_legacy_editorial_review') OR (id='openai_promo_editorial_review_2026_12_27' AND provider='openai_promo_editorial_review')) AND status='active' AND now() BETWEEN starts_at AND expires_at)
  AND NOT EXISTS(SELECT 1 FROM external_ai_budget_ledger WHERE status='reserved' AND grant_id NOT IN('openai_legacy_editorial_review_2026_12_27','openai_promo_editorial_review_2026_12_27'))
  AND coalesce((SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM external_ai_budget_ledger WHERE grant_id='openai_legacy_editorial_review_2026_12_27' AND status<>'released'),0)<=5
  AND coalesce((SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM external_ai_budget_ledger WHERE grant_id='openai_promo_editorial_review_2026_12_27' AND status<>'released'),0)<=185
