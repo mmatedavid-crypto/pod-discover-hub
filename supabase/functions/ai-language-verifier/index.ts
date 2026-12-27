@@ -1,3 +1,5 @@
+import { classifyHungarianPodcastCandidate } from "../_shared/hu-language-classifier.ts";
+import { hasDurableHungarianDecision } from "../_shared/hu-language-reeval.ts";
 import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // AI-based exact language verifier for podcasts.
@@ -122,7 +124,7 @@ Deno.serve(async (req) => {
 
     let q = supabase
       .from("podcasts")
-      .select("id,title,description,language,is_hungarian,language_decision,rank_label,language_evidence")
+      .select("id,title,description,language,is_hungarian,language_decision,rank_label,language_evidence,language_checked_at")
       .limit(limit);
 
     if (mode === "ids") {
@@ -164,6 +166,11 @@ Deno.serve(async (req) => {
           .limit(3);
         const epTitles = (eps || []).map((e: any) => e.title).filter(Boolean);
 
+        // Do not pay for a title-only or empty show. Hungarian acceptance must
+        // independently have real source text; a model saying HU is insufficient.
+        if (epTitles.length < 3 && String(p.description || "").trim().length < 200) { kept++; return; }
+        const text = classifyHungarianPodcastCandidate({ title:p.title, description:p.description, episode_titles:epTitles });
+        const contentProof = hasDurableHungarianDecision(text.language_decision,text.evidence);
         const det = await detectLanguage(model, p.title || "", p.description || "", epTitles);
         const isHu = det.lang === "hu";
         const confident = det.confidence >= minConf;
@@ -171,14 +178,15 @@ Deno.serve(async (req) => {
         let action = "review";
         const patch: Record<string, unknown> = {
           language_checked_at: new Date().toISOString(),
-          language_evidence: { ai: { lang: det.lang, conf: det.confidence, reason: det.reason, model, at: new Date().toISOString() } },
+          language_evidence: { ai: { lang: det.lang, conf: det.confidence, reason: det.reason, model, content_proof: contentProof, at: new Date().toISOString() } },
         };
 
-        if (confident && isHu) {
+        if (confident && isHu && contentProof) {
           action = (!p.is_hungarian || p.language_decision !== "accept_hungarian") ? "flip_to_hu" : "kept_hu";
           patch.is_hungarian = true;
           patch.language_decision = "accept_hungarian";
           patch.language = "hu";
+          patch.detected_language = "hu";
           patch.language_rejection_reason = null;
         } else if (confident && !isHu && det.lang !== "unknown") {
           action = p.is_hungarian ? "flip_to_foreign" : "kept_foreign";
@@ -193,7 +201,13 @@ Deno.serve(async (req) => {
         }
 
         // The marker is re-checked on the current row: a correction written during the AI call wins.
-        if (!dryRun) await supabase.from("podcasts").update(patch).eq("id", p.id).or(NOT_MANUALLY_PRESERVED_OR);
+        if (!dryRun) {
+          let write=supabase.from("podcasts").update(patch).eq("id",p.id).or(NOT_MANUALLY_PRESERVED_OR);
+          write=p.language_decision ? write.eq("language_decision",p.language_decision) : write.is("language_decision",null);
+          write=p.language_checked_at ? write.eq("language_checked_at",p.language_checked_at) : write.is("language_checked_at",null);
+          const {data:written,error:writeError}=await write.select("id,language_decision");
+          if(writeError || !written?.length || written[0].language_decision!==patch.language_decision){kept++;return;}
+        }
 
         if (action === "flip_to_hu") flipped_to_hu++;
         else if (action === "flip_to_foreign") flipped_to_foreign++;
