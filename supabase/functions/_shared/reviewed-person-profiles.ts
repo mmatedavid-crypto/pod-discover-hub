@@ -457,6 +457,448 @@ export const REVIEWED_PERSON_PROFILES: readonly ReviewedPersonProfile[] = [
     }
   ]
 },
+{
+  "personId": "e4f165c6-4dda-4f55-9042-1f6d610c5db3",
+  "slug": "koteles-leander",
+  "name": "Köteles Leander",
+  "anchorEpisodeId": "cb0764ea-6dfc-44b1-b0e9-2bc7a0b49e69",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "énekes, dalszerző, Leander Kills",
+  "description": "Köteles Leander énekes és dalszerző, a Leander Rising és a Leander Kills frontembere. Podcastok a rockzenei pályájáról és szimfonikus produkcióiról.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Leander Kills énekeseként és basszusgitárosaként 2018 februárjában a Kisalföldnek beszélt A Dal műsoráról, a zenekari turnékról és a rockzene szimfonikus hangszereléséről.",
+      "sourceLabel": "Kisalföld – eredeti interjú",
+      "sourceUrl": "https://www.kisalfold.hu/bulvar-celeb/2018/02/koteles-leander-csak-nyerhet-a-dallal-a-leander-kills-interju",
+      "sourceDate": "2018-02"
+    },
+    {
+      "text": "A Margitszigeti Színház 2026 júliusában a Leander Szimfonik augusztusi bemutatóját hirdette meg, amelyben Pejtsik Péter karmester, a Szolnoki Szimfonikus Zenekar és a VoiceStation kórus kapcsolta össze a rock- és klasszikus zenei hangzást.",
+      "sourceLabel": "Margitszigeti Színház – koncertelőzetes",
+      "sourceUrl": "https://margitszigetiszinhaz.hu/metal-szerzemenyek-komolyzenei-kontosben-osbemutatora-keszul-leander-a-margitszigeten/",
+      "sourceDate": "2026-07-27"
+    }
+  ]
+},
+{
+  "personId": "2c3c1f96-4f83-4027-84f2-ed8b34437f08",
+  "slug": "kun-balint",
+  "name": "Kun Bálint",
+  "anchorEpisodeId": "bddbccd1-c647-401d-a9c2-ef7f926efa19",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "Carson Coma, billentyűs",
+  "description": "Kun Bálint a Carson Coma billentyűse. A zenekari interjúk mellett a Telex After 2024-es válogatásában saját zenei inspirációit mutatta be.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Telex After 2024 márciusában a Carson Coma első MVM Dome-koncertje előtt közölt, Kun Bálint által összeállított zenei válogatást. A billentyűs a zene és a hétköznapi élmények kapcsolatáról is írt.",
+      "sourceLabel": "Telex After – szerzői zenei válogatás",
+      "sourceUrl": "https://telex.hu/after/2024/03/30/telex-after-x-carson-coma-playlist-vol-6-kun-balint",
+      "sourceDate": "2024-03-30"
+    }
+  ]
+},
+{
+  "personId": "613e526b-e2f7-4e6d-847d-a2f2e68d79a6",
+  "slug": "dorozsmai-gergo",
+  "name": "Dorozsmai Gergő",
+  "anchorEpisodeId": "9c867efa-bb6a-4376-a454-7a4be7f5c3d7",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "zenész, hangmérnök, producer",
+  "description": "Dorozsmai Gergő zenész, hangmérnök és producer; a The Moog, a Gustave Tiger és a Mayberian Sanskülotts kapcsán is ismert.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Recorder 2021 novemberi A Nagy Évem adásában Dorozsmai Gergő a The Moog külföldi próbálkozásairól, a Gustave Tiger létrejöttéről, a Mayberian Sanskülottsban végzett munkájáról és produceri pályájáról beszélt.",
+      "sourceLabel": "Recorder – eredeti podcastinterjú",
+      "sourceUrl": "https://recorder.blog.hu/2021/11/08/_mar_mindenki_a_zenekarbol_valami_kulso_megvaltasra_vart_dorozsmai_gergo_a_nagy_evem_podcastban",
+      "sourceDate": "2021-11-08"
+    },
+    {
+      "text": "A Magyar Narancs 2021 márciusi interjújában a Gustave Tiger gitáros-producereként a zenekar 2020 végi dupla lemezének és a közös alkotói munkának a hátteréről mesélt a formáció másik két tagjával.",
+      "sourceLabel": "Magyar Narancs – zenekari interjú",
+      "sourceUrl": "https://magyarnarancs.hu/zene2/valami-muveszetszeruseg-237227",
+      "sourceDate": "2021-03-31"
+    }
+  ]
+},
+{
+  "personId": "a64d3e60-4020-4cd0-be9f-652c0a39452b",
+  "slug": "fabok-gyorgy",
+  "name": "Fabók György",
+  "anchorEpisodeId": "e969a2e0-8ffa-45bd-b92f-8e4366c87608",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "banki fizetési szakértő",
+  "description": "Fabók György az OTP Bank kártyaelfogadási szakértője. Podcastok az elektronikus fizetésről, a qvikről és az új kereskedői megoldásokról.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az OTP Bank 2026. december 1-jén megjelent podcastja Fabók Györgyöt a kártyaelfogadási értékesítési osztály vezetőjeként mutatta be. Az elektronikus fizetési szokások, a qvik és a fizetési terminálok fejlődése került szóba.",
+      "sourceLabel": "OTP Bank – eredeti podcast és átirat",
+      "sourceUrl": "https://www.otpbank.hu/portal/hu/hirek/podcast",
+      "sourceDate": "2026-12-01"
+    }
+  ]
+},
+{
+  "personId": "fb7993aa-bdf2-4f05-8f2e-b543115cb00f",
+  "slug": "bacsa-botond",
+  "name": "Bacsa Botond",
+  "anchorEpisodeId": "d712b1af-0816-49f1-8f9a-044f2f340f09",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "Klubrádió, műsorvezető",
+  "description": "Bacsa Botond a Klubrádió közéleti műsorainak munkatársa, a Kemény dió című beszélgetéssorozat műsorvezetője.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Klubrádió 2026. július 21-i Kemény dió adásában Bacsa Botond Haraszti Miklóst és Zárug Péter Farkast kérdezte a magyar jobboldal politikai változásairól.",
+      "sourceLabel": "Klubrádió – eredeti műsor",
+      "sourceUrl": "https://www.youtube.com/watch?v=5dcny60rwyw",
+      "sourceDate": "2026-07-21"
+    },
+    {
+      "text": "A Kemény dió 2026. augusztus 5-i adásában Szabó Andrea és Zsolt Péter voltak a vendégei; a beszélgetés a társadalmi párbeszéd lehetőségeivel foglalkozott.",
+      "sourceLabel": "Klubrádió – eredeti műsor",
+      "sourceUrl": "https://www.youtube.com/watch?v=trhqYS4LIBk",
+      "sourceDate": "2026-08-05"
+    }
+  ]
+},
+{
+  "personId": "53a24d1d-46ba-4be7-9cb4-e48a4ac0542c",
+  "slug": "bona-zsombor",
+  "name": "Bóna Zsombor",
+  "anchorEpisodeId": "f89f770e-ccf3-42bf-bd44-94daaded16b8",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "Carson Coma, gitáros",
+  "description": "Bóna Zsombor a Carson Coma gitárosa. A Koncertsztorik podcastban a zenekari fellépésekről, turnékról és a közönséggel való kapcsolatról mesélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Recorder 2023 augusztusában megjelent Koncertsztorik adásában Gaál Péterrel együtt a Carson Coma első fellépéseit, a korai klubkoncerteket és a Budapest Park nagy közönsége előtti zenélést idézte fel.",
+      "sourceLabel": "Recorder – eredeti podcastinterjú",
+      "sourceUrl": "https://recorder.blog.hu/2023/08/03/carson_coma_stresszesebb_bemennunk_egy_plazaba_mint_felmenni_a_szinpadra_koncertsztorik_podcast",
+      "sourceDate": "2023-08-03"
+    },
+    {
+      "text": "A Telex After 2024 márciusában a Carson Coma első arénakoncertjét megelőző sorozatban közölte Bóna Zsombor saját, műfajilag változatos zenei válogatását.",
+      "sourceLabel": "Telex After – szerzői zenei válogatás",
+      "sourceUrl": "https://telex.hu/after/2024/03/09/telex-after-x-carson-coma-playlist-vol-3-bona-zsombor",
+      "sourceDate": "2024-03-09"
+    }
+  ]
+},
+{
+  "personId": "15724a13-c70f-4a6a-bea1-2c129787b6cd",
+  "slug": "arvai-anita",
+  "name": "Árvai Anita",
+  "anchorEpisodeId": "8c985ea3-a6b9-48ae-8ad8-3f090c173331",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "Veganeeta, gasztronómiai vállalkozó",
+  "description": "Árvai Anita, a Veganeeta néven ismert gasztronómiai vállalkozó a növényi konyhával és a korábbi balatoni Veganeeta Home-mal vált ismertté.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A 82nullanulla 2023 májusában a Veganeeta Home tulajdonosaként mutatta be Árvai Anitát. A balatonalmádi étterem új helyszínre költözésekor a növényi alapanyagokra és a szezonális kínálatra helyezte a hangsúlyt.",
+      "sourceLabel": "82nullanulla – gasztronómiai hír",
+      "sourceUrl": "https://82nullanulla.hu/cikkek/2023/05/19/hamarosan-megnyitja-kapuit-az-uj-veganeeta-home-balatonalmadiban.html",
+      "sourceDate": "2023-05-19"
+    }
+  ]
+},
+{
+  "personId": "41ba0a44-5a24-4b5a-9cb2-654d9c40e570",
+  "slug": "ronyai-julia",
+  "name": "Rónyai Júlia",
+  "anchorEpisodeId": "f325e80e-dda1-4e67-bf00-100decd7a4a9",
+  "anchorRole": "participant",
+  "anchorMentionType": "host",
+  "label": "műsorszerkesztő",
+  "description": "Rónyai Júlia az Önkényes Mérvadó 2026-os adásainak egyik név szerint feltüntetett szerkesztője.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az Önkényes Mérvadó 2026. július 3-i, #1218-as adásának eredeti leírása Rónyai Júliát jelöli meg szerkesztőként. A műsorban az egészségügyi dolgozókról, a hőhullámról és a jövővel kapcsolatos kérdésekről beszélgettek.",
+      "sourceLabel": "Önkényes Mérvadó – eredeti műsorleírás",
+      "sourceUrl": "https://www.youtube.com/watch?v=SOeMpIwPe0M",
+      "sourceDate": "2026-07-03"
+    }
+  ]
+},
+{
+  "personId": "f09779e9-9ed4-4db9-92c7-d20f5fae780b",
+  "slug": "hafra-luca",
+  "name": "Háfra Luca",
+  "anchorEpisodeId": "fdc41f9a-b7e5-4199-a150-3ac2ecf783af",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "kézilabdázó",
+  "description": "Háfra Luca kézilabdázó; a Ferencvárosban mutatkozott be, a Pénzügyőr után 2023-ban az ÉRD csapatához igazolt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az Érd Most 2023. július 2-i interjúja Háfra Luca Ferencvárosban kezdődő pályafutásáról, pénzügyőrös időszakáról és az ÉRD-hez igazolásáról számolt be. A játékos a korábbi edzőjével való szakmai kapcsolatról is beszélt.",
+      "sourceLabel": "Érd Most – eredeti sportinterjú",
+      "sourceUrl": "https://erdmost.hu/2023/07/02/fo-eroforrasa-a-pozitivitas-epp-ilyen-jatekos-kellett-erdnek/",
+      "sourceDate": "2023-07-02"
+    }
+  ]
+},
+{
+  "personId": "0488ada8-491d-4304-8766-2b97b87112df",
+  "slug": "sapkas-pirez",
+  "name": "Sapkás Piréz",
+  "anchorEpisodeId": "4595afa4-6141-4258-b9b9-2d7b359e67ff",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "videós, televíziós szereplő",
+  "description": "Sapkás Piréz videós, az RTL Árulók című műsorának 2026-ban bemutatott nyertese. A 444 podcastjában médiabeli szerepléseiről beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A 444 2026. október 31-i videóinterjúja Sapkás Pirézt YouTube-videósként és az RTL Árulók című műsorának nyerteseként mutatta be. A beszélgetés podcastként is megjelent.",
+      "sourceLabel": "444 – eredeti videó- és podcastinterjú",
+      "sourceUrl": "https://444.hu/2026/10/31/olyan-hangot-kepviselek-amivel-nem-nagyon-talalkozni-a-teveben",
+      "sourceDate": "2026-10-31"
+    }
+  ]
+},
+{
+  "personId": "7e6999f2-d864-4440-b33d-765c505666ed",
+  "slug": "matray-laszlo",
+  "name": "Mátray László",
+  "anchorEpisodeId": "9809c48a-1c32-4941-8268-326ae69eef5b",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "színművész",
+  "description": "Mátray László színművész a sepsiszentgyörgyi Tamási Áron Színház tagjaként és a Hunyadi sorozat Szilágyi Mihályaként ismert.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Szabadság 2025. májusi interjúja Mátray Lászlót a Tamási Áron Színház színművészeként mutatta be. A Hunyadi sorozatban Szilágyi Mihályt alakította; a beszélgetés a színészi alkotómunka és korábbi színpadi szerepei kapcsán is készült.",
+      "sourceLabel": "Szabadság – eredeti színészinterjú",
+      "sourceUrl": "https://szabadsag.ro/article/amig-az-ember-eljut-az-igazi-megoldasig-addig-muszaj-marcangolnia-magat",
+      "sourceDate": "2025-05-09"
+    }
+  ]
+},
+{
+  "personId": "e0447340-8d2d-41db-84b4-400ab1c39043",
+  "slug": "novak-zoltan",
+  "name": "Novák Zoltán",
+  "anchorEpisodeId": "ba5ac6e0-6420-4897-91a4-f23bd6f46fc4",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "politikai elemző",
+  "description": "Novák Zoltán a Méltányosság Politikaelemző Központ projektigazgatójaként szerepelt az InfoRádió Aréna 2026-os műsorában.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az InfoRádió 2026. június 24-i Aréna adásának leírása Novák Zoltánt a Méltányosság Politikaelemző Központ projektigazgatójaként azonosítja. A műsor alkotmányos és közpolitikai kérdésekkel foglalkozott.",
+      "sourceLabel": "InfoRádió – eredeti Aréna-adás",
+      "sourceUrl": "https://www.youtube.com/watch?v=O2HS-pubg5w",
+      "sourceDate": "2026-06-24"
+    }
+  ]
+},
+{
+  "personId": "404012a1-9198-46f6-97c4-009b3be311dc",
+  "slug": "engi-kla",
+  "name": "Engi Klára",
+  "anchorEpisodeId": "97737588-0c0f-48b4-834c-30ab493efcb9",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "egykori jégtáncos",
+  "description": "Engi Klára jégtáncos Tóth Attilával együtt szerepelt a Szabad Európa Rádió 1991-es, 2024-ben újraközölt archív interjújában.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Szabad Európa 2024. december 1-jén újraközölt egy 1991. április 28-i rádióbeszélgetést Engi Klárával és Tóth Attilával. Az interjú felidézte az 1989-es világbajnokság negyedik helyezését, valamint az amatőr és profi sport közötti választás kérdését.",
+      "sourceLabel": "Szabad Európa – eredeti archív interjú",
+      "sourceUrl": "https://hungary.rferl.org/a/mindenki-a-sajat-stilusaban-a-legjobb-archiv-beszelgetes-az-engi-toth-jegtancparossal/33189030.html",
+      "sourceDate": "2024-12-01"
+    }
+  ]
+},
+{
+  "personId": "b3631a95-783e-4018-920f-7497e3524fe8",
+  "slug": "hu-csin-tao",
+  "name": "Hu Csin-tao",
+  "anchorEpisodeId": "deef3347-537d-447c-92d6-93896b3f03b5",
+  "anchorRole": "subject",
+  "anchorMentionType": "subject",
+  "label": "egykori kínai pártvezető",
+  "description": "Hu Csin-tao (Hu Jintao) egykori kínai pártvezető; 2012-ben Hszi Csin-ping követte a Kínai Kommunista Párt főtitkári tisztségében.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az amerikai U.S.–China Economic and Security Review Commission 2012. december 21-i kutatási jelentése külön tárgyalta a Kínai Kommunista Párt 18. kongresszusát, amelyen Hu Csin-tao a párt főtitkári és a központi katonai bizottság elnöki tisztségét Hszi Csin-pingnek adta át.",
+      "sourceLabel": "USCC – 2012-es kutatási jelentés",
+      "sourceUrl": "https://www.uscc.gov/sites/default/files/Research/18th-CCP_PartyCongress_Overview.pdf",
+      "sourceDate": "2012-12-21"
+    }
+  ]
+},
+{
+  "personId": "83ff9b29-2888-4997-969c-30351507f8ba",
+  "slug": "szikra-levente",
+  "name": "Szikra Levente",
+  "anchorEpisodeId": "fa7fd688-2efb-460d-adf9-f704d070e9ab",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "politikai elemző",
+  "description": "Szikra Levente az Alapjogokért Központ vezető elemzőjeként vett részt a Kommentár Klub 2024-es közéleti beszélgetésében.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az M5 Kommentár Klub 2024. március 10-i műsora Szikra Leventét az Alapjogokért Központ vezető elemzőjeként mutatta be. A vendégek az állam működésének alapjairól és az államrend védelméről beszélgettek.",
+      "sourceLabel": "M5 – eredeti Kommentár Klub-adás",
+      "sourceUrl": "https://www.youtube.com/watch?v=Q-QDN9ByQU0",
+      "sourceDate": "2024-03-10"
+    }
+  ]
+},
+{
+  "personId": "0b505418-afdf-41b9-be2b-0d75b1ebfef4",
+  "slug": "hatvani-toth-erika",
+  "name": "Hatvani Tóth Erika",
+  "anchorEpisodeId": "fdce16f7-e041-4de0-bc67-d042c1c73c3d",
+  "anchorRole": "participant",
+  "anchorMentionType": "host",
+  "label": "rádiós műsorvezető",
+  "description": "Hatvani Tóth Erika a Kossuth Rádió Felkelő című közéleti és gazdasági műsorának 2026-ban szereplő műsorvezetője.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Nemzeti Hírügynökség 2026. október 20-i tudósításának képaláírása Hatvani Tóth Erikát a Kossuth Rádió Felkelő című műsorában műsorvezetőként azonosítja. A reggeli adásban a költségvetés és a gazdaság kérdéseiről készült interjú.",
+      "sourceLabel": "MTI – a Felkelő 2026. október 20-i tudósítása",
+      "sourceUrl": "https://mti.hu/hirek/2026/10/20/magyar-peter-jovore-24-szazalekos-gazdasagi-novekedessel-es-3-szazalekos",
+      "sourceDate": "2026-10-20"
+    }
+  ]
+},
+{
+  "personId": "71a0d5be-e82f-4fe6-b85a-45dc53cd0768",
+  "slug": "karli-peter",
+  "name": "Karli Péter",
+  "anchorEpisodeId": "44fd1df0-2033-42b4-ab3a-4efb6e594d66",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "üzleti tanácsadó",
+  "description": "Karli Péter a Heal Partners szakértőjeként a magyar magánegészségügyi piacról készített elemzéseket, és a Portfolio Checklistben is megszólalt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Portfolio 2023. augusztus 3-án Karli Péter és Vály Zsófia (Heal Partners) közös elemzését közölte a magyar magánegészségügyi szolgáltatások gazdasági szerepéről és a piac méretének változásáról.",
+      "sourceLabel": "Portfolio – szerzői gazdasági elemzés",
+      "sourceUrl": "https://www.portfolio.hu/gazdasag/20230803/800-milliardos-uzlet-lett-a-magyar-maganegeszsegugy-gyorsan-felszippantotta-a-rendszer-a-halapenzeket-631467",
+      "sourceDate": "2023-08-03"
+    }
+  ]
+},
+{
+  "personId": "8fd777d2-dda0-4efa-b3ce-64912f93852d",
+  "slug": "kegl-agnes",
+  "name": "Kégl Ágnes",
+  "anchorEpisodeId": "136a4525-49cb-4dba-ba45-1a1b561120da",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "újságíró, szerző",
+  "description": "Kégl Ágnes újságíró, az Óriáskerék című 2022-es kötet szerzője. Galántai Zsuzsa műsorában könyvéről és külföldi tapasztalatairól beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Next21 Kiadó gondozásában megjelent Óriáskerék e-könyvkiadásának dátuma az OLVAS bibliográfiai adatlapja szerint 2022. augusztus 2. A kötetben a szerző magyarországi és angliai életútját dolgozza fel.",
+      "sourceLabel": "OLVAS – a kötet bibliográfiai adatlapja",
+      "sourceUrl": "https://www.maximkiado.hu/termekek/oriaskerek-e-konyv",
+      "sourceDate": "2022-08-02"
+    }
+  ]
+},
+{
+  "personId": "4a159498-2d19-4ece-a3bd-a157e5f48771",
+  "slug": "hak-kovacs-tamas",
+  "name": "Hák-Kovács Tamás",
+  "anchorEpisodeId": "dbeb842c-214c-4607-b062-3848a29e3ae1",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "bankvezető",
+  "description": "Hák-Kovács Tamás nemzetközi bankvezetői pályával rendelkezik; 2026-ban a bolgár DSK Bank vezérigazgatójaként szerepelt az Aranykalitka podcastban.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Hák-Kovács Tamás a Telex 2026. november 27-i interjújában beszélt több évtizedes bankvezetői tapasztalatáról és az Indotek irányításának átvételére vonatkozó, 2027 januárjára tervezett váltásról. Az interjú idején a bolgár DSK Bank vezetője volt.",
+      "sourceLabel": "Telex – 2026-os vezetői interjú",
+      "sourceUrl": "https://telex.hu/gazdasag/2026/11/27/jellinek-daniel-tiborcz-istvan-hak-kovacs-tamas-indotek",
+      "sourceDate": "2026-11-27"
+    }
+  ]
+},
+{
+  "personId": "d61c304d-90cf-4312-8e60-e94f40bf6ddc",
+  "slug": "duchaj-aron",
+  "name": "Duchaj Áron",
+  "anchorEpisodeId": "0a4afa70-90a6-4fd6-a52c-750a416e0de5",
+  "anchorRole": "participant",
+  "anchorMentionType": "host",
+  "label": "zenei újságíró, podcastműsorvezető",
+  "description": "Duchaj Áron a HammerWorld és a Ric$ & Green munkatársa, a Fegyvertársak zenei podcast társműsorvezetője.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Shockmagazin 2026. április 2-i beszámolója szerint a Fegyvertársak Duchaj Áron és Szénégető Richárd közös podcastja. A műsor zenei híreket és aktualitásokat dolgoz fel meghívott vendégekkel.",
+      "sourceLabel": "Shockmagazin – Fegyvertársak műsorbeszámoló",
+      "sourceUrl": "https://www.shockmagazin.hu/kulturshock/fegyvertarsak-hallgass-podcasteket-shock-reszvetellel",
+      "sourceDate": "2026-04-02"
+    }
+  ]
+},
+{
+  "personId": "3df56fbf-672b-4bc9-b856-379759b063d0",
+  "slug": "mukics-daniel",
+  "name": "Mukics Dániel",
+  "anchorEpisodeId": "80fcd79a-9e99-4de7-86ab-96958053e0ac",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "tűzoltó ezredes, szóvivő",
+  "description": "Mukics Dániel tűzoltó ezredes, a BM Országos Katasztrófavédelmi Főigazgatóság szóvivője; közbiztonsági és megelőzési témákról nyilatkozik.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Kontroll 2026. december 26-i beszámolójában Mukics Dániel a katasztrófavédelem szóvivőjeként az ünnepi riasztások alakulásáról tájékoztatott. Nyilvános szereplései között rendszeresen jelen vannak a baleset- és tűzmegelőzési kérdések.",
+      "sourceLabel": "Kontroll – 2026-os szóvivői nyilatkozat",
+      "sourceUrl": "https://kontroll.hu/belfold/langok-balesetek-rosszulletek-igy-telik-a-karacsony-a-tuzoltoknal-es-a-mentoknel/",
+      "sourceDate": "2026-12-26"
+    }
+  ]
+},
+{
+  "personId": "05b05082-748c-45c5-87f1-d05d32c939bb",
+  "slug": "deutsch-peter",
+  "name": "Deutsch Péter",
+  "anchorEpisodeId": "53bea220-980b-4cfe-af80-386283aa97a6",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "rabbi és műsorvezető",
+  "description": "Deutsch Péter rabbi az ATV Tejjel-mézzel című, zsidó gasztronómiai és kulturális sorozatának egyik 2026-os műsorvezetője.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Tejjel-mézzel című, a Mazsihisz által készített 2026-os sorozat műsorvezetőiként Deutsch Pétert és Deutsch-Fehérváry Mercédeszt nevezi meg a 2026. december 8-i Ugytudjuk-beszámoló. A műsor vidéki kulturális helyszíneket és a kóser gasztronómiát mutatja be.",
+      "sourceLabel": "Ugytudjuk – a 2026-os sorozat ismertetése",
+      "sourceUrl": "https://ugytudjuk.hu/cikk/2026-12-08_szombathelyi-gasztrokult-premier-csutortokon-jon-a-tejjel-mezzel",
+      "sourceDate": "2026-12-08"
+    }
+  ]
+},
 ];
 
 type ProfilePerson = {
