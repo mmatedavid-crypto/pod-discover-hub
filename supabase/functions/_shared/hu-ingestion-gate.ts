@@ -8,7 +8,7 @@
 //                         and enqueue into podcast_language_review_queue
 //   - 'accept_hungarian'→ insert with is_hungarian=true,  decision=accept_hungarian
 import { hasDurableHungarianDecision } from "./hu-language-reeval.ts";
-import { classifyHungarianPodcastCandidate, LanguageCandidate, LanguageResult } from "./hu-language-classifier.ts";
+import { classifyHungarianPodcastCandidate, type LanguageCandidate, type LanguageResult } from "./hu-language-classifier.ts";
 
 export interface GateApplyFields {
   is_hungarian: boolean;
