@@ -704,7 +704,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'lease_lost'; END IF;
  IF NOT promo_editorial_review_allowed_v1() OR p_amount IS NULL OR p_amount<=0 OR p_second IS NULL OR p_second<0 OR p_stage NOT IN('primary','second') THEN RETURN false; END IF;
  IF p_stage='primary' AND (j.status<>'preparing' OR p_second<=0) OR p_stage='second' AND (j.status<>'prepare_second' OR p_second<>0) THEN RETURN false; END IF;
- IF promo_editorial_expiry_v1() IS NULL OR now()+CASE WHEN p_stage='primary' THEN interval '50 hours' ELSE interval '25 hours' END>=promo_editorial_expiry_v1() THEN RETURN false; END IF;
+ IF promo_editorial_expiry_v1() IS NULL OR now()+(CASE WHEN p_stage='primary' THEN interval '50 hours' ELSE interval '25 hours' END)>=promo_editorial_expiry_v1() THEN RETURN false; END IF;
  SELECT * INTO g FROM external_ai_budget_grants WHERE id=gid AND provider='openai_promo_editorial_review' AND status='active' AND now()>=starts_at AND now()<expires_at;
  IF NOT FOUND THEN RETURN false; END IF;
  SELECT coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))),0) INTO total FROM external_ai_budget_ledger WHERE grant_id=gid AND status<>'released' AND ref<>'promo_editorial_review:'||p_job::text;
@@ -1696,4 +1696,4 @@ BEGIN
  INSERT INTO _reh VALUES('summary',summary::text);
 END $reh$;
 
-DO $final$ BEGIN RAISE EXCEPTION 'REHEARSAL_PASS %',(SELECT v FROM _reh WHERE k='summary'); END $final$;
+DO $final$ BEGIN RAISE EXCEPTION 'DIAGNOSTIC_ONLY_WITH_ONE_LINE_PATCH %',(SELECT v FROM _reh WHERE k='summary'); END $final$;
