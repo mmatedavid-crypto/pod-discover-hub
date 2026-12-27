@@ -1,3 +1,4 @@
+import { hasDurableHungarianDecision } from "../_shared/hu-language-reeval.ts";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Re-checks language for peeked B/C podcasts using Gemini on title+description.
 // If non-HU, sets language to detected code AND pi_backfill_completed_at=now()
@@ -96,7 +97,7 @@ Deno.serve(async (req) => {
     let changed = 0, kept = 0, errors = 0;
     for (const p of pending) {
       // An explicit human decision is final: no AI call, no overwrite.
-      if (hasManualLanguageDecision(p.language_evidence)) { kept++; results.push({ id: p.id, title: p.title, kept: true, manual: true }); continue; }
+      if (hasManualLanguageDecision(p.language_evidence) || hasDurableHungarianDecision(p.language_decision, p.language_evidence) || p.language_decision === 'reject_foreign') { kept++; results.push({ id: p.id, title: p.title, kept: true, manual: true }); continue; }
       const det = await detectLanguage(p.title, p.description || "");
       if (!det) { errors++; results.push({ id: p.id, title: p.title, ok: false }); continue; }
       const isHu = det.lang === "hu" && det.confidence >= 0.6;
