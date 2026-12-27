@@ -135,6 +135,8 @@ export default function PodcastYearArchivePage() {
       const canonical = podcastYearArchiveCanonicalUrl(site, pod.slug, parsedYear, parsedPage);
       const copy = formatAnnualArchiveCopy({
         podcastTitle: podTitle,
+        podcastId: pod.id,
+        podcastSlug: pod.slug,
         year: parsedYear,
         page: parsedPage,
         totalCount,
@@ -194,6 +196,8 @@ export default function PodcastYearArchivePage() {
   const pagination = buildArchivePaginationMeta(pod.slug, parsedYear, parsedPage, totalCount, ANNUAL_ARCHIVE_PAGE_SIZE);
   const copy = formatAnnualArchiveCopy({
     podcastTitle: podTitle,
+    podcastId: pod.id,
+    podcastSlug: pod.slug,
     year: parsedYear,
     page: parsedPage,
     totalCount,
@@ -315,12 +319,15 @@ export default function PodcastYearArchivePage() {
         <PaginationBar />
 
         <ol className="divide-y divide-border" start={pagination.startIndex}>
-          {eps.map((ep) => {
+          {eps.map((ep, index) => {
             const audioUrl = playableAudioUrl(ep);
             const isCurrent = currentEpisode?.id === ep.id;
             const summaryText = snippet(stripHtml(ep.card_summary || ep.summary || ep.description || ""), 220);
             return (
               <li key={ep.id} className="py-4">
+                {index === 0 && copy.latestEpisodeLabel && ep.published_at?.startsWith(`${parsedYear}-`) && (
+                  <h2 className="mb-2 text-sm font-semibold text-primary">{copy.latestEpisodeLabel}</h2>
+                )}
                 <div className="flex items-start gap-3">
                   {audioUrl && (
                     <button
