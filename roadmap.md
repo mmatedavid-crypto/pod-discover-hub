@@ -257,3 +257,7 @@
 - [x] 0235 publisher transcript exact search applied (byte-identical to 20261227113000); flag absent/off; rolled-back rehearsal passed (135/135 known phrases, rights/stale/alias exclusions, anon/auth denied).
 - [x] Corrected recommendation migration (main 8434b81d, PR41: three creation-time hnsw settings removed) applied standalone in a fresh session as 0236, byte-identical; live anon check on six fixtures returned 6/3/6/4/1/4 on both routes, no chunk-scored rows, optional lane setting absent.
 - [x] search-hybrid deployed from main 8434b81d; exact-search flag and staging ref remain absent until the owner's independent verification.
+
+## Release 4 (2026-12-27, main 763d14f3, PR42)
+- [x] 0237 person page canonical display applied (byte-identical to 20261227130500); rolled-back rehearsal passed: Zimon 6→4 ep / 4→2 shows, Soltész 3→3 with role conflict kept, four others unchanged, same access list, no added rows on the 40 largest profiles.
+- [x] prerender deployed from main 763d14f3; frontend publish requested.
