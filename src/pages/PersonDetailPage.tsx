@@ -14,6 +14,7 @@ import { matchesEntitySlug } from "@/lib/entity";
 import { snippet } from "@/lib/text";
 import { isUsefulPersonIdentityLabel } from "@/components/PersonCard";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
+import { getReviewedPersonProfile } from "../../supabase/functions/_shared/reviewed-person-profiles";
 import { formatPersonPage, isVerifiedAuthorLink } from "../../supabase/functions/_shared/person-page-copy";
 
 interface Person {
@@ -142,7 +143,7 @@ export default function PersonDetailPage() {
       setFaqs([]);
       const { data: p } = await supabase
         .from("people")
-        .select("id, name, slug, ai_bio, ai_bio_status, ai_bio_confidence, short_bio, overview_text, overview_sources, occupation_labels, page_summary_hu, wikipedia_url, wikipedia_title, wikipedia_match_status, wikipedia_match_confidence, wikipedia_extract, wikipedia_description, short_description_hu, image_url, image_original_url, image_attribution, image_license, episode_count, podcast_count, is_indexable, is_public, latest_episode_at, activation_status, ai_recommended_action, ai_review_status, disambiguation_label, disambiguation_context, identity_status, identity_ambiguous, manual_approved, is_deceased, is_historical, has_archival_evidence, persona, is_topic_only, topic_figure_seeded, topic_figure_origin, editorial_notes, date_of_death, is_living, participant_count, host_count, guest_count")
+        .select("id, name, slug, ai_bio, ai_bio_status, ai_bio_confidence, short_bio, overview_text, overview_sources, occupation_labels, page_summary_hu, wikipedia_url, wikipedia_title, wikipedia_match_status, wikipedia_match_confidence, wikipedia_extract, wikipedia_description, short_description_hu, image_url, image_original_url, image_attribution, image_license, episode_count, podcast_count, is_indexable, is_public, latest_episode_at, activation_status, ai_recommended_action, ai_review_status, disambiguation_label, disambiguation_context, identity_status, identity_ambiguous, needs_human_review_identity, manual_approved, is_deceased, is_historical, has_archival_evidence, persona, is_topic_only, topic_figure_seeded, topic_figure_origin, editorial_notes, date_of_death, is_living, participant_count, host_count, guest_count")
         .eq("slug", slug)
         .maybeSingle();
       const pp: any = p;
@@ -294,7 +295,8 @@ export default function PersonDetailPage() {
       setTotals(pageTotals);
       const copy = formatPersonPage({ personId: p.id, name: (p as any).name, count: pageTotals.episodes,
         identityLabel: (p as any).disambiguation_label,
-        historical: Boolean((p as any).is_deceased || (p as any).is_historical), episodes: rows });
+        historical: Boolean((p as any).is_deceased || (p as any).is_historical), episodes: rows,
+        reviewedProfile: getReviewedPersonProfile(p, rows) });
       setPageCopy(copy);
       const epList: any[] = rows.map((row) => ({
         ...mapEpisodeCardRow(row),
@@ -506,7 +508,26 @@ export default function PersonDetailPage() {
             </p>
           </section>
         )}
+        {pageCopy?.reviewedProfile && (
+          <section aria-label="Forrásolt bemutatás" className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+            <h2 className="text-xl font-semibold mb-4">Ki ő?</h2>
+            <div className="space-y-4">
+              {pageCopy.reviewedProfile.claims.map((claim, i) => (
+                <div key={i}>
+                  <p className="text-foreground/90 leading-relaxed">{claim.text}</p>
+                  <a className="text-sm text-primary hover:underline" href={claim.sourceUrl} target="_blank" rel="noopener noreferrer">
+                    {claim.sourceLabel} ({claim.sourceDate})
+                  </a>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground mt-5">Források ellenőrizve: {pageCopy.reviewedProfile.reviewedAt}</p>
+          </section>
+        )}
         {(() => {
+          // A reviewed profile has claim-local citations; don't repeat generated legacy biographies.
+          // Preserve manually curated existing biography separately.
+          if (pageCopy?.reviewedProfile && !person.manual_approved) return null;
           const aiBioSafe = person.ai_bio_status === "published" && Number(person.ai_bio_confidence || 0) >= 0.75 ? person.ai_bio : null;
           const verifiedBioText = person.overview_text || aiBioSafe || person.short_bio || person.wikipedia_extract || person.page_summary_hu;
           const paragraphs = verifiedBioText ? String(verifiedBioText).split(/\n\n+/).map(s => s.trim()).filter(Boolean) : [];

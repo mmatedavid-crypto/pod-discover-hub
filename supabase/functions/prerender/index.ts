@@ -18,6 +18,7 @@ import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
+import { getReviewedPersonProfile } from "../_shared/reviewed-person-profiles.ts";
 import { formatPersonPage, isVerifiedAuthorLink } from "../_shared/person-page-copy.ts";
 import { categoryHeading, categoryIntro, categoryMetaDescription, categoryTitle } from "../_shared/category-copy.ts";
 import { CATEGORY_HUB_INTRO, DISCOVERY_LINKS, HOME_DESCRIPTION, HOME_INTRO, discoveryCategories } from "../_shared/discovery-navigation.ts";
@@ -1652,7 +1653,7 @@ async function buildPerson(
 ) {
   const { data: person } = await (supabase as any)
     .from("people")
-    .select("id, name, slug, image_url, ai_bio, ai_bio_status, ai_bio_confidence, overview_text, short_description_hu, page_summary_hu, wikipedia_extract, wikipedia_description, wikipedia_match_status, wikipedia_match_confidence, short_bio, identity_ambiguous, identity_status, disambiguation_label, manual_approved, is_deceased, is_historical, has_archival_evidence, persona, is_topic_only, date_of_death, is_living, participant_count, host_count, guest_count, is_public, is_indexable, ai_review_status, activation_status")
+    .select("id, name, slug, image_url, ai_bio, ai_bio_status, ai_bio_confidence, overview_text, short_description_hu, page_summary_hu, wikipedia_extract, wikipedia_description, wikipedia_match_status, wikipedia_match_confidence, short_bio, identity_ambiguous, identity_status, needs_human_review_identity, ai_recommended_action, disambiguation_label, manual_approved, is_deceased, is_historical, has_archival_evidence, persona, is_topic_only, date_of_death, is_living, participant_count, host_count, guest_count, is_public, is_indexable, ai_review_status, activation_status")
     .eq("slug", slug)
     .maybeSingle();
   if (!person || person.identity_status === "merged_into") {
@@ -1691,7 +1692,8 @@ async function buildPerson(
   const pageRows = (rows ?? []) as Array<any>;
   const totalEpisodes = Number(pageRows[0]?.total_episodes ?? 0);
   const copy = formatPersonPage({ personId: person.id, name: person.name, count: totalEpisodes,
-    identityLabel: person.disambiguation_label, historical: Boolean(person.is_deceased || person.is_historical), episodes: pageRows });
+    identityLabel: person.disambiguation_label, historical: Boolean(person.is_deceased || person.is_historical), episodes: pageRows,
+    reviewedProfile: getReviewedPersonProfile(person, pageRows) });
   const eps = pageRows
     .map((r) => ({
       id: r.id, title: r.title, display_title: r.display_title, slug: r.slug,
@@ -1735,7 +1737,7 @@ async function buildPerson(
     .slice(0, 6);
 
   const canonical = `${SITE}/${urlPrefix}/${slug}`;
-  const bio = safePersonBioForPrerender(person) || String(person.page_summary_hu || "").trim();
+  const bio = copy.reviewedProfile && !person.manual_approved ? "" : safePersonBioForPrerender(person) || String(person.page_summary_hu || "").trim();
   const seoLead = safePersonSeoLeadForPrerender(person) || firstSeoSentence(bio);
   const trustedIdentity = hasTrustedPersonIdentity(person);
   const safeImage = safePersonImageForPrerender(person);
@@ -1747,6 +1749,10 @@ async function buildPerson(
     ? "hallható"
     : "kapcsolódik";
   const desc = copy.description;
+  const reviewedProfileHtml = copy.reviewedProfile
+    ? `<section aria-label="Forrásolt bemutatás"><h2>Ki ő?</h2>${copy.reviewedProfile.claims.map(claim =>
+        `<p>${esc(claim.text)} <a href="${esc(claim.sourceUrl)}" rel="noopener noreferrer">${esc(claim.sourceLabel)} (${esc(claim.sourceDate)})</a></p>`).join("")}<p>Források ellenőrizve: ${esc(copy.reviewedProfile.reviewedAt)}</p></section>`
+    : "";
   // Short enough for seoTitle's 60-char cut (it used to drop the verb).
   const title = copy.title;
   const emptyThin = totalEpisodes === 0 && !bio && hasTraffic !== true;
@@ -1851,7 +1857,7 @@ async function buildPerson(
       // Empty page: still reachable, indexed only with a profile or existing Google visits.
       noindex: noindex || emptyThin,
       bodyHtml: `<header><h1>${esc(person.name)}</h1>${person.disambiguation_label ? `<p>${esc(person.disambiguation_label)}</p>` : ""}<p>${esc(copy.intro)}</p>${bio ? `<p>${esc(truncate(bio, 600))}</p>` : ""}</header>
-<main>${person.id === "67e078d8-a704-4236-bfac-201923b15ae8" && person.is_indexable !== false ? `<section><h2>Kapcsolódó aktuális hírek</h2><p>Ruff Bálinttal kapcsolatos hírek partnerünk, a <a href="https://hirekx.hu/tag/ruff-balint">HIREKX.hu</a> hírgyűjtő oldalán.</p></section>` : ""}${eps.length
+<main>${reviewedProfileHtml}${person.id === "67e078d8-a704-4236-bfac-201923b15ae8" && person.is_indexable !== false ? `<section><h2>Kapcsolódó aktuális hírek</h2><p>Ruff Bálinttal kapcsolatos hírek partnerünk, a <a href="https://hirekx.hu/tag/ruff-balint">HIREKX.hu</a> hírgyűjtő oldalán.</p></section>` : ""}${eps.length
   ? `<h2>Epizódok, amelyekben ${esc(person.name)} ${esc(relation)}</h2><p>${totalEpisodes} ellenőrzött vagy megbízható epizód${totalEpisodes > eps.length ? `, ebből a ${eps.length} legrelevánsabb` : ""}.</p><ul>${html}</ul>`
   : `<h2>Még nincs ellenőrzött epizód</h2><p>${esc(person.name)} nevét a katalógus ismeri, de egyetlen epizódnál sem igazolt még, hogy róla van szó — azonos nevű emberek miatt csak ellenőrzött kapcsolatot mutatunk.</p><p><a href="${SITE}/kereses?q=${encodeURIComponent(`"${person.name}"`)}" rel="nofollow">Keresés pontos névre</a></p>`}
 ${showsHtml}
