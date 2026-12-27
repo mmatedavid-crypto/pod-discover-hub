@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const db=new PGlite();
 await db.exec(`
-CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE readonly_codex; CREATE ROLE service_role BYPASSRLS;
+CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE readonly_codex; CREATE ROLE sandbox_exec BYPASSRLS; CREATE ROLE service_role BYPASSRLS; ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT ON TABLES TO sandbox_exec;
 CREATE SCHEMA auth; CREATE TYPE public.app_role AS ENUM ('admin');
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE SQL STABLE AS $$SELECT nullif(current_setting('app.test_uid',true),'')::uuid$$;
 CREATE FUNCTION public.has_role(uuid,public.app_role) RETURNS boolean LANGUAGE SQL STABLE AS $$SELECT $1='00000000-0000-0000-0000-000000000001'::uuid$$;
@@ -40,7 +40,7 @@ await db.exec("INSERT INTO podcast_feed_blocklist VALUES('https://blocked/feed',
 await db.exec("INSERT INTO podcasts(id,rss_url) VALUES(7,'HTTPS://BLOCKED/FEED/'),(8,'https://blocked/other'); INSERT INTO podcasts(id,rss_url,spotify_id) VALUES(9,'https://other/feed','spotify-x'); INSERT INTO podcasts(id,rss_url,apple_url) VALUES(10,'https://other/feed','https://podcasts.apple.com/hu/podcast/name/id1234?uo=4')");
 assert.deepEqual(await get('select id from podcasts where id>=7 order by id'),[{id:8}]);
 await db.exec("UPDATE podcasts SET rss_url='https://blocked/feed' WHERE id=8");assert.deepEqual(await get('select rss_url from podcasts where id=8'),[{rss_url:'https://blocked/other'}]);
-await db.exec("SET ROLE readonly_codex");await assert.rejects(db.query("insert into foreign_show_identity_blocks_v1(identity_kind,identity_key) values('apple_show','999')"));await db.exec("RESET ROLE");
+await db.exec("SET ROLE readonly_codex");await assert.rejects(db.query("insert into foreign_show_identity_blocks_v1(identity_kind,identity_key) values('apple_show','999')"));await db.exec("RESET ROLE; SET ROLE sandbox_exec");await assert.rejects(db.query("insert into foreign_show_identity_blocks_v1(identity_kind,identity_key) values('apple_show','999')"));await db.exec("RESET ROLE");
 await db.exec("INSERT INTO podcasts VALUES(11,'https://manual/feed',null,null,null,'accept_hungarian',false,'{\"manual_correction\":{\"preserve_manual_decision\":true,\"verified_decision\":\"accept_hungarian\"}}',null)");
 assert.deepEqual(await get("select is_hungarian from podcasts where id=11"),[{is_hungarian:true}]);
 await db.exec("SET app.test_uid='00000000-0000-0000-0000-000000000001'; UPDATE podcasts SET language_decision='accept_hungarian',is_hungarian=false WHERE id=4; RESET app.test_uid");
