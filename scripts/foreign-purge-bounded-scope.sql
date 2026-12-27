@@ -62,7 +62,8 @@ BEGIN
     'unverified',(SELECT jsonb_agg(to_jsonb(u) ORDER BY show_id,kind,key) FROM fp_unverified u),
     'videos',(SELECT jsonb_agg(key ORDER BY key) FROM fp_videos),
     'tables',(SELECT jsonb_agg(to_jsonb(m) ORDER BY table_name) FROM fp_manifest m),
-    'people',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM fp_people_control p))::text);
+    'people',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM fp_people_control p),
+    'entities',(SELECT jsonb_agg(to_jsonb(p) ORDER BY table_name,id) FROM fp_entity_control p))::text);
 END $scope$;
 SELECT digest manifest_digest,(SELECT count(*) FROM fp_scope) shows,(SELECT count(*) FROM fp_episodes) episodes,(SELECT sum(n) FROM fp_manifest) scoped_rows,(SELECT count(*) FROM fp_unverified) unverified_aliases_or_provider_keys FROM fp_digest;
 SELECT table_name,n,h,depth FROM fp_manifest ORDER BY depth DESC,table_name;
