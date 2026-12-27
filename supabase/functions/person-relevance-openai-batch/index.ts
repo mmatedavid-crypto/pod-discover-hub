@@ -525,6 +525,11 @@ Deno.serve(async (req) => {
       case "legacy_editorial_review_tick": return json(await legacyEditorialTick(db,openai));
       case "legacy_editorial_review_seed":
         return json({seeded:await rpc(db,"seed_legacy_editorial_review_v1",{p_rows:body.rows})});
+      case "legacy_editorial_extension_requeue": {
+        const ids=body.episode_ids;
+        if(!Array.isArray(ids)||ids.length===0||ids.length>100||ids.some((id:any)=>typeof id!=="string"||!UUID.test(id))) return json({ok:false,error:"1_to_100_episode_ids_required"},400);
+        return json(await rpc(db,"requeue_legacy_editorial_extension_v1",{p_ids:[...new Set<string>(ids)]}));
+      }
       case "legacy_editorial_review_apply":
       case "legacy_editorial_review_rollback": {
         const ids=body.episode_ids;
