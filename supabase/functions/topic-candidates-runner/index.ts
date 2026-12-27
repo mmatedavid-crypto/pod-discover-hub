@@ -1,7 +1,7 @@
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // Generates candidate episode↔topic pairs from cheap signals (hints + vector + map + search-gap).
-// Inserts rows into episode_topic_relevance_reviews with status='needs_review' (or 'rejected' if
-// negative-hint hits and no positive evidence). Pre-judge dedupe via source_hash.
+// Inserts review-only candidates from publisher text. Keywords are not public rejection evidence.
+// Pre-judge dedupe via versioned full source_hash.
 //
 // Body: { topic_id?: uuid, topic_slug?: string, limit?: number }
 //   If neither topic_id nor topic_slug given, iterates priority_topics from app_settings.
@@ -9,6 +9,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { callLovableEmbedding } from "../_shared/lovable-ai.ts";
+import { topicPublisherText, topicCandidateDisposition, topicCandidateFingerprintInput } from "../_shared/topic-publisher-evidence.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -90,12 +91,12 @@ Deno.serve(async (req) => {
     for (const hint of pos.slice(0, 8)) {
       const { data } = await admin
         .from("episodes")
-        .select("id, title, description, ai_summary, search_text, podcast_id, podcasts!inner(language_decision)")
+        .select("id, title, description, search_text, podcast_id, podcasts!inner(language_decision)")
         .eq("podcasts.language_decision", "accept_hungarian")
         .ilike("search_text", `%${String(hint).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}%`)
         .limit(40);
       for (const e of (data || [])) {
-        const text = `${e.title || ""}\n${e.ai_summary || e.description || ""}`;
+        const text = topicPublisherText(e);
         if (!candidates.has(e.id)) candidates.set(e.id, { source: "keyword", text });
       }
       if (candidates.size >= perTopicLimit) break;
@@ -115,10 +116,10 @@ Deno.serve(async (req) => {
         if (matchIds.length) {
           const { data: eps } = await admin
             .from("episodes")
-            .select("id, title, description, ai_summary, podcast_id")
+            .select("id, title, description, podcast_id")
             .in("id", matchIds);
           for (const e of (eps || [])) {
-            const text = `${e.title || ""}\n${e.ai_summary || e.description || ""}`;
+            const text = topicPublisherText(e);
             if (!candidates.has(e.id)) candidates.set(e.id, { source: "vector", text });
             if (candidates.size >= perTopicLimit) break;
           }
@@ -130,14 +131,14 @@ Deno.serve(async (req) => {
     {
       const { data } = await admin
         .from("episode_topic_map")
-        .select("episode_id, episodes!inner(id, title, description, ai_summary, podcast_id, podcasts!inner(language_decision))")
+        .select("episode_id, episodes!inner(id, title, description, podcast_id, podcasts!inner(language_decision))")
         .eq("topic_id", t.id)
         .eq("episodes.podcasts.language_decision", "accept_hungarian")
         .limit(200);
       for (const r of (data || [])) {
         const e: any = (r as any).episodes;
         if (!e) continue;
-        const text = `${e.title || ""}\n${e.ai_summary || e.description || ""}`;
+        const text = topicPublisherText(e);
         if (!candidates.has(e.id)) candidates.set(e.id, { source: "current_map", text });
       }
     }
@@ -150,13 +151,13 @@ Deno.serve(async (req) => {
         const sinceISO = new Date(Date.now() - 365 * 86400_000).toISOString();
         const { data } = await admin
           .from("episodes")
-          .select("id, title, description, ai_summary, podcast_id, podcasts!inner(language_decision)")
+          .select("id, title, description, podcast_id, podcasts!inner(language_decision)")
           .in("podcast_id", pids)
           .gt("published_at", sinceISO)
           .eq("podcasts.language_decision", "accept_hungarian")
           .limit(120);
         for (const e of (data || [])) {
-          const text = `${e.title || ""}\n${e.ai_summary || e.description || ""}`;
+          const text = topicPublisherText(e);
           if (!candidates.has(e.id)) candidates.set(e.id, { source: "podcast_map", text });
         }
       }
@@ -168,21 +169,12 @@ Deno.serve(async (req) => {
     for (const [episode_id, { source, text }] of candidates) {
       const hasNeg = anyHit(text, neg);
       const hasPos = anyHit(text, pos);
-      const source_hash = await sha256(`${episode_id}|${t.id}|${(text || "").slice(0, 500)}`);
-
-      // Negative-only → reject by rule. Positive (or current_map without negative) → needs_review.
-      if (hasNeg && !hasPos) {
-        rows.push({
-          episode_id, topic_id: t.id, candidate_source: source, status: "rejected",
-          confidence: 0.2, reason_hu: "Negatív kulcsszó találat, pozitív bizonyíték nélkül.",
-          reviewed_by: "rule", source_hash, reviewed_at: new Date().toISOString(),
-        });
-      } else if (hasPos || source === "current_map") {
-        rows.push({
-          episode_id, topic_id: t.id, candidate_source: source, status: "needs_review",
-          confidence: hasPos ? 0.5 : 0.3, reviewed_by: "rule", source_hash,
-        });
-      }
+      const source_hash = await sha256(topicCandidateFingerprintInput(episode_id, t.id, text));
+      const disposition = topicCandidateDisposition(source, text, hasPos, hasNeg);
+      if (disposition) rows.push({
+        episode_id, topic_id: t.id, candidate_source: source,
+        ...disposition, reviewed_by: "rule", source_hash,
+      });
     }
 
     let inserted = 0;
