@@ -15,13 +15,14 @@ export async function runExistingRssQualityBackfill(
  if(!Number.isFinite(max)||!Number.isFinite(budget))throw Error("invalid_limits");
  const now=options.now??Date.now, token=options.token??(()=>crypto.randomUUID()), planner=options.plan??planExistingRssQuality;
  const started=now();
- let batches=0,processed=0,applied=0,dryApproved=0,skipped=0,lastBatch:string|null=null,status="yielded";
+ let batches=0,processed=0,applied=0,dryApproved=0,skipped=0,lastBatch:string|null=null,status="yielded",advancedWindows=0;
  for(let i=0;i<max;i++){
    // Yield only BETWEEN batches; one claimed batch is reconciled or left durable for lease recovery.
    if(now()-started>=budget)break;
    const lease=token();
    if(!uuid(lease))throw Error("invalid_lease_token");
    const claim=await rpc("claim_existing_rss_backfill_batch_v1",{_run_id:runId,_token:lease});
+   if(claim?.status==="advanced"){advancedWindows++;continue;}
    if(claim?.status!=="claimed"){status=String(claim?.status??"invalid_claim");break;}
    const ids:unknown[]=claim.ids;
    if(!uuid(claim.batch_id)||!Array.isArray(ids)||ids.length===0||ids.length>MAX_BATCH_ROWS||
@@ -41,7 +42,7 @@ export async function runExistingRssQualityBackfill(
      const p=await planner(row);
      if(p.episode_id!==id)throw Error("invalid_validation_id");
      outcomes.push({episode_id:id,gate:p.gate});
-     if(p.item)items.push(p.item);
+     if(p.item){if(p.item.episode_id!==id)throw Error("invalid_validation_item_id");items.push(p.item);}
    }
    if(claim.mode==="apply"&&items.length){
      // The wrapper checks current persisted lease and exact IDs, then calls the v1 ≤40 CAS.
@@ -54,5 +55,5 @@ export async function runExistingRssQualityBackfill(
    batches++;processed+=n;applied+=a;dryApproved+=d;skipped+=s;
    if(done.status==="paused"||Number(done.apply_conflict??0)>0){status="paused";break;}
  }
- return {run_id:runId,status,batches,processed,applied,approved_dry_run:dryApproved,skipped,last_batch_id:lastBatch,elapsed_ms:now()-started};
+ return {run_id:runId,status,batches,processed,applied,approved_dry_run:dryApproved,skipped,last_batch_id:lastBatch,advanced_windows:advancedWindows,elapsed_ms:now()-started};
 }
