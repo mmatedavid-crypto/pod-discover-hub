@@ -35,6 +35,8 @@ import {
   podcastYearArchivePath,
 } from "../_shared/podcast-annual-archive.ts";
 import { formatActiveShowTrial } from "../_shared/podcast-active-trial.ts";
+import { reviewedShowIntent } from "../_shared/reviewed-show-intent.ts";
+import { TOPLISTA_TITLE, TOPLISTA_DESCRIPTION, TOPLISTA_INTRO, TOPLISTA_METHOD, latestToplistaSnapshot } from "../_shared/toplista-reviewed-copy.ts";
 
 const SITE = Deno.env.get("PUBLIC_SITE_URL") || "https://podiverzum.hu";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -847,8 +849,9 @@ async function buildPodcast(
   const baseDesc = sourceDesc
     ? `${displayName} — ${sourceDesc}`
     : `${displayName} — minden epizód, AI-összefoglalók és kereshető tartalom a Podiverzumon.`;
-  const title = activeTrial ? activeTrial.title : defaultTitle;
-  const desc = activeTrial ? activeTrial.description : podcastSeoDescription(baseDesc, [hostLine, organizationLine]);
+  const reviewedIntent = reviewedShowIntent(pod, eps);
+  const title = reviewedIntent?.title ?? (activeTrial ? activeTrial.title : defaultTitle);
+  const desc = reviewedIntent?.description ?? (activeTrial ? activeTrial.description : podcastSeoDescription(baseDesc, [hostLine, organizationLine]));
   const canonical = `${SITE}/podcast/${pod.slug}`;
   const alreadyHasPodcast = /\bpodcast\b/i.test(displayName);
   const seoNameWithKeyword = alreadyHasPodcast ? displayName : `${displayName} podcast`;
@@ -909,7 +912,7 @@ async function buildPodcast(
     name: displayName,
     url: canonical,
     image: pod.image_url || undefined,
-    description: activeTrial ? activeTrial.description : (stripHtml(pod.seo_description || pod.summary || pod.description) || baseDesc),
+    description: reviewedIntent?.description ?? (activeTrial ? activeTrial.description : (stripHtml(pod.seo_description || pod.summary || pod.description) || baseDesc)),
     inLanguage: pod.language || "hu",
     webFeed: pod.rss_url || undefined,
     sameAs: [pod.website_url].filter(Boolean),
@@ -942,10 +945,14 @@ async function buildPodcast(
     ],
   };
 
-  const longDesc = stripHtml(pod.description || pod.summary);
+  const longDesc = reviewedIntent ? "" : stripHtml(pod.description || pod.summary);
   const latestHighlightHtml = activeTrial
     ? `<section aria-label="Legutóbbi epizód"><h2>Legutóbbi epizód</h2><p><time datetime="${esc(activeTrial.latestDateIso)}">${esc(activeTrial.latestDateLabel)}</time></p><p><a href="${esc(activeTrial.latestEpisodeUrl)}"><strong>${esc(activeTrial.latestHeadline)}</strong></a></p>${activeTrial.latestSummary ? `<p>${esc(activeTrial.latestSummary)}</p>` : ""}</section>`
     : "";
+
+  const sourceReviewedHeader = reviewedIntent
+    ? `<p>${esc(reviewedIntent.intro)}</p>${reviewedIntent.olderCollection ? "<p>Korábbi adások</p>" : ""}${!activeTrial && reviewedIntent.latest ? `<p>Legutóbbi elérhető epizód: <a href="${esc(reviewedIntent.latest.href)}">${esc(reviewedIntent.latest.title)}</a> · <time datetime="${esc(reviewedIntent.latest.dateIso)}">${esc(reviewedIntent.latest.dateLabel)}</time></p>` : ""}${reviewedIntent.featured ? `<p>Fodor Sándor egyik elérhető prédikációja: <a href="${esc(reviewedIntent.featured.href)}">${esc(reviewedIntent.featured.title)}</a></p>` : ""}<p>Forrás: <a href="${esc(reviewedIntent.sourceUrl)}">${esc(reviewedIntent.sourceLabel)}</a></p>`
+    : `<p><strong>${esc(seoNameWithKeyword)}</strong>${epCount ? ` — ${epCount} epizód` : ""} a Podiverzumon. Hallgasd online, böngészd a kereshető AI-összefoglalókat, az említett személyeket és témákat.</p>`;
 
   return new Response(new TextEncoder().encode(shell({
       title,
@@ -953,9 +960,9 @@ async function buildPodcast(
       canonical,
       ogImage: pod.image_url,
       jsonLd: [series, itemList, breadcrumb],
-      preserveTitle: Boolean(activeTrial),
+      preserveTitle: Boolean(reviewedIntent || activeTrial),
       bodyHtml: `<article>
-<header><h1>${esc(pod.display_title || pod.title)}${alreadyHasPodcast ? "" : " podcast"}</h1>${pod.category ? `<p><em>${esc(pod.category)}</em></p>` : ""}${publisherOrg ? `<p>Kiadó: <a href="${SITE}/ceg/${esc(publisherOrg.slug)}">${esc(publisherOrg.name)}</a></p>` : ""}<p><strong>${esc(seoNameWithKeyword)}</strong>${epCount ? ` — ${epCount} epizód` : ""} a Podiverzumon. Hallgasd online, böngészd a kereshető AI-összefoglalókat, az említett személyeket és témákat.</p></header>
+<header><h1>${esc(pod.display_title || pod.title)}${alreadyHasPodcast ? "" : " podcast"}</h1>${pod.category ? `<p><em>${esc(pod.category)}</em></p>` : ""}${publisherOrg ? `<p>Kiadó: <a href="${SITE}/ceg/${esc(publisherOrg.slug)}">${esc(publisherOrg.name)}</a></p>` : ""}${sourceReviewedHeader}</header>
 ${latestHighlightHtml}
 ${longDesc ? `<section><h2>A műsorról</h2><p>${esc(longDesc)}</p></section>` : ""}
 <section><h2>Epizódok</h2><ul>${epHtml}</ul></section>
@@ -3142,21 +3149,17 @@ async function buildCategoriesHub(supabase: ReturnType<typeof createClient>) {
 // keresésen keresztül érhető el.
 
 async function buildToplistaHub(supabase: ReturnType<typeof createClient>) {
-  const { data } = await (supabase as any).rpc("get_trending_podcasts", { p_limit: 100 });
+  const { data } = await (supabase as any).rpc("get_trending_podcasts", { p_limit: 50 });
   const rows = ((data ?? []) as Array<Record<string, any>>).filter((r) => r && r.slug);
   if (!rows.length) return null;
 
   const canonical = `${SITE}/toplista`;
-  const title = "Magyar podcast toplista — Apple, Spotify, YouTube fúzió | Podiverzum";
-  const desc = "Az első magyar abszolút podcast toplista: az Apple Podcasts, Spotify és YouTube toplistáit fúzionáljuk egyetlen rangsorba. Naponta frissül.";
+  const title = TOPLISTA_TITLE;
+  const desc = TOPLISTA_DESCRIPTION;
 
-  const snapshot = rows[0]?.snapshot_at as string | undefined;
-  const snapshotLabel = snapshot
-    ? new Date(snapshot).toLocaleDateString("hu-HU", { year: "numeric", month: "long", day: "numeric" })
-    : "";
-
-  const intro = `<p>A <strong>Podiverzum Toplista</strong> az Apple Podcasts, Spotify és YouTube hivatalos napi magyar toplistáit egyetlen rangsorba fúzionálja. A lista <strong>nem</strong> a teljes magyar podcast-katalógus — csak azok a műsorok kerülnek rá, amelyek legalább egy platform toplistáján szerepelnek. A teljes, ${rows.length}-nél jóval nagyobb katalógust a <a href="/kereses">keresőben</a> és a <a href="/podcastok/abc">A–Z indexen</a> böngészheted.</p>
-<p>A rangsorolás trending-pontszámon alapul, amely a platformokon elért helyezéseket és a több platformon való jelenlétet súlyozza. Részletes módszertan a <a href="/modszertan">Módszertan</a> oldalon.${snapshotLabel ? ` Utolsó frissítés: <strong>${esc(snapshotLabel)}</strong>.` : ""}</p>`;
+  const snapshot = latestToplistaSnapshot(rows);
+  const intro = `<p>${esc(TOPLISTA_INTRO)}</p>${snapshot ? `<p>Legutóbbi bevont mérés: <time datetime="${esc(snapshot.iso)}">${esc(snapshot.label)}</time></p>` : ""}<p>${rows.length} műsor a rangsorban. Nem hallgatószám alapján készült a lista.</p>
+<p>A teljes katalógust a <a href="/kereses">keresőben</a> és a <a href="/podcastok/abc">A–Z indexen</a> böngészheted.</p>`;
 
   const listHtml = rows.map((p, i) => {
     const u = `${SITE}/podcast/${p.slug}`;
@@ -3195,7 +3198,7 @@ async function buildToplistaHub(supabase: ReturnType<typeof createClient>) {
     url: canonical,
     inLanguage: "hu-HU",
     isAccessibleForFree: true,
-    ...(snapshot ? { dateModified: snapshot } : {}),
+    ...(snapshot ? { dateModified: snapshot.iso } : {}),
   };
 
   return new Response(new TextEncoder().encode(shell({
@@ -3203,8 +3206,9 @@ async function buildToplistaHub(supabase: ReturnType<typeof createClient>) {
     description: desc,
     canonical,
     jsonLd: [collection, itemList, breadcrumb],
+    preserveTitle: true,
     bodyHtml: `<header><h1>Magyar podcast toplista</h1>${intro}</header>
-<main><h2>Top ${rows.length} — platform-fúziós rangsor</h2><ol>${listHtml}</ol></main>
+<main><h2>Top ${rows.length} — platform-fúziós rangsor</h2><ol>${listHtml}</ol><section><h2>Módszertan</h2><p>${esc(TOPLISTA_METHOD)}</p><p><a href="/modszertan">További módszertan</a></p></section></main>
 <aside><h2>Tovább a Podiverzumban</h2><ul>
 <li><a href="/kereses">Magyar podcast kereső</a></li>
 <li><a href="/podcastok/abc">Teljes A–Z katalógus</a></li>
