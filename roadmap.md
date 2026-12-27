@@ -252,3 +252,8 @@
 - [x] Six migrations applied atomically as 0233 (controls disabled, guard block), five functions deployed; committed staging suites and type-hold fixture passed in a rolled-back run.
 - [x] Reader name clash ("kind" ambiguous, also hit the promo reader) fixed by 0234 (main 967af356); read smoke and the blocked lease/cap/verifier/dedup/apply/rollback fixtures passed in a rolled-back run 2026-12-27 10:15 UTC.
 - [ ] Promo lane stays off: provider check with the explicit expected organization returned 200 but the reported organization is not an org-* ID and does not match — owner/root to verify the account before any grant.
+
+## Release 3 (2026-12-27, main 9245c739)
+- [x] 0235 publisher transcript exact search applied (byte-identical to 20261227113000); flag absent/off; rolled-back rehearsal passed (135/135 known phrases, rights/stale/alias exclusions, anon/auth denied).
+- [ ] 20261227123000_verified_related_chunk_reuse.sql NOT applied: in a fresh session the file fails with 42501 "permission denied to set parameter hnsw.ef_search" (vector library not yet loaded). It passes unchanged when a vector statement runs first in the same session (rolled-back diagnostic). Needs a corrected GitHub commit or owner approval for a preload line.
+- [ ] search-hybrid deploy and frontend publish held until the release is resumed.

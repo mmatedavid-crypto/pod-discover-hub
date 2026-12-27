@@ -20151,6 +20151,10 @@ export type Database = {
         }[]
       }
       immutable_unaccent: { Args: { s: string }; Returns: string }
+      index_publisher_transcript_exact_v1: {
+        Args: { p_episode_ids: string[] }
+        Returns: Json
+      }
       index_transcript_lexical_v1: {
         Args: {
           p_allowed_classes?: string[]
@@ -20832,6 +20836,20 @@ export type Database = {
         Returns: string
       }
       publisher_name_key_v1: { Args: { _s: string }; Returns: string }
+      publisher_transcript_exact_current_v1: {
+        Args: { p_episode_ids?: string[] }
+        Returns: {
+          content_hash: string
+          episode_id: string
+          transcript_id: string
+        }[]
+      }
+      publisher_transcript_exact_index_targets_v1: {
+        Args: { p_limit?: number }
+        Returns: {
+          episode_id: string
+        }[]
+      }
       purge_search_query_cache: {
         Args: { older_than_days?: number }
         Returns: number
@@ -21286,6 +21304,12 @@ export type Database = {
           lex_rank: number
           score: number
           sem_rank: number
+        }[]
+      }
+      search_publisher_transcript_exact_v1: {
+        Args: { p_limit?: number; p_tokens: string[] }
+        Returns: {
+          episode_id: string
         }[]
       }
       search_swipe_anchors: {
