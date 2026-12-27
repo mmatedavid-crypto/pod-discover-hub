@@ -55,6 +55,20 @@ export function classifyPrior(decision: string | null | undefined, evidence: any
   return substantial ? "proven" : "thin";
 }
 
+/** Durable show-level acceptance needs a human decision, AI HU verification or substantial HU content.
+ * A label alone, a domain alone, a short accented title or unknown provenance cannot lock a show.
+ */
+export function hasDurableHungarianDecision(decision: string | null | undefined, evidence: any): boolean {
+  if (decision !== "accept_hungarian") return false;
+  const ev = evidence || {};
+  if (hasManualLanguageDecision(ev) || base(ev.ai?.lang) === "hu") return true;
+  const words = Number(ev.hu_words_count || 0);
+  const titleCount = Number(ev.episode_titles_count || 0);
+  const corpus = Number(ev.corpus_length || 0);
+  return (titleCount >= 3 && (words >= 3 || Number(ev.hu_accent_ratio || 0) > 0.02))
+      || (words >= 3 && corpus >= 200);
+}
+
 export interface FeedLanguageInput {
   rss_language: string;                 // normalized real <language>, "" when absent
   channel_title?: string | null;
@@ -109,6 +123,8 @@ function languageColumn(stored: string | null | undefined, rssLang: string, fina
 export function planLanguageReevaluation(stored: StoredLanguageState, feed: FeedLanguageInput, now = new Date()): ReevalPlan {
   const prior = classifyPrior(stored.language_decision, stored.language_evidence);
   if (prior === "manual") return { action: "skip", reason: "manual_decision", prior };
+  if (hasDurableHungarianDecision(stored.language_decision, stored.language_evidence)) return { action: "skip", reason: "durable_hungarian_decision", prior };
+  if (prior === "rejected") return { action: "skip", reason: "foreign_decision", prior };
 
   const ev = stored.language_evidence || {};
   const epTitles = feed.episode_titles.map((t) => String(t || "").trim()).filter(Boolean).slice(0, REEVAL_EPISODE_SAMPLE);
@@ -208,7 +224,7 @@ export async function applyLanguageReevaluation(supabase: any, podcastId: string
     const { data: stored, error } = await supabase.from("podcasts").select(STATE_COLUMNS).eq("id", podcastId).maybeSingle();
     if (error || !stored) return { action: "skip", reason: "state_unavailable" };
     const plan = planLanguageReevaluation(stored, feed);
-    if (plan.action === "skip" || !plan.update) return { action: plan.action, reason: plan.reason };
+    if (plan.action === "skip" || !plan.update) return { action: plan.action, reason: plan.reason, decision: stored.language_decision ?? undefined };
 
     // Compare-and-set on the decision just read: a concurrent (manual) correction wins.
     let q = supabase.from("podcasts").update(plan.update).eq("id", podcastId);
