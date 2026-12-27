@@ -14,7 +14,7 @@ ALTER TABLE public.award_classification_review_jobs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.award_classification_review_jobs FROM PUBLIC,anon,authenticated;
 -- Reserve both passes atomically. No reuse of an old ref, no competing provider grant.
 CREATE OR REPLACE FUNCTION public.reserve_award_classification_review_v1(
- _ref text,_manifest_hash text,_primary_hash text,_independent_hash text,_count integer,_packets integer,_amount numeric,_token uuid,_ids uuid[])
+ _ref text,_manifest_hash text,_primary_hash text,_independent_hash text,_count integer,_packets integer,_amount numeric,_token uuid,_ids uuid[],_price_hash text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE g public.external_ai_budget_grants; total numeric; daily numeric;
 BEGIN
@@ -87,9 +87,9 @@ BEGIN
  ELSE RAISE EXCEPTION 'bad_pass'; END IF;
  IF NOT FOUND THEN RAISE EXCEPTION 'batch_state_changed'; END IF; RETURN true;
 END $$;
-REVOKE ALL ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[]),
+REVOKE ALL ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[],text),
  public.mark_award_classification_submit_v1(text,uuid,text,text),public.record_award_classification_batch_v1(text,uuid,text,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[]),
+GRANT EXECUTE ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[],text),
  public.mark_award_classification_submit_v1(text,uuid,text,text),public.record_award_classification_batch_v1(text,uuid,text,text) TO service_role;
 -- Intentionally no settle RPC until remote cost and terminal output are validated. Keep full amount reserved.
  THEN RAISE EXCEPTION 'classification_grant_not_verified'; END IF;
@@ -149,8 +149,8 @@ BEGIN
  ELSE RAISE EXCEPTION 'bad_pass'; END IF;
  IF NOT FOUND THEN RAISE EXCEPTION 'batch_state_changed'; END IF; RETURN true;
 END $$;
-REVOKE ALL ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[]),
+REVOKE ALL ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[],text),
  public.mark_award_classification_submit_v1(text,uuid,text,text),public.record_award_classification_batch_v1(text,uuid,text,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[]),
+GRANT EXECUTE ON FUNCTION public.reserve_award_classification_review_v1(text,text,text,text,integer,integer,numeric,uuid,uuid[],text),
  public.mark_award_classification_submit_v1(text,uuid,text,text),public.record_award_classification_batch_v1(text,uuid,text,text) TO service_role;
 -- Intentionally no settle RPC until remote cost and terminal output are validated. Keep full amount reserved.
