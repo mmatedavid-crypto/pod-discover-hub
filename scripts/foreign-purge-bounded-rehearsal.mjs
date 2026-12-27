@@ -36,6 +36,7 @@ CREATE TEMP TABLE fp_credit_rules(id uuid primary key) ON COMMIT DROP;
 CREATE TEMP TABLE fp_host_rules(id uuid primary key) ON COMMIT DROP;
 CREATE TEMP TABLE fp_series_rules(id uuid primary key) ON COMMIT DROP;
 CREATE TEMP TABLE fp_people_control(id uuid primary key,h text) ON COMMIT DROP;
+CREATE TEMP TABLE fp_entity_control(table_name text,id uuid,h text,PRIMARY KEY(table_name,id)) ON COMMIT DROP;
 CREATE TEMP TABLE fp_spec(table_name text primary key,predicate text not null) ON COMMIT DROP;
 INSERT INTO fp_spec VALUES
 ${tuples(specs)};
