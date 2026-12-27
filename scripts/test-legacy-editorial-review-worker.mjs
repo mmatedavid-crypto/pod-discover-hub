@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {legacyEditorialTick,reviewPairReserve,SECOND_RESERVE_USD,billedUsage} from '../supabase/functions/_shared/legacy-editorial-review-worker.ts';
+import {legacyEditorialTick,reviewPairReserve,SECOND_RESERVE_USD,billedUsage,legacyEditorialProviderPreflight} from '../supabase/functions/_shared/legacy-editorial-review-worker.ts';
 import {buildLegacyReviewRequest} from '../supabase/functions/_shared/legacy-editorial-review-batch.ts';
 
 const id='12345678-1234-1234-1234-123456789abc';
@@ -71,8 +71,8 @@ function transport(db,o={}){
   if(path==='/batches'&&m==='POST'){
    const v=JSON.parse(opt.body);assert.equal(v.output_expires_after.seconds,259200);
    assert.equal(v.completion_window,'24h');assert.equal(db.job.status,v.metadata.stage+'_submitting');
-   posts.push(v);const b='batch'+posts.length;const out='out'+posts.length;
-   const obj={id:b,status:'completed',metadata:v.metadata,input_file_id:v.input_file_id,output_file_id:out};
+   posts.push(v);if(o.rejectPost)return {ok:false,status:429,data:{error:{code:'insufficient_quota'}}};const b='batch'+posts.length;const out='out'+posts.length;
+   const obj={id:b,status:o.waiting?'in_progress':'completed',metadata:v.metadata,input_file_id:v.input_file_id,output_file_id:out};
    batches.set(b,obj);
    const result=v.metadata.stage==='primary'?primary:second;
    responses.set(out,files.get(v.input_file_id).map(l=>({custom_id:l.custom_id,response:{status_code:200,body:{status:'completed',usage:{input_tokens:100,output_tokens:50},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]}}})));
@@ -92,6 +92,9 @@ function transport(db,o={}){
 async function run(){
  const db=new DB(), t=transport(db);
  assert(reviewPairReserve(buildLegacyReviewRequest(input))>SECOND_RESERVE_USD);
+ assert.equal(JSON.parse(buildLegacyReviewRequest(input).body.input).published_at,input.published_at);
+ assert.deepEqual(await legacyEditorialProviderPreflight(async p=>{assert.equal(p,'/models');return {ok:true,data:{data:[{id:'gpt-6-luna'},{id:'gpt-6.1-terra'}]},organization:'org-fixture'}},'org-fixture'),{ok:true,primary_available:true,secondary_available:true,organization_reported:true,organization_match:true});
+ assert.equal((await legacyEditorialProviderPreflight(async()=>({ok:true,data:{data:[]}}),'org-fixture')).organization_match,null);
  assert.equal(billedUsage('primary',{usage:{input_tokens:100,output_tokens:50}}),0.0000175);
  assert.equal(billedUsage('second',{}),null);
  assert.equal((await legacyEditorialTick(db,t.api)).submitted,'primary');
@@ -106,6 +109,7 @@ async function run(){
  const done=await legacyEditorialTick(db,t.api);
  assert(done.settled&&!done.uncertain);
  assert.equal(t.posts.length,2);
+ assert.equal(t.posts[1].metadata.stage,'second');
  assert.equal(t.deletes.length,4,'delete input and output file for both stages');
  assert(done.accounted_usd<db.reserved);
  assert(db.events.indexOf('reserve_legacy_editorial_review_v1')<db.events.lastIndexOf('legacy_editorial_review_may_submit_v1'));
@@ -132,6 +136,19 @@ async function run(){
  // Unapproved source: no paid call and no evidence package stored.
  const db5=new DB(),t5=transport(db5);db5.input={source_complete:false,protected_reason:'approved_clean_source_needed'};
  await legacyEditorialTick(db5,t5.api);assert.equal(db5.item.status,'source_needed');assert.equal(t5.posts.length,0);
+ // Explicit provider rejection pauses this job; no repeat POST on later tick.
+ const db6=new DB(),t6=transport(db6,{rejectPost:true});
+ assert.equal((await legacyEditorialTick(db6,t6.api)).blocked,'provider_rejected');
+ assert.equal((await legacyEditorialTick(db6,t6.api)).blocked,'provider_rejected_operator_review');
+ assert.equal(t6.posts.length,1);
+ // Pending provider poll delays this job, allowing the actual SQL claim
+ // scheduler to prepare another within max 4 outstanding reservations.
+ const db7=new DB(),t7=transport(db7,{waiting:true});
+ await legacyEditorialTick(db7,t7.api);
+ assert.equal((await legacyEditorialTick(db7,t7.api)).waiting,'primary');
+ assert(new Date(db7.job.next_poll_at).getTime()-Date.now()>14*60000);
+ // Defense in depth: no transcript leaves the initial RSS-only scope.
+ const db8=new DB(),t8=transport(db8);db8.input.facts.transcript='private source';await legacyEditorialTick(db8,t8.api);assert.equal(db8.item.status,'source_needed');assert.equal(t8.posts.length,0);
  console.log('Legacy review worker fixtures: reserve-before-upload, two-pass review, provider TTL/cleanup, ambiguous POST reconciliation, cap refusal, stale input, protected source all passed (offline transport/DB).');
 }
 await run();
