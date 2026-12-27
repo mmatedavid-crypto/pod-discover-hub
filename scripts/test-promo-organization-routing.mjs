@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { promoScopedOrganization, explicitOrganizationHeaders } from "../supabase/functions/_shared/promo-organization-routing.ts";
+const good={scope:"dec27_promo_review_v1",organization_verified:true,verified_organization_id:"org-Test123",organization_verification_ref:"verified-owner-context"};
+assert.equal(promoScopedOrganization(good),"org-Test123");
+for(const v of [null,{}, {...good,organization_verified:false},{...good,organization_verification_ref:""},{...good,verified_organization_id:"bad"},{...good,scope:"legacy"}]) assert.equal(promoScopedOrganization(v),null);
+const headers=explicitOrganizationHeaders({"Content-Type":"application/json","OpenAI-Organization":"org-Wrong","Authorization":"Bearer fake"},"org-Test123");
+assert.equal(headers["openai-organization"],"org-Test123");
+assert.equal(headers["content-type"],"application/json");
+assert.equal(headers.authorization,undefined);
+assert.throws(()=>explicitOrganizationHeaders({},"bad"));
+console.log("PASS verified promo account routing, caller auth removed; no network.");
