@@ -62,6 +62,11 @@ export function languageEpisodeSample<T extends { title: string; description?: s
 }
 
 export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?: number; fetchTimeoutMs?: number; upsertDuplicates?: boolean } = {}) {
+  // Read authoritative current show state even when a caller selected a legacy column subset.
+  const gate = await supabase.from("podcasts").select("language_decision").eq("id", podcast.id).maybeSingle();
+  if (gate.error || !gate.data || gate.data.language_decision === "reject_foreign") {
+    return { ok: false, error: gate.data?.language_decision === "reject_foreign" ? "foreign_show" : "language_state_unavailable", new: 0, duplicates: 0, items: 0 };
+  }
   const episodeCap = Math.max(1, Math.min(500, opts.episodeCap ?? 30));
   const fetchTimeoutMs = Math.max(3_000, Math.min(20_000, opts.fetchTimeoutMs ?? 20_000));
   const upsertDuplicates = opts.upsertDuplicates !== false;
@@ -206,6 +211,9 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     // oldest-first feed or a scheduled, not yet released item must not decide the language.
     ...languageEpisodeSample(items, exclusions || [], podcast.id),
   });
+  if (languageReeval.decision === "reject_foreign" || ["state_unavailable", "write_failed", "decision_changed_concurrently", "error"].includes(languageReeval.reason)) {
+    return { ok: false, error: "language_gate_not_eligible", new: 0, duplicates: 0, items: 0 };
+  }
   if (languageReeval.language) podcast.language = languageReeval.language;
 
   // An owner-registered native full-episode playlist supplements (never replaces)
