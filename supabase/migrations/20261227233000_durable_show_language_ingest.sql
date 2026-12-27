@@ -43,3 +43,49 @@ CREATE TRIGGER a_skip_foreign_episode_ingest BEFORE INSERT OR UPDATE OF podcast_
 ON public.episodes FOR EACH ROW EXECUTE FUNCTION public.skip_foreign_episode_ingest_v1();
 REVOKE ALL ON FUNCTION public.skip_foreign_episode_ingest_v1() FROM PUBLIC, anon, authenticated, readonly_codex;
 REVOKE ALL ON FUNCTION public.skip_blocked_podcast_feed_v1() FROM PUBLIC, anon, authenticated, readonly_codex;
+
+-- Only new/transitioning catalogue states require source proof. Existing accepted rows
+-- are never demoted by this guard; an explicit signed-in admin review is preserved.
+CREATE OR REPLACE FUNCTION public.guard_new_hungarian_accept_v1()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE ev jsonb; words numeric:=0; titles numeric:=0; corpus numeric:=0; accents numeric:=0;
+BEGIN
+  IF TG_OP='UPDATE' AND OLD.language_decision='accept_hungarian' AND NEW.language_decision='accept_hungarian' THEN RETURN NEW; END IF;
+  IF NEW.language_decision IS DISTINCT FROM 'accept_hungarian' THEN
+    NEW.is_hungarian := false;
+    RETURN NEW;
+  END IF;
+  ev:=coalesce(NEW.language_evidence,'{}'::jsonb);
+  IF ev->'manual_correction'->>'preserve_manual_decision'='true' THEN RETURN NEW; END IF;
+  IF TG_OP='UPDATE' AND auth.uid() IS NOT NULL AND public.has_role(auth.uid(),'admin'::public.app_role) THEN
+    NEW.language_evidence:=ev||jsonb_build_object('manual_correction',jsonb_build_object('preserve_manual_decision',true,'verified_decision','accept_hungarian','source','signed_in_admin_review'));
+    RETURN NEW;
+  END IF;
+  IF ev->>'hu_words_count' ~ '^[0-9]+(\.[0-9]+)?$' THEN words:=(ev->>'hu_words_count')::numeric; END IF;
+  IF ev->>'episode_titles_count' ~ '^[0-9]+(\.[0-9]+)?$' THEN titles:=(ev->>'episode_titles_count')::numeric; END IF;
+  IF ev->>'corpus_length' ~ '^[0-9]+(\.[0-9]+)?$' THEN corpus:=(ev->>'corpus_length')::numeric; END IF;
+  IF ev->>'hu_accent_ratio' ~ '^[0-9]+(\.[0-9]+)?$' THEN accents:=(ev->>'hu_accent_ratio')::numeric; END IF;
+  IF (titles>=3 AND (words>=3 OR accents>0.02)) OR (words>=3 AND corpus>=200)
+     OR (ev->'ai'->>'lang'='hu' AND ev->'ai'->>'content_proof'='true') THEN
+    NEW.is_hungarian:=true;
+    RETURN NEW;
+  END IF;
+  NEW.language_decision:='review_uncertain';
+  NEW.is_hungarian:=false;
+  NEW.language_rejection_reason:='insufficient_hungarian_content';
+  RETURN NEW;
+END $$;
+CREATE TRIGGER a_guard_new_hungarian_accept BEFORE INSERT OR UPDATE OF language_decision,is_hungarian
+ON public.podcasts FOR EACH ROW EXECUTE FUNCTION public.guard_new_hungarian_accept_v1();
+REVOKE ALL ON FUNCTION public.guard_new_hungarian_accept_v1() FROM PUBLIC, anon, authenticated, readonly_codex;
+
+-- Restrictive policies apply in addition to old permissive public reads. Admin
+-- moderation is preserved; service_role and readonly_codex remain unaffected.
+CREATE POLICY catalogue_hu_podcasts_select_v1 ON public.podcasts AS RESTRICTIVE FOR SELECT TO anon,authenticated
+USING ((is_hungarian AND language_decision='accept_hungarian') OR public.has_role(auth.uid(),'admin'::public.app_role));
+CREATE POLICY catalogue_hu_episodes_select_v1 ON public.episodes AS RESTRICTIVE FOR SELECT TO anon,authenticated
+USING (EXISTS(SELECT 1 FROM public.podcasts p WHERE p.id=episodes.podcast_id AND p.is_hungarian AND p.language_decision='accept_hungarian')
+ OR public.has_role(auth.uid(),'admin'::public.app_role));
+CREATE POLICY catalogue_hu_cards_select_v1 ON public.episode_cards AS RESTRICTIVE FOR SELECT TO anon,authenticated
+USING (EXISTS(SELECT 1 FROM public.podcasts p WHERE p.id=episode_cards.podcast_id AND p.is_hungarian AND p.language_decision='accept_hungarian')
+ OR public.has_role(auth.uid(),'admin'::public.app_role));
