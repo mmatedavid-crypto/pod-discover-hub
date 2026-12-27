@@ -131,9 +131,14 @@ export function findRoleLabelHits(
         const label = lm[1];
         // Third-person possessive "beszélgetőtársa" is role-neutral: whose partner?
         // The titular interviewee's conversation partner is often the interviewer, not the guest.
-        if (label === "beszelgetotarsa" || label === "beszelgetotarsai") continue;
         const beforeLabel = folded.slice(seg.start, seg.start + lm.index);
-        if (POSTPOSITIVE_NAME_RE.test(beforeLabel)) continue;
+        // Keep explicit host's interview-partner credits, e.g. "házigazdája X, beszélgetőtársa Y".
+        if ((label === "beszelgetotarsa" || label === "beszelgetotarsai") &&
+          !/\b(?:musorvezeto\w*|hazigazd\w*)\b/i.test(beforeLabel)) continue;
+        // Guest possessives ("X vendége Y") and explicit colon-led new labels stay valid.
+        const afterLabel = segLow.slice(lm.index + label.length);
+        if (/^(musorvezeto|hazigazda)/.test(label) && !/^\s*[:–—-]/.test(afterLabel) &&
+          POSTPOSITIVE_NAME_RE.test(beforeLabel)) continue;
         const role: RoleLabelRole = /^(musorvezeto|hazigazda)/.test(label) ? "host" : "guest";
         let restStart = seg.start + lm.index + label.length;
         const filler = low.slice(restStart, seg.end).match(FILLER_RE);
