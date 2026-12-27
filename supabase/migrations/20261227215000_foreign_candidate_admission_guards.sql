@@ -22,8 +22,8 @@ BEGIN
       WHERE ((status = 'pending' AND (locked_until IS NULL OR locked_until < now()))
          OR (status = 'processing' AND locked_until < now()))
       AND CASE target_type
-        WHEN 'episode' THEN EXISTS (SELECT 1 FROM public.episodes e JOIN public.podcasts p ON p.id=e.podcast_id WHERE e.id=public.ai_enrichment_jobs.target_id AND p.language_decision IS DISTINCT FROM 'reject_foreign')
-        WHEN 'podcast' THEN EXISTS (SELECT 1 FROM public.podcasts p WHERE p.id=public.ai_enrichment_jobs.target_id AND p.language_decision IS DISTINCT FROM 'reject_foreign')
+        WHEN 'episode' THEN EXISTS (SELECT 1 FROM public.episodes e JOIN public.podcasts p ON p.id=e.podcast_id WHERE e.id=public.ai_enrichment_jobs.target_id AND coalesce(p.language_decision,'') NOT IN ('reject_foreign','confirmed_foreign','reject_non_hungarian'))
+        WHEN 'podcast' THEN EXISTS (SELECT 1 FROM public.podcasts p WHERE p.id=public.ai_enrichment_jobs.target_id AND coalesce(p.language_decision,'') NOT IN ('reject_foreign','confirmed_foreign','reject_non_hungarian'))
         ELSE true
       END
       ORDER BY priority DESC, created_at ASC
@@ -53,8 +53,8 @@ BEGIN
         AND ((status = 'pending')
           OR (status = 'processing' AND locked_until < now()))
       AND CASE target_type
-        WHEN 'episode' THEN EXISTS (SELECT 1 FROM public.episodes e JOIN public.podcasts p ON p.id=e.podcast_id WHERE e.id=public.ai_enrichment_jobs.target_id AND p.language_decision IS DISTINCT FROM 'reject_foreign')
-        WHEN 'podcast' THEN EXISTS (SELECT 1 FROM public.podcasts p WHERE p.id=public.ai_enrichment_jobs.target_id AND p.language_decision IS DISTINCT FROM 'reject_foreign')
+        WHEN 'episode' THEN EXISTS (SELECT 1 FROM public.episodes e JOIN public.podcasts p ON p.id=e.podcast_id WHERE e.id=public.ai_enrichment_jobs.target_id AND coalesce(p.language_decision,'') NOT IN ('reject_foreign','confirmed_foreign','reject_non_hungarian'))
+        WHEN 'podcast' THEN EXISTS (SELECT 1 FROM public.podcasts p WHERE p.id=public.ai_enrichment_jobs.target_id AND coalesce(p.language_decision,'') NOT IN ('reject_foreign','confirmed_foreign','reject_non_hungarian'))
         ELSE true
       END
       ORDER BY priority DESC, created_at ASC
