@@ -22301,6 +22301,14 @@ export type Database = {
         Args: { p_episode_id: string; p_source_person_ids: string[] }
         Returns: number
       }
+      verified_related_chunk_candidates_v1: {
+        Args: { p_source_id: string }
+        Returns: {
+          eid: string
+          pid: string
+          sim: number
+        }[]
+      }
       wiki_safe_match_candidates_v1: {
         Args: { _kind: string; _limit: number; _policy: string }
         Returns: Json

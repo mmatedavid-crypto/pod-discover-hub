@@ -255,5 +255,5 @@
 
 ## Release 3 (2026-12-27, main 9245c739)
 - [x] 0235 publisher transcript exact search applied (byte-identical to 20261227113000); flag absent/off; rolled-back rehearsal passed (135/135 known phrases, rights/stale/alias exclusions, anon/auth denied).
-- [ ] 20261227123000_verified_related_chunk_reuse.sql NOT applied: in a fresh session the file fails with 42501 "permission denied to set parameter hnsw.ef_search" (vector library not yet loaded). It passes unchanged when a vector statement runs first in the same session (rolled-back diagnostic). Needs a corrected GitHub commit or owner approval for a preload line.
-- [ ] search-hybrid deploy and frontend publish held until the release is resumed.
+- [x] Corrected recommendation migration (main 8434b81d, PR41: three creation-time hnsw settings removed) applied standalone in a fresh session as 0236, byte-identical; live anon check on six fixtures returned 6/3/6/4/1/4 on both routes, no chunk-scored rows, optional lane setting absent.
+- [x] search-hybrid deployed from main 8434b81d; exact-search flag and staging ref remain absent until the owner's independent verification.
