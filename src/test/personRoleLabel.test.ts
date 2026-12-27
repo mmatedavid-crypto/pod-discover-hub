@@ -126,5 +126,9 @@ describe("role-label attribution regressions (2026-12-27 legacy scan)", () => {
     expect(desc("Műsorvezető: Kerekes Anna. Vendégek: Győző-Molnár Anna és Vajdovich Dorottya.", "Győző-Molnár Anna").hits[0].role).toBe("guest");
     expect(desc("Műsorvezető: Kerekes Anna. Vendégek: Győző-Molnár Anna és Vajdovich Dorottya.", "Vajdovich Dorottya").hits[0].role).toBe("guest");
     expect(desc("Beszélgetőtársunk: Kovács Péter közgazdász.", "Kovács Péter").hits[0].role).toBe("guest");
+    expect(desc("A rovat házigazdája dr. Pap Levente, egyetemi docens, beszélgetőtársa Muckenhaupt Erzsébet muzeológus.", "Muckenhaupt Erzsébet").hits[0].role).toBe("guest");
+    expect(desc("Cseh Ádám vendégei Magari Kristóf tetoválóművész, illetve Makay László és Márkus Tamás András református lelkipásztorok voltak.", "Makay László").hits[0].role).toBe("guest");
+    expect(desc("Moderátor: Sziládi Péter Vendégek: Catherine Bamford, Miskolczi Andrea, Papp Gábor.", "Miskolczi Andrea").hits[0].role).toBe("guest");
+    expect(desc("A műsorvezető, Bordás Barbara vendége Kun Ágnes Anna rajzelemző volt.", "Kun Ágnes Anna").hits[0].role).toBe("guest");
   });
 });
