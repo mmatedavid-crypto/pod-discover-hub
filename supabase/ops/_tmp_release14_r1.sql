@@ -274,11 +274,11 @@ REVOKE ALL ON FUNCTION public.guard_new_hungarian_accept_v1() FROM PUBLIC, anon,
 DO $post$
 DECLARE res jsonb:='{}'; fails text[]:='{}'; s0 jsonb; s1 jsonb; n int; t0 timestamptz:=clock_timestamp();
  acc uuid; unc uuid; unc2 uuid; rej1 uuid; rej2 uuid; rej3 uuid; ep_src uuid; ep_r1 uuid; ep_r2 uuid; ep_r3 uuid; ep_u2 uuid; ep_new uuid; sib uuid;
- r record; q text; role_ text; bl text; host text; d text; h boolean; rr text; k text; exp uuid[]; got uuid[]; ok int:=0; o jsonb; man jsonb;
+ r record; q text; role_ text; bl text; host text; d text; h boolean; rr text; kk text; exp uuid[]; got uuid[]; ok int:=0; o jsonb; man jsonb;
 BEGIN
  s0 := (SELECT v FROM rh14 WHERE k='snap'); s1 := pg_temp.rh_snap();
- FOR k IN SELECT jsonb_object_keys(s0) LOOP
-   IF s0->k IS DISTINCT FROM s1->k THEN fails := fails || ('snapshot changed: '||k); END IF;
+ FOR kk IN SELECT jsonb_object_keys(s0) LOOP
+   IF s0->kk IS DISTINCT FROM s1->kk THEN fails := fails || ('snapshot changed: '||kk); END IF;
  END LOOP;
  res := res || jsonb_build_object('fn4',s1->'fn4','podn',s1->'podn','rss_before',(SELECT v FROM rh14 WHERE k='rss'),'rss_after',pg_temp.rh_rss());
  FOR r IN SELECT p.oid, p.proname, p.oid::regprocedure::text nm, coalesce(p.proacl::text,'NULL') a FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.proname IN ('claim_ai_jobs','claim_ai_jobs_by_kind','existing_rss_backfill_candidate_v1','claim_person_openai_escalation_pairs','skip_blocked_podcast_feed_v1','skip_foreign_episode_ingest_v1','guard_new_hungarian_accept_v1') LOOP
@@ -363,9 +363,9 @@ BEGIN
  res := res || jsonb_build_object('e9_plain_update_of_existing_rejected_episode_rows',n,'epn_nonacc_now',(SELECT count(*) FROM public.episodes e WHERE e.podcast_id IN (SELECT id FROM public.podcasts WHERE language_decision IN ('reject_foreign','confirmed_foreign','reject_non_hungarian'))));
 
  -- f) queue admission
- FOR k IN SELECT unnest(ARRAY['rh14_probe','rh14_probe2']) LOOP
+ FOR kk IN SELECT unnest(ARRAY['rh14_probe','rh14_probe2']) LOOP
    INSERT INTO public.ai_enrichment_jobs(kind,target_type,target_id,priority,input_hash)
-   SELECT k,v.tt,v.tid,2147480000,'rh14' FROM (VALUES ('episode',ep_r1),('episode',ep_r2),('episode',ep_r3),('episode',ep_src),('episode',ep_u2),('episode',gen_random_uuid()),('podcast',rej1),('podcast',rej2),('podcast',rej3),('podcast',acc),('podcast',unc2),('podcast',gen_random_uuid()),('other',acc)) v(tt,tid);
+   SELECT kk,v.tt,v.tid,2147480000,'rh14' FROM (VALUES ('episode',ep_r1),('episode',ep_r2),('episode',ep_r3),('episode',ep_src),('episode',ep_u2),('episode',gen_random_uuid()),('podcast',rej1),('podcast',rej2),('podcast',rej3),('podcast',acc),('podcast',unc2),('podcast',gen_random_uuid()),('other',acc)) v(tt,tid);
  END LOOP;
  exp := ARRAY(SELECT x FROM unnest(ARRAY[ep_src,ep_u2,acc,unc2,acc]) x ORDER BY x);
  got := ARRAY(SELECT j.target_id FROM public.claim_ai_jobs_by_kind('rh14_probe',50,60) j ORDER BY j.target_id);
