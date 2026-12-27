@@ -92,6 +92,16 @@ BEGIN
     IF cnt<>q.n THEN RAISE EXCEPTION 'delete count drift %',q.table_name; END IF;
     INSERT INTO purge_report VALUES(q.table_name,cnt);
   END LOOP;
+  -- All direct relation keys must now be absent. Foreign-only content cannot linger
+  -- as an orphan, including unexpected SET NULL/cascade behavior on known tables.
+  FOR q IN SELECT table_name,column_name,data_type FROM information_schema.columns c
+    JOIN information_schema.tables t USING(table_schema,table_name)
+    WHERE c.table_schema='public' AND t.table_type='BASE TABLE' AND c.column_name IN ('podcast_id','target_id','known_podcast_id','canonical_podcast_id','alias_podcast_id','from_podcast_id','to_podcast_id')
+    AND c.data_type IN ('uuid','text','character varying') ORDER BY table_name,column_name
+  LOOP
+    EXECUTE format('SELECT count(*) FROM public.%I WHERE %I=$1::%s',q.table_name,q.column_name,CASE q.data_type WHEN 'uuid' THEN 'uuid' ELSE 'text' END) INTO cnt USING scope_id::text;
+    IF cnt<>0 THEN RAISE EXCEPTION 'post-delete orphan %.%',q.table_name,q.column_name; END IF;
+  END LOOP;
   INSERT INTO public.podcast_language_cleanup_log(podcast_id,title,rss_url,deletion_reason,deleted_related_episode_count,evidence)
   VALUES(scope_id,NULL,scope_feed,'owner_confirmed_foreign:exact_identity_blocked',0,'{"decision":"reject_foreign"}');
   -- Test all three actual INSERT entrypoint triggers; new show IDs should not be created.
