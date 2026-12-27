@@ -899,6 +899,321 @@ export const REVIEWED_PERSON_PROFILES: readonly ReviewedPersonProfile[] = [
     }
   ]
 },
+{
+  "personId": "7664bc0d-1a75-4bfa-9317-b16a45b9a58c",
+  "slug": "stelbaczky-tibor",
+  "name": "Stelbaczky Tibor",
+  "anchorEpisodeId": "ace8f0c4-ea20-45b5-a397-8163db8b1cdf",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "diplomata, energiapolitikai szakértő",
+  "description": "Stelbaczky Tibor magyar diplomata; 2024-ben az EU Külügyi Szolgálatának energiadiplomáciai főtanácsadója, az Európa Pont 2025-ös vendége.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A 2024. szeptemberi Budapest Energy and Security Talks előadói névsorában Stelbaczky Tibor az Európai Külügyi Szolgálat energiadiplomáciai főtanácsadójaként szerepelt. A bemutatás szerint korábban Magyarország brüsszeli állandó EU-képviseletén dolgozott, többek között annak vezetőjeként.",
+      "sourceLabel": "Budapest Energy and Security Talks – előadói bemutatás",
+      "sourceUrl": "https://bestalks.eib.hu/speakers-2024",
+      "sourceDate": "2024-09"
+    }
+  ]
+},
+{
+  "personId": "b6ba08b6-1791-4677-854f-4aaf1a6ae21c",
+  "slug": "hesz-mate",
+  "name": "Hesz Máté",
+  "anchorEpisodeId": "cef1c102-e198-4086-a777-83ee5c88cdb1",
+  "anchorRole": "mention",
+  "anchorMentionType": "mentioned",
+  "label": "egykori válogatott vízilabdázó",
+  "description": "Hesz Máté egykori válogatott vízilabdázó, sportvezető és a Magyar Vízilabda Szövetség korábbi főtitkára.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A békéscsabai vízilabdaklub 2019. január 3-án jelentette be, hogy Hesz Máté lett a szakmai igazgatója. A klub pályafutás-összefoglalója szerint korábban utánpótlás-világbajnoki címet szerzett, később több élvonalbeli csapatban játszott, majd a Magyar Vízilabda Szövetségnél vállalt vezetői feladatokat.",
+      "sourceLabel": "Csabai Csirkefogók VK – klubközlemény",
+      "sourceUrl": "https://csabapolo.hu/site/hesz-mate-kozremukodesevel-sokat-fejlodhet-a-szakmai-munka-klubunkban/",
+      "sourceDate": "2019-01-03"
+    }
+  ]
+},
+{
+  "personId": "ad6e0b4e-ed7f-4bb8-8134-f6ab6e7eec39",
+  "slug": "kanya-kata",
+  "name": "Kánya Kata",
+  "anchorEpisodeId": "c7fc17e1-69c9-4539-bfe5-5bee2dfe1ec1",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "színésznő, műsorvezető, párkapcsolati tanácsadó",
+  "description": "Kánya Kata egykori színésznő és műsorvezető, társkeresési tanácsadással foglalkozik. Podcastokban a párkeresés és a kapcsolatok kérdéseiről beszél.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Szimpatika 2014 októberében készült interjújában Kánya Kata a színpadi pályáról a rádiós és televíziós műsorvezetésre való áttéréséről, beszélgetős műsorairól, valamint társkereső vállalkozásának kialakulásáról mesélt.",
+      "sourceLabel": "Szimpatika – pályaképinterjú",
+      "sourceUrl": "https://szimpatika.hu/mindent_meg_kell_tenni_hogy_tarsat_talaljunk",
+      "sourceDate": "2014-10"
+    }
+  ]
+},
+{
+  "personId": "f9c6346c-e396-4c0c-9d66-80b0c4700cef",
+  "slug": "mikucza-zsolt",
+  "name": "Mikucza Zsolt",
+  "anchorEpisodeId": "4dd805cb-557d-4382-84c2-25ae0d5263d2",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "horgászati és természetvédelmi szakember",
+  "description": "Mikucza Zsolt a Leveleki-víztározóhoz kapcsolódó természetvédelmi múzeum kezdeményezője; a Rókamájban horgászatról és múzeumépítésről beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A SZON 2025. augusztusi riportja Mikucza Zsoltot a Hidvégi Béla Leveleki Horgász-Vadász Természetvédelmi Múzeum kezdeményezőjeként mutatta be. A gyűjtemény bővítéséről és a horgászattal, illetve vadászattal kapcsolatos tárgyak megőrzéséről is nyilatkozott.",
+      "sourceLabel": "SZON – múzeumi riport",
+      "sourceUrl": "https://www.szon.hu/helyi-eletstilus/2025/08/szuletesnap-a-muzeumban-az-ikonikus-vadasszal",
+      "sourceDate": "2025-08"
+    }
+  ]
+},
+{
+  "personId": "9fb84db5-4aba-45ea-bff5-cccd850e4b18",
+  "slug": "dario-amodei",
+  "name": "Dario Amodei",
+  "anchorEpisodeId": "1878b9d2-9594-4e13-9963-298df40c3086",
+  "anchorRole": "subject",
+  "anchorMentionType": "subject",
+  "label": "MI-kutató, az Anthropic társalapítója",
+  "description": "Dario Amodei mesterségesintelligencia-kutató, az Anthropic társalapítója és vezérigazgatója. Magyar podcastokban az MI-fejlesztés kapcsán említik.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az Anthropic 2026. október 26-i tőkepiaci beadványa szerint Dario Amodei 2021 januárjától a vállalat társalapítója és vezérigazgatója. Az Anthropic előtt az OpenAI kutatási vezetésében és a Google Brain kutatócsoportjában dolgozott.",
+      "sourceLabel": "SEC – Anthropic S-1 beadvány",
+      "sourceUrl": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026067168/anthropicpbc-sx1.htm",
+      "sourceDate": "2026-10-26"
+    }
+  ]
+},
+{
+  "personId": "f6f26316-afa3-46b4-89a2-896d49e657b5",
+  "slug": "mohai-gabor",
+  "name": "Mohai Gábor",
+  "anchorEpisodeId": "7f81a4c2-956f-48b4-92e8-b63c1a2d1c67",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "bemondó, előadóművész",
+  "description": "Mohai Gábor Táncsics Mihály- és Kazinczy-díjas bemondó, rádiós és televíziós műsorvezető, előadóművész.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Kazinczy-díj Alapítvány 2012-es méltatása szerint Mohai Gábor 1974 és 1978 között a debreceni Csokonai Színházban játszott, majd a Magyar Rádiónál, később a Magyar Televízióban dolgozott bemondóként. A rádiós és televíziós munka mellett irodalmi esteket is rendezett.",
+      "sourceLabel": "Kazinczy-díj Alapítvány – 2012-es laudáció",
+      "sourceUrl": "https://kazinczy-alapitvany.hu/kazinczy-dij/kazinczy-dij-laudaciok-2012/",
+      "sourceDate": "2012-04"
+    },
+    {
+      "text": "Az nlc 2024. január 24-i cikke az előző évben Táncsics Mihály-díjjal elismert műsorvezetőként mutatta be Mohai Gábort, aki a rádiózás mellett verses előadásokkal is foglalkozott.",
+      "sourceLabel": "nlc – pályakép",
+      "sourceUrl": "https://nlc.hu/tv_sztarok/20240124/emlekszel-ra-friss-fotok-a-legendas-bemondorol-mohai-gaborrol/",
+      "sourceDate": "2024-01-24"
+    }
+  ]
+},
+{
+  "personId": "b9b83a38-ceea-4976-bb5e-9b58248b2368",
+  "slug": "kovesdi-zsofia",
+  "name": "Kövesdi Zsófia",
+  "anchorEpisodeId": "4acbf6e0-513f-4c66-9725-83ff665cd76d",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "borász",
+  "description": "Kövesdi Zsófia a villányi Jammertal Borbirtok vezető borásza. A Szellem a palackból és az Alapvetés podcast vendégeként borászatról beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A MédiaKlikk 2024. július 1-i adása a villányi Jammertal főborászaként mutatta be Kövesdi Zsófiát, aki korábban több európai és tengerentúli borvidéken szerzett tapasztalatot.",
+      "sourceLabel": "MédiaKlikk – Borhölgyeink interjú",
+      "sourceUrl": "https://mediaklikk.hu/podcast/szellem-a-palackbol/cikk/2024/07/01/borholgyeink-kovesdi-zsofia-jammertal-birtok-villany-szellem-a-palackbol-podcast-173-resz/",
+      "sourceDate": "2024-07-01"
+    },
+    {
+      "text": "A Portfolio 2026. február 19-i Alapvetés-adásában a borpiaci fogyasztói szokások változását, a termelési környezet kihívásait és a 2025-ös szüret tapasztalatait értékelte.",
+      "sourceLabel": "Portfolio – Alapvetés interjú",
+      "sourceUrl": "https://www.portfolio.hu/podcast/20260219/valtozas-kell-a-magyar-bornak-kerdes-lesz-e-aki-megveszi-10-ev-mulva-819060",
+      "sourceDate": "2026-02-19"
+    }
+  ]
+},
+{
+  "personId": "197c1add-a700-4640-a26e-7492c19c5a79",
+  "slug": "congo-ashanti-roy",
+  "name": "Congo Ashanti Roy",
+  "anchorEpisodeId": "3ec056ed-efbe-4b9e-893c-587422aacd6a",
+  "anchorRole": "mention",
+  "anchorMentionType": "mentioned",
+  "label": "jamaicai reggaeénekes",
+  "description": "Congo Ashanti Roy (Roy Johnson) jamaicai reggaeénekes, a The Congos tagjaként vált ismertté. Felvétele a Tilos Rádió RootStation tracklistáján szerepel.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Cosmopolite koncerthelyszín 2006. októberi előadói ismertetője Roy Johnsonként azonosítja Congo Ashanti Royt. A The Congos énekeseként Cedric Mytonnal és Lee Perry producerrel dolgozott, később önálló előadóként és dubzenei együttműködésekben is szerepelt.",
+      "sourceLabel": "Cosmopolite – a The Congos koncertismertetője",
+      "sourceUrl": "https://cosmopolite.no/en/program/belleville/2006/october/congos",
+      "sourceDate": "2006-10"
+    }
+  ]
+},
+{
+  "personId": "cb0e3c07-c04e-4a25-b54e-470c0c1f6def",
+  "slug": "borsos-attila",
+  "name": "Borsos Attila",
+  "anchorEpisodeId": "dc0c58f7-8104-4bcd-bcd2-b75365a85ca6",
+  "anchorRole": "participant",
+  "anchorMentionType": "host",
+  "label": "egykori válogatott kézilabdázó, szakkommentátor",
+  "description": "Borsos Attila korábbi válogatott kézilabdázó, a SportTV szakértője; a Kézivezérlés 2020-as adásaiban Ágai Kis Andrással elemzi a sportágat.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A 24.hu és a SportTV Kézivezérlés című podcastjának 2020. április 1-i műsorismertetője Borsos Attilát 182-szeres korábbi válogatottként és a SportTV szakértőjeként mutatta be. Játékosként Tatabányán és több francia együttesben is szerepelt.",
+      "sourceLabel": "24.hu – Kézivezérlés adásismertető",
+      "sourceUrl": "https://24.hu/sport/2020/04/01/podcast-kezivezerles-egy-felido-a-penz-korul/",
+      "sourceDate": "2020-04-01"
+    }
+  ]
+},
+{
+  "personId": "bdefed71-4f63-4d2b-a978-64a4dacc9fe8",
+  "slug": "e-szabo-marta",
+  "name": "É. Szabó Márta",
+  "anchorEpisodeId": "7b3b612c-d820-47a6-b30d-87c191b99ea4",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "televíziós szerkesztő, kulturális szervező",
+  "description": "É. Szabó Márta televíziós szerkesztő, a Cimbora műsor alapítója. A CSEVEJ adásában a gyermekirodalomról és kulturális programokról beszélgetett.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A VEOL 2024. július 6-i interjújában É. Szabó Márta a Cimbora televíziós műsor balatonalmádi táborainak emlékeit idézte fel, valamint a Klassz a pARTon fesztivál és a gyermekeknek szóló kulturális programok terveit ismertette.",
+      "sourceLabel": "VEOL – kulturális interjú",
+      "sourceUrl": "https://www.veol.hu/helyi-kultura/2024/07/klassz-a-parton-iden-ujra",
+      "sourceDate": "2024-07-06"
+    },
+    {
+      "text": "Az Országos Széchényi Könyvtár 2025. februári CSEVEJ 35. adása a Cimbora alapítójaként mutatta be. Az interaktív irodalmi programok és az értékes gyerekkultúra közvetítése álltak a beszélgetés középpontjában.",
+      "sourceLabel": "OSZK – CSEVEJ 35 műsorismertető",
+      "sourceUrl": "https://www.youtube.com/watch?v=gt8h_OaXyjc",
+      "sourceDate": "2025-02-15"
+    }
+  ]
+},
+{
+  "personId": "68bd0f2a-637b-49c3-bcb7-087518a41045",
+  "slug": "dr-tretter-olga",
+  "name": "dr. Tretter Olga",
+  "anchorEpisodeId": "bdd72aae-e723-49ac-a7d7-f5ef51c2b2d5",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "kisállat-fogászattal foglalkozó állatorvos",
+  "description": "Dr. Tretter Olga kisállat-fogászattal és szájsebészettel foglalkozó állatorvos. A Petcastban a kutyák és macskák fogászati ellátásáról beszél.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A 2025. novemberi Praxismenedzsment Konferencia előadói bemutatása szerint Tretter Olga 2010-ben szerzett állatorvosi diplomát, majd több év külföldi munka után a kisállat-fogászatra és szájsebészetre összpontosított. Klinikai munkája mellett szakmai oktatással is foglalkozik.",
+      "sourceLabel": "Praxismenedzsment Konferencia – szakmai bemutatás",
+      "sourceUrl": "https://pmkonferencia.hu/pmk-eloado-2025/dr-tretter-olga",
+      "sourceDate": "2025-11"
+    }
+  ]
+},
+{
+  "personId": "17877990-fe23-4635-8fc8-a35d2d7c438d",
+  "slug": "lassu-henrik",
+  "name": "Lassu Henrik",
+  "anchorEpisodeId": "29b6f49c-6534-4cbb-8765-5dfb275a7dae",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "marketinges vállalkozó",
+  "description": "Lassu Henrik online marketinggel és vállalkozásépítéssel foglalkozik. A Codecast 2024-es interjújában az értékesítés marketingoldalát járta körül.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Corvinus University Business Club 2020. szeptemberi Workshop Week rendezvényén a Blue Cactus Media alapítójaként mutatták be Lassú Henriket. Az előadásában saját vállalkozása építésének tapasztalatairól és az online marketing szerepéről beszélt.",
+      "sourceLabel": "University Business Club Corvinus – rendezvénybeszámoló",
+      "sourceUrl": "https://universitybusinessclubcorvinus.hu/2020/egy-sikeres-het-margojara-workshop-week-es-a-pandemia/",
+      "sourceDate": "2020-10-09"
+    }
+  ]
+},
+{
+  "personId": "7ec78693-5b39-45cc-aad7-0f26191f24b1",
+  "slug": "szabina-toman",
+  "name": "Tomán Szabina",
+  "anchorEpisodeId": "75310074-e9c7-4a7a-9d7e-2543f0aaa042",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "vállalkozó",
+  "description": "Tomán Szabina korábbi modell, a Toman Lifestyle alapítója. Podcastokban a vállalkozásépítésről, vezetői tapasztalatairól és életmódpiaci munkájáról beszél.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Tomán Szabina a VAOL 2025. áprilisi interjújában több mint egy évtizedes márkaépítési tapasztalatáról mesélt; kitért arra is, hogyan változtak vezetői döntései és miként alkalmazkodott a gazdasági környezet változásaihoz.",
+      "sourceLabel": "VAOL – 2025-ös vállalkozói interjú",
+      "sourceUrl": "https://www.vaol.hu/helyi-bulvar-celeb/2025/04/toman-szabina-interju-karrier",
+      "sourceDate": "2025-04"
+    }
+  ]
+},
+{
+  "personId": "69bba7ec-0049-4806-8f9f-c996f5acf5a5",
+  "slug": "deak-rebeka",
+  "name": "Deák Rebeka",
+  "anchorEpisodeId": "ff303d11-ddc6-48cf-9dc2-d936a310d350",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "énekesnő, sminkes (Deák Becca)",
+  "description": "Deák Rebeka, művésznevén Deák Becca, énekesnő és sminkes. A Hangsúly podcastban a sminkes és zenei pályájáról mesélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Az RTL Reggeli 2022. március 2-i interjúja már a sminkes munkája mellett zenei pályáját is bemutatta: Deák Becca ekkor új klipjéről beszélt.",
+      "sourceLabel": "RTL Reggeli – zenei pályakezdés",
+      "sourceUrl": "https://rtl.hu/reggeli/2022/03/02/rebecca-deak-sminkes-enekes-uj-dal",
+      "sourceDate": "2022-03-02"
+    },
+    {
+      "text": "A Hangsúly podcast 2025. április 10-i adásában Deák Rebekaként és Beccaként mutatták be. A beszélgetésben a sminkes munkáról, az énekléshez vezető szakmai útról és a pályakezdés tapasztalatairól beszélt.",
+      "sourceLabel": "Hangsúly – eredeti műsorismertető",
+      "sourceUrl": "https://www.youtube.com/watch?v=HaXrz9otyBU",
+      "sourceDate": "2025-04-10"
+    }
+  ]
+},
+{
+  "personId": "4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4",
+  "slug": "dr-csernus-imre",
+  "name": "Dr. Csernus Imre",
+  "anchorEpisodeId": "0a1a2d24-6e5b-411d-9058-68e6214a98e8",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "pszichiáter, szerző",
+  "description": "Dr. Csernus Imre pszichiáter, ismeretterjesztő könyvek szerzője. A 2024-es A magyar című kötet kapcsán több podcastban megszólalt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "Csernus Imre A magyar című 2024 júniusában megjelent kötetében a nemzeti önkép, a felelősségvállalás és a mindennapi viselkedés összefüggéseit járja körül. A kiadói ismertető szerint a könyv az egyéni döntések és változtatás lehetőségéről is szól.",
+      "sourceLabel": "Jaffa Kiadó – A magyar könyvismertető",
+      "sourceUrl": "https://jaffa.hu/csernus-a-magyar",
+      "sourceDate": "2024-06"
+    },
+    {
+      "text": "A Klubrádió 2024. március 23-i Klubdélelőtt-adásának ismertetője pszichiáterként mutatta be Csernus Imrét, és nyilvános előadásait is kiemelte.",
+      "sourceLabel": "Klubrádió – Klubdélelőtt",
+      "sourceUrl": "https://www.youtube.com/watch?v=whwtEcdDaWk",
+      "sourceDate": "2024-03-23"
+    }
+  ]
+}
 ];
 
 type ProfilePerson = {
