@@ -6,7 +6,7 @@ import { packet, buildRequest, estimateBoth, MAX_CANDIDATES, POLICY } from './le
 export const GRANT_ID='openai_legacy_classification_review_2026_12_27';
 export const GRANT_PROVIDER='openai_legacy_classification_review';
 const hash=v=>createHash('sha256').update(v).digest('hex');
-export function makeManifest(rows,{maxUsd,maxPackets=1403}={}) {
+export function makeManifest(rows,{maxUsd,maxPackets=1403,pricing=null}={}) {
   if(!Array.isArray(rows)||!Number.isFinite(maxUsd)||maxUsd<=0||!Number.isInteger(maxPackets)||maxPackets<1||maxPackets>2000)throw Error('Explicit budget and bounded input required');
   const prepared=[], deferred=[], allIds=new Set(), allEpisodes=new Set();
   let projected=0;
@@ -23,7 +23,7 @@ export function makeManifest(rows,{maxUsd,maxPackets=1403}={}) {
       const group=eligible.slice(i,i+MAX_CANDIDATES);
       const p=packet({...row,candidates:group});
       if(p.status!=='review_only'){deferred.push({episode_id:row.episode_id,ids:group.map(c=>c.id),reason:p.status});continue;}
-      const amount=estimateBoth(p);
+      const amount=estimateBoth(p,pricing?.rates);
       if(prepared.length>=maxPackets||projected+amount>maxUsd){deferred.push({episode_id:row.episode_id,ids:group.map(c=>c.id),reason:'cap'});continue;}
       prepared.push(p);projected+=amount;
     }
@@ -31,7 +31,7 @@ export function makeManifest(rows,{maxUsd,maxPackets=1403}={}) {
   const lines=pass=>prepared.map(p=>JSON.stringify(buildRequest(p,pass))).join('\n')+(prepared.length?'\n':'');
   const primary=lines('primary'), independent=lines('independent');
   if(new Set(prepared.flatMap(p=>p.candidates.map(c=>c.id))).size!==prepared.flatMap(p=>p.candidates).length)throw Error('duplicate prepared candidate');
-  const manifest={policy:POLICY,grant_id:GRANT_ID,provider:GRANT_PROVIDER,lane:'legacy',review_only:true,
+  const manifest={policy:POLICY,grant_id:GRANT_ID,provider:GRANT_PROVIDER,lane:'legacy',review_only:true,pricing,pricing_sha256:pricing?hash(JSON.stringify(pricing)):null,
     primary_sha256:hash(primary),independent_sha256:hash(independent),packet_count:prepared.length,
     candidate_count:prepared.flatMap(p=>p.candidates).length,protected_count:[...rows].flatMap(x=>x.candidates||[]).filter(c=>c.protected!==false).length,
     reservation_usd:Math.ceil(projected*1e6)/1e6,cap_usd:maxUsd,
@@ -52,9 +52,9 @@ export function assertReservation(m,grant,{now=new Date(),outsideReserved=0}={})
   return true; // Preflight only; central transactional reservation RPC is still mandatory.
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  const [input,dir,cap]=process.argv.slice(2);
-  if(!input||!dir||!cap)throw Error('usage: node scripts/classification-person-review-manifest.mjs packet-export.json NEW_DIR cap-usd');
-  const raw=JSON.parse(readFileSync(input,'utf8')); const result=makeManifest(Array.isArray(raw)?raw:raw.rows,{maxUsd:Number(cap)});
+  const [input,dir,cap,pricingPath]=process.argv.slice(2);
+  if(!input||!dir||!cap)throw Error('usage: node scripts/classification-person-review-manifest.mjs packet-export.json NEW_DIR cap-usd [verified-pricing.json]');
+  const raw=JSON.parse(readFileSync(input,'utf8')); const result=makeManifest(Array.isArray(raw)?raw:raw.rows,{maxUsd:Number(cap),pricing:pricingPath?JSON.parse(readFileSync(pricingPath,'utf8')):null});
   mkdirSync(dir,{mode:0o700}); // refuse overwriting an existing workdir
   for(const [name,value] of [['manifest.json',JSON.stringify(result.manifest,null,2)],['primary.jsonl',result.primary],['independent.jsonl',result.independent]])writeFileSync(dir+'/'+name,value,{flag:'wx',mode:0o600});
   console.log(JSON.stringify({ref:result.manifest.ref,candidates:result.manifest.candidate_count,packets:result.manifest.packet_count,reservation_usd:result.manifest.reservation_usd,protected:result.manifest.protected_count,deferred:result.manifest.deferred.length,submitted:false}));
