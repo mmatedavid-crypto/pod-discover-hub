@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
       const cap = Math.max(5, Math.min(100, Number(body.episode_cap) || 50));
       const { data: pods } = await admin.from("podcasts")
         .select("id, title, slug, rss_url, publisher_feed_url, feed_reconciliation, rss_status, image_url, language, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
-        .in("id", targetIds).not("crawl_state", "in", "(dead,quarantined)");
+        .in("id", targetIds).or("language_decision.is.null,language_decision.neq.reject_foreign").not("crawl_state", "in", "(dead,quarantined)");
       const out: any[] = [];
       const started = Date.now();
       await processPool((pods || []).filter((p: any) => !!p.rss_url), 4, async (p: any) => {
@@ -90,6 +90,7 @@ Deno.serve(async (req) => {
       .from("podcasts")
       .select("id, title, slug, rss_url, publisher_feed_url, feed_reconciliation, rss_status, image_url, podiverzum_rank, last_fetched_at, full_backfill_completed_at, crawl_state, refresh_interval_minutes, last_etag, last_modified, consecutive_failure_count, next_fetch_at")
       .in("crawl_state", ["full_backfilled", "incremental_refresh"])
+      .or("language_decision.is.null,language_decision.neq.reject_foreign")
       .is("next_fetch_at", null)
       .not("last_fetched_at", "is", null)
       .lte("last_fetched_at", staleCutoff)
@@ -109,6 +110,7 @@ Deno.serve(async (req) => {
       // `not_checked` rows with a passed backoff and shows still waiting for a deep backfill were
       // never picked by either lane (2026-11-14: 6 active shows frozen since October).
       .in("crawl_state", ["full_backfilled", "incremental_refresh", "full_backfill_pending"])
+      .or("language_decision.is.null,language_decision.neq.reject_foreign")
       .in("rss_status", ["failed", "not_checked"])
       .lte("next_fetch_at", new Date().toISOString())
       .order("next_fetch_at", { ascending: true })
@@ -154,6 +156,7 @@ Deno.serve(async (req) => {
         .from("podcasts")
         .select("id", { count: "exact", head: true })
         .in("crawl_state", ["full_backfilled", "incremental_refresh"])
+      .or("language_decision.is.null,language_decision.neq.reject_foreign")
         .is("next_fetch_at", null)
         .not("last_fetched_at", "is", null)
         .lte("last_fetched_at", staleCutoff);
