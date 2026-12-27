@@ -97,3 +97,15 @@ USING (EXISTS(SELECT 1 FROM public.podcasts p WHERE p.id=episodes.podcast_id AND
 CREATE POLICY catalogue_hu_cards_select_v1 ON public.episode_cards AS RESTRICTIVE FOR SELECT TO anon,authenticated
 USING (EXISTS(SELECT 1 FROM public.podcasts p WHERE p.id=episode_cards.podcast_id AND p.is_hungarian AND p.language_decision='accept_hungarian')
  OR public.has_role(auth.uid(),'admin'::public.app_role));
+
+-- Security-definer views bypass table RLS: answer snippets need the same live parent gate.
+CREATE OR REPLACE VIEW public.episode_answers_public AS
+SELECT a.id,a.episode_id,a.anchor,a."position",a.question,a.answer,a.speaker,a.start_sec,a.end_sec,
+ a.timestamp_status,a.youtube_video_id,a.sensitive_domain,a.content_version,p.pilot_group
+FROM public.episode_answers a
+JOIN public.episode_answer_pilot p ON p.episode_id=a.episode_id AND p.pilot_group='treatment'
+JOIN public.app_settings s ON s.key='episode_answers_pilot'
+WHERE a.status='published' AND a.content_version=COALESCE(s.value->>'content_version','qa-v1')
+ AND COALESCE((s.value->>'enabled')::boolean,false)
+ AND EXISTS(SELECT 1 FROM public.episodes e JOIN public.podcasts sh ON sh.id=e.podcast_id
+   WHERE e.id=a.episode_id AND sh.is_hungarian AND sh.language_decision='accept_hungarian');
