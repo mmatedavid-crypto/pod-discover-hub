@@ -19,7 +19,7 @@ import { parseRssChapters } from "./rss-chapters.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
 import { getReviewedPersonProfile } from "../_shared/reviewed-person-profiles.ts";
-import { formatPersonPage, isVerifiedAuthorLink } from "../_shared/person-page-copy.ts";
+import { formatPersonPage, personEpisodeRoleLabel, personRelatedListHeading } from "../_shared/person-page-copy.ts";
 import { categoryHeading, categoryIntro, categoryMetaDescription, categoryTitle } from "../_shared/category-copy.ts";
 import { CATEGORY_HUB_INTRO, DISCOVERY_LINKS, HOME_DESCRIPTION, HOME_INTRO, discoveryCategories } from "../_shared/discovery-navigation.ts";
 import { hetiLookupWindow, hetiSlug, isLiveHetiPost, isoWeek, parseHetiSlug, resolveHetiSlug } from "../_shared/heti-editorial.ts";
@@ -1697,9 +1697,7 @@ async function buildPerson(
   const eps = pageRows
     .map((r) => ({
       id: r.id, title: r.title, display_title: r.display_title, slug: r.slug,
-      published_at: r.published_at, ai_summary: r.ai_summary, mention_role: r.role_type,
-      // Same rule as the visitor page: verified authorship is labelled "Szerző".
-      author: isVerifiedAuthorLink(r),
+      published_at: r.published_at, ai_summary: r.ai_summary, role_type: r.role_type, mention_type: r.mention_type, verified: r.verified,
       podcast: { title: r.podcast_title, display_title: r.podcast_display_title, slug: r.podcast_slug, image_url: r.podcast_image_url },
     }))
     .filter((e) => e.slug && e.podcast.slug)
@@ -1742,12 +1740,9 @@ async function buildPerson(
   const trustedIdentity = hasTrustedPersonIdentity(person);
   const safeImage = safePersonImageForPrerender(person);
   const epCount = totalEpisodes;
-  // Only verified authorship: the works are heard, never "X hallható" / guest / host.
-  const onlyAuthorWorks = eps.length > 0 && eps.every((e) => e.author);
-  const relation = onlyAuthorWorks ? "művei hallhatók"
-    : !historicalWithoutEvidence && eps.some((e) => e.mention_role === "participant")
-    ? "hallható"
-    : "kapcsolódik";
+  const historical = Boolean(person.is_deceased || person.is_historical || person.persona === "historical" || person.date_of_death || person.is_living === false);
+  const episodesHeading = personRelatedListHeading(person.name, eps, "episodes", historical);
+  const showsHeading = personRelatedListHeading(person.name, eps, "shows", historical);
   const desc = copy.description;
   const reviewedProfileHtml = copy.reviewedProfile
     ? `<section aria-label="Forrásolt bemutatás"><h2>Ki ő?</h2>${copy.reviewedProfile.claims.map(claim =>
@@ -1765,7 +1760,7 @@ async function buildPerson(
     const u = `${SITE}/podcast/${e.podcast.slug}/${e.slug}`;
     const s = truncate(stripHtml(e.ai_summary), 220);
     const d = huDate(e.published_at);
-    return `<li><a href="${u}"><strong>${esc(e.display_title || e.title)}</strong></a> — <em>${esc(e.podcast.display_title || e.podcast.title)}</em>${d ? ` (${d})` : ""}${e.author ? " — <strong>Szerző</strong>" : ""}${s ? `<p>${esc(s)}</p>` : ""}</li>`;
+    return `<li><a href="${u}"><strong>${esc(e.display_title || e.title)}</strong></a> — <em>${esc(e.podcast.display_title || e.podcast.title)}</em>${d ? ` (${d})` : ""} — <strong>${esc(personEpisodeRoleLabel(e, historical))}</strong>${s ? `<p>${esc(s)}</p>` : ""}</li>`;
   }).join("");
 
   // Shows this person appears in → person page links down to show pages.
@@ -1779,7 +1774,7 @@ async function buildPerson(
   }
   const topShows = [...showsMap.values()].sort((a, b) => b.count - a.count).slice(0, 12);
   const showsHtml = topShows.length
-    ? `<section><h2>Műsorok, amelyekben ${esc(person.name)} ${esc(relation)}</h2><ul>${topShows
+    ? `<section><h2>${esc(showsHeading)}</h2><ul>${topShows
         .map((sh) => `<li><a href="${SITE}/podcast/${esc(sh.slug)}"><strong>${esc(sh.name)}</strong></a> — ${sh.count} kapcsolódó epizód</li>`)
         .join("")}</ul></section>`
     : "";
@@ -1858,7 +1853,7 @@ async function buildPerson(
       noindex: noindex || emptyThin,
       bodyHtml: `<header><h1>${esc(person.name)}</h1>${person.disambiguation_label ? `<p>${esc(person.disambiguation_label)}</p>` : ""}<p>${esc(copy.intro)}</p>${bio ? `<p>${esc(truncate(bio, 600))}</p>` : ""}</header>
 <main>${reviewedProfileHtml}${person.id === "67e078d8-a704-4236-bfac-201923b15ae8" && person.is_indexable !== false ? `<section><h2>Kapcsolódó aktuális hírek</h2><p>Ruff Bálinttal kapcsolatos hírek partnerünk, a <a href="https://hirekx.hu/tag/ruff-balint">HIREKX.hu</a> hírgyűjtő oldalán.</p></section>` : ""}${eps.length
-  ? `<h2>Epizódok, amelyekben ${esc(person.name)} ${esc(relation)}</h2><p>${totalEpisodes} ellenőrzött vagy megbízható epizód${totalEpisodes > eps.length ? `, ebből a ${eps.length} legrelevánsabb` : ""}.</p><ul>${html}</ul>`
+  ? `<h2>${esc(episodesHeading)}</h2><p>${totalEpisodes} ellenőrzött vagy megbízható epizód${totalEpisodes > eps.length ? `, ebből a ${eps.length} legrelevánsabb` : ""}.</p><ul>${html}</ul>`
   : `<h2>Még nincs ellenőrzött epizód</h2><p>${esc(person.name)} nevét a katalógus ismeri, de egyetlen epizódnál sem igazolt még, hogy róla van szó — azonos nevű emberek miatt csak ellenőrzött kapcsolatot mutatunk.</p><p><a href="${SITE}/kereses?q=${encodeURIComponent(`"${person.name}"`)}" rel="nofollow">Keresés pontos névre</a></p>`}
 ${showsHtml}
 ${topicsHtml}
