@@ -1,3 +1,4 @@
+import { hasDurableHungarianDecision } from "../_shared/hu-language-reeval.ts";
 import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "../_shared/language-manual-guard.ts";
 import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 // AI-based exact language verifier for podcasts.
@@ -155,7 +156,7 @@ Deno.serve(async (req) => {
     const processOne = async (p: any) => {
       try {
         // An explicit human decision is final: no AI call, no overwrite.
-        if (hasManualLanguageDecision(p.language_evidence)) { kept++; return; }
+        if (hasManualLanguageDecision(p.language_evidence) || hasDurableHungarianDecision(p.language_decision, p.language_evidence) || p.language_decision === 'reject_foreign') { kept++; return; }
         const { data: eps } = await supabase
           .from("episodes")
           .select("title")
