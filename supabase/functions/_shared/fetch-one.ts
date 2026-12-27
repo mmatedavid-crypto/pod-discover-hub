@@ -478,17 +478,23 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     const CHUNK = 200;
     for (let i = 0; i < deduped.length; i += CHUNK) {
       const slice = deduped.slice(i, i + CHUNK);
-      const { error: upErr } = await supabase.from("episodes").upsert(slice, { onConflict: "podcast_id,slug" });
+      const { data: written, error: upErr } = await supabase.from("episodes").upsert(slice, { onConflict: "podcast_id,slug" }).select("slug");
       if (upErr) {
         await markFailure(supabase, podcast, `upsert: ${upErr.message}`, false);
         return { ok: false, error: upErr.message, new: 0, duplicates: 0, items: items.length };
       }
+      if ((written || []).length !== slice.length) return { ok:false,error:"episode_ingest_skipped",new:0,duplicates:0,items:items.length };
+    }
+
+    const currentGate=await supabase.from("podcasts").select("language_decision").eq("id",podcast.id).maybeSingle();
+    if (currentGate.error || !currentGate.data || currentGate.data.language_decision==="reject_foreign") {
+      return {ok:false,error:"language_gate_changed",new:0,duplicates:0,items:items.length};
     }
 
     // Fire per-subscriber email notifications for newly-added episodes.
     // Only runs when the podcast has opt-in flag `notify_new_episodes = true`
     // and only for slugs that were NOT previously in the DB (true new episodes).
-    if (podcast?.notify_new_episodes && newCount > 0) {
+    if (currentGate.data.language_decision === 'accept_hungarian' && podcast?.notify_new_episodes && newCount > 0) {
       try {
         const newSlugs = candidates
           .filter(({ it, slug }) => {
