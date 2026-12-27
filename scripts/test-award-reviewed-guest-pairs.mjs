@@ -20,6 +20,24 @@ for(const m of manifests){
  for(const key of ['source_hash','mention_hash','disposition_hash'])mig=mig.replaceAll(m['anchor_'+key],a[key]);
 }
 await db.exec(mig);
+// Simulate managed default ACL and real unconditional people.updated_at trigger.
+await db.exec(`CREATE ROLE readonly_codex NOINHERIT;
+ GRANT EXECUTE ON FUNCTION award_reviewed_guest_manifest_v1(),award_reviewed_guest_pair_state_v1(uuid,uuid),award_reviewed_guest_json_hash_v1(jsonb),award_reviewed_guest_refresh_counts_v1(uuid),award_reviewed_guest_pair_v1(uuid,boolean),undo_award_reviewed_guest_pair_v1(bigint,boolean) TO readonly_codex;
+ ALTER TABLE people ADD COLUMN updated_at timestamptz;
+ UPDATE people SET updated_at='2026-01-01T00:00:00Z';
+ CREATE FUNCTION tg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $fixture$BEGIN NEW.updated_at=now(); RETURN NEW; END$fixture$;
+ CREATE TRIGGER people_updated_at BEFORE UPDATE ON people FOR EACH ROW EXECUTE FUNCTION tg_set_updated_at();`);
+const hardening=await readFile(new URL('../supabase/migrations/20261227211500_award_reviewed_guest_hardening.sql',import.meta.url),'utf8');
+await db.exec(hardening);
+for(const sig of ['award_reviewed_guest_manifest_v1()','award_reviewed_guest_pair_state_v1(uuid,uuid)','award_reviewed_guest_json_hash_v1(jsonb)','award_reviewed_guest_refresh_counts_v1(uuid)','award_reviewed_guest_pair_v1(uuid,boolean)','undo_award_reviewed_guest_pair_v1(bigint,boolean)','protect_award_reviewed_guest_disposition_v1()']){
+ assert.equal((await one("select has_function_privilege('readonly_codex',$1,'EXECUTE') allowed",[sig])).allowed,false,sig+' readonly permission');
+ assert.equal((await one("select has_function_privilege('service_role',$1,'EXECUTE') allowed",[sig])).allowed,true,sig+' service permission');
+}
+await db.exec('SET ROLE readonly_codex');
+await assert.rejects(()=>db.query('select award_reviewed_guest_pair_v1($1,true)',[park]),/permission denied/);
+await db.exec('RESET ROLE');
+const personState=async()=>(await one('select to_jsonb(p) s from people p where id=$1',[ids.id])).s;
+const personBefore=await personState();
 const state=async e=>(await one('select award_reviewed_guest_pair_state_v1($1,$2) s',[ids.id,e])).s;
 const beforeP=await state(park),beforeT=await state(telex),beforeA=await state(anchor);
 assert.equal((await app(park)).outcome,'ready');assert.equal((await app(telex)).outcome,'ready');
@@ -38,6 +56,16 @@ await db.query("update person_episode_mentions set evidence=$1 where person_id=$
 const ap=await app(park,true),at=await app(telex,true);
 assert.equal(ap.outcome,'applied');assert.equal(at.outcome,'applied');assert.equal((await one('select count(*) n from person_public_episode_links_v1')).n,3);
 assert.deepEqual(await state(anchor),beforeA);
+assert.deepEqual(await personState(),personBefore,'apply must not UPDATE profile cache or updated_at');
+const appliedP=await state(park),appliedT=await state(telex);
+await db.query("update person_pair_dispositions set disposition='evidence_pending',reason_code='needs_targeted_evidence',decided_by='deterministic:pair-disposition-v5',updated_at=now() where person_id=$1 and episode_id in($2,$3)",[ids.id,park,telex]);
+assert.deepEqual(await state(park),appliedP,'automated disposition rewrite preserved exactly');
+assert.deepEqual(await state(telex),appliedT,'missing-row disposition preserved exactly');
+// A bare legacy undo flag is insufficient to change reviewed disposition.
+await db.exec("select set_config('podiverzum.reviewed_person_undo','on',false)");
+await db.query("update person_pair_dispositions set detail='{}'::jsonb where person_id=$1 and episode_id=$2",[ids.id,park]);
+await db.exec("select set_config('podiverzum.reviewed_person_undo','',false)");
+assert.deepEqual(await state(park),appliedP,'fake undo flag cannot change audit-protected state');
 assert.equal((await app(park,true)).outcome,'blocked');assert.equal((await undo(ap.audit_id)).outcome,'ready_undo');
 await db.query("update person_episode_mentions set role_reason='later review' where person_id=$1 and episode_id=$2",[ids.id,telex]);
 assert.equal((await undo(at.audit_id,true)).outcome,'after_state_changed');
@@ -47,6 +75,18 @@ assert.equal((await undo(at.audit_id,true)).outcome,'undone');assert.deepEqual(a
 assert.equal((await undo(ap.audit_id,true)).outcome,'undone');assert.deepEqual(await state(park),beforeP);
 assert.deepEqual(await state(anchor),beforeA);assert.equal((await one('select count(*) n from person_public_episode_links_v1')).n,1);
 assert.equal((await undo(ap.audit_id,true)).outcome,'not_active');
+assert.deepEqual(await personState(),personBefore,'full person row restored exactly without cache refresh');
+// Later explicit review may supersede original decision, and its after-state then prevents old undo.
+const later=await app(park,true);assert.equal(later.outcome,'applied');
+await db.query("update person_pair_dispositions set decided_by='human:later-review',disposition='decided_rejected',reason_code='later_review' where person_id=$1 and episode_id=$2",[ids.id,park]);
+assert.equal((await state(park)).disposition.decided_by,'human:later-review');
+assert.equal((await undo(later.audit_id,true)).outcome,'after_state_changed');
+await db.query("update person_pair_dispositions set reason_code='unrelated-lane-fixture' where person_id=$1 and episode_id=$2",[ids.id,anchor]);
+assert.equal((await state(anchor)).disposition.reason_code,'unrelated-lane-fixture','unrelated pair not guarded');
+// Explicit cache maintenance is different from reversible pair mutation.
+await db.query('select award_reviewed_guest_refresh_counts_v1($1)',[ids.id]);
+assert.notDeepEqual(await personState(),personBefore,'explicit cache refresh changes derived fields and timestamp');
+
 assert.equal((await one("select has_function_privilege('anon','public.award_reviewed_guest_pair_v1(uuid,boolean)','EXECUTE') allowed")).allowed,false);
 assert.equal((await one("select has_function_privilege('authenticated','public.undo_award_reviewed_guest_pair_v1(bigint,boolean)','EXECUTE') allowed")).allowed,false);
-console.log('PGlite synthetic fixture passed: two ready, old/no-row apply, three visible links, stale source/pair/homonym/lease guards, later-edit rollback refused, exact undo restores one anchor, repeat and privileges.');await db.close();
+console.log('PGlite synthetic fixture passed: two ready, old/no-row apply, three visible links, stale source/pair/homonym/lease guards, later-edit rollback refused, exact undo restores one anchor and full people row, narrow automated disposition guard, later review and readonly ACL tested.');await db.close();
