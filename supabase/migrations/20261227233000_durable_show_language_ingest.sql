@@ -64,9 +64,10 @@ BEGIN
     RETURN NEW;
   END IF;
   ev:=coalesce(NEW.language_evidence,'{}'::jsonb);
-  IF ev->'manual_correction'->>'preserve_manual_decision'='true' AND ev->'manual_correction'->>'verified_decision'='accept_hungarian' THEN RETURN NEW; END IF;
+  IF ev->'manual_correction'->>'preserve_manual_decision'='true' AND ev->'manual_correction'->>'verified_decision'='accept_hungarian' THEN NEW.is_hungarian:=true; RETURN NEW; END IF;
   IF TG_OP='UPDATE' AND auth.uid() IS NOT NULL AND public.has_role(auth.uid(),'admin'::public.app_role) THEN
     NEW.language_evidence:=ev||jsonb_build_object('manual_correction',jsonb_build_object('preserve_manual_decision',true,'verified_decision','accept_hungarian','source','signed_in_admin_review'));
+    NEW.is_hungarian:=true;
     RETURN NEW;
   END IF;
   IF ev->>'hu_words_count' ~ '^[0-9]+(\.[0-9]+)?$' THEN words:=(ev->>'hu_words_count')::numeric; END IF;
