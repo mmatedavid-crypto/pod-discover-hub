@@ -1,3 +1,5 @@
+import type { ReviewedPersonProfile } from "./reviewed-person-profiles.ts";
+
 // One public-evidence formatter for React and crawler HTML; never consumes transcripts or biographies.
 export interface PersonPageEvidence {
   title?: string | null;
@@ -18,6 +20,7 @@ export interface PersonPageCopyInput {
   identityLabel?: string | null;
   historical?: boolean;
   episodes: PersonPageEvidence[];
+  reviewedProfile?: ReviewedPersonProfile | null;
 }
 
 /**
@@ -41,6 +44,7 @@ const generic = /^(podcast|beszélgetés|interjú|élet|társadalom|kultúra|gaz
 
 export function formatPersonPage(input: PersonPageCopyInput) {
   const name = plain(input.name);
+  const reviewedProfile = input.reviewedProfile && input.reviewedProfile.personId === input.personId && input.reviewedProfile.name === input.name ? input.reviewedProfile : null;
   const rawIdentity = plain(input.identityLabel);
   const identity = !rawIdentity.includes(" ") || /^(személy|közszereplő|köz[eé]leti szereplő|nemzetközi( téma)? személy|podcast(ok)?ban (előforduló|említett) személy)$/i.test(rawIdentity) ? "" : rawIdentity;
   // Both callers pass the first 40 rows of the SAME RPC in its original order.
@@ -83,7 +87,7 @@ export function formatPersonPage(input: PersonPageCopyInput) {
     : relation === "speaker" ? "podcastmegszólalások"
     : relation === "author" ? "művei podcastokban"
     : relation === "subject" || relation === "mention" || relation === "mixed" ? "kapcsolódó podcastok" : "";
-  const specific = [...candidates, fallback].find(value => value && `${name} – ${value}`.length <= 47) || "";
+  const specific = [reviewedProfile?.label, ...candidates, fallback].find(value => value && `${name} – ${value}`.length <= 47) || "";
   // Context describes the linked programmes, never the person's expertise.
   // Keep personal names unchanged; Hungarian name suffixes cannot be guessed safely.
   // Owner-approved, identity-scoped title test; no name-based homonym override.
@@ -104,7 +108,7 @@ export function formatPersonPage(input: PersonPageCopyInput) {
       : `Ezekben az epizódokban ${name} művei hallhatók.`;
     const intro = lead;
     const description = short([identity ? `${identity.replace(/[.!?]$/, "")}.` : "", lead, input.count > 0 ? `${input.count} kapcsolódó epizód.` : ""].filter(Boolean).join(" "), 160);
-    return { title, preserveTitle, description, intro, relation, topics, shows };
+    return { title, preserveTitle, description, intro, relation, topics, shows, reviewedProfile };
   }
   else {
     const clauses: string[] = [];
@@ -152,5 +156,5 @@ export function formatPersonPage(input: PersonPageCopyInput) {
     if (room >= 20) description += ` Adás: „${short(sourceTitle, room)}”.`;
   }
   const clippedDescription = short(description, 160);
-  return { title, preserveTitle, description: clippedDescription, intro, relation, topics, shows };
+  return { title, preserveTitle, description: reviewedProfile?.description || clippedDescription, intro, relation, topics, shows, reviewedProfile };
 }
