@@ -1,5 +1,6 @@
 -- TEMPORARY rehearsal. Always ends in a deliberate exception: nothing is kept.
 SET LOCAL lock_timeout='4s';
+LOCK TABLE public.episodes, public.podcasts, public.episode_cards IN ACCESS EXCLUSIVE MODE;
 CREATE TEMP TABLE rh14(k text primary key, v jsonb) ON COMMIT DROP;
 
 CREATE FUNCTION pg_temp.rh_view() RETURNS jsonb LANGUAGE sql AS $h$
