@@ -1639,6 +1639,13 @@
       "when": 1798365108376,
       "tag": "0233_release2_editorial_extension_promo_award_rss_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 234,
+      "version": "7",
+      "when": 1798366156535,
+      "tag": "0234_promo_input_kind_runtime_fix",
+      "breakpoints": true
     }
   ]
 }

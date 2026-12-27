@@ -250,4 +250,5 @@
 
 ## Release 2 (2026-12-27, main e4caaa40)
 - [x] Six migrations applied atomically as 0233 (controls disabled, guard block), five functions deployed; committed staging suites and type-hold fixture passed in a rolled-back run.
-- [ ] `legacy_editorial_review_input_extended_v1` raises "column reference kind is ambiguous" (variable `kind` vs `ai_enrichment_jobs.kind`): extension and promo non-strict paths unusable until fixed in GitHub; promo cap/verifier/apply fixtures not yet exercised.
+- [x] Reader name clash ("kind" ambiguous, also hit the promo reader) fixed by 0234 (main 967af356); read smoke and the blocked lease/cap/verifier/dedup/apply/rollback fixtures passed in a rolled-back run 2026-12-27 10:15 UTC.
+- [ ] Promo lane stays off: provider check with the explicit expected organization returned 200 but the reported organization is not an org-* ID and does not match — owner/root to verify the account before any grant.
