@@ -104,10 +104,10 @@ Deno.test("proven accept + thin foreign sample is kept; AI-verified accept is ne
   assertEquals(ai.action, "skip");
 });
 
-Deno.test("thin title-only accept: real foreign episodes reject it, real Hungarian episodes confirm it, a tie keeps it", () => {
+Deno.test("thin title-only new feed remains uncertain until a real content sample", () => {
   const thin = runHuIngestionGate({ title: "Café Olé", rss_language: null });
   assertEquals(thin.fields.language_decision, "review_uncertain");
-  const stored = { title: "Café Olé", language: null, language_decision: "accept_hungarian", language_evidence: thin.fields.language_evidence };
+  const stored = { title: "Café Olé", language: null, language_decision: thin.fields.language_decision, language_evidence: thin.fields.language_evidence };
   const foreign = planLanguageReevaluation(stored, feed("en", EN_EPISODES, "The show about the people and the stories that will change your life and your work."));
   assertEquals(foreign.update?.language_decision, "reject_foreign");
   const hu = planLanguageReevaluation(stored, feed("", HU_EPISODES));
