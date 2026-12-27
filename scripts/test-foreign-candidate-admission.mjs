@@ -22,20 +22,20 @@ CREATE TABLE person_relevance_work(person_id uuid,episode_id uuid,claim_token uu
 CREATE TABLE person_host_rule_resolutions(person_id uuid,episode_id uuid,rule_id uuid);
 CREATE TABLE person_host_rules(id uuid,active boolean);
 CREATE FUNCTION person_judge_source(_person uuid,_episode uuid) RETURNS jsonb LANGUAGE sql AS $$SELECT jsonb_build_object('episode',_episode)$$;
-INSERT INTO podcasts VALUES ('${id(1)}','accept_hungarian'),('${id(2)}','reject_foreign'),('${id(3)}','uncertain');
+INSERT INTO podcasts VALUES ('${id(1)}','accept_hungarian'),('${id(2)}','reject_foreign'),('${id(3)}','uncertain'),('${id(5)}','confirmed_foreign'),('${id(6)}','reject_non_hungarian');
 INSERT INTO episodes SELECT ('00000000-0000-0000-0000-'||lpad((10+n)::text,12,'0'))::uuid,
- ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,repeat('source ',10),'description',false,'{}','done' FROM generate_series(1,4) n;
+ ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,repeat('source ',10),'description',false,'{}','done' FROM generate_series(1,6) n;
 INSERT INTO episode_clean_text SELECT id,'deterministic_v4',NULL,'rss',repeat('clean ',10),encode(sha256(convert_to('deterministic_v4::'||btrim(description),'UTF8')),'hex'),now()-interval '2 days',now()-interval '2 days' FROM episodes;
 INSERT INTO app_settings VALUES ('person_relevance_openai_batch_controls','{"enabled":true,"escalation_enabled":true}');
 INSERT INTO person_relevance_batch_jobs VALUES ('${id(50)}','escalation','claimed');
-INSERT INTO person_relevance_batch_items SELECT ('00000000-0000-0000-0000-'||lpad((100+n)::text,12,'0'))::uuid, '${id(80)}', ('00000000-0000-0000-0000-'||lpad((10+n)::text,12,'0'))::uuid,false,'{"ai_suggested_status":"accepted"}','needs_review',now()-interval '1 day',now()-interval '1 day','primary','applied' FROM generate_series(1,4) n;
+INSERT INTO person_relevance_batch_items SELECT ('00000000-0000-0000-0000-'||lpad((100+n)::text,12,'0'))::uuid, '${id(80)}', ('00000000-0000-0000-0000-'||lpad((10+n)::text,12,'0'))::uuid,false,'{"ai_suggested_status":"accepted"}','needs_review',now()-interval '1 day',now()-interval '1 day','primary','applied' FROM generate_series(1,6) n;
 INSERT INTO person_episode_mentions SELECT person_id,episode_id,'needs_review','person_openai_batch_v1' FROM person_relevance_batch_items;
 `);
 await db.exec(sql);
 const rows=async(q,p=[]) => (await db.query(q,p)).rows;
 test("metadata exact candidate only admits currently accepted parent; rejects foreign/uncertain/missing",async()=>{
  const q="select e.id,existing_rss_backfill_candidate_v1(e,c) allowed from episodes e join episode_clean_text c on e.id=c.episode_id order by e.id";
- assert.deepEqual((await rows(q)).map(x=>x.allowed),[true,false,false,false]);
+ assert.deepEqual((await rows(q)).map(x=>x.allowed),[true,false,false,false,false,false]);
  await db.query("update podcasts set language_decision='reject_foreign' where id=$1",[id(1)]);
  assert.equal((await rows(q))[0].allowed,false);
  await db.query("update podcasts set language_decision='accept_hungarian' where id=$1",[id(1)]);
@@ -51,7 +51,11 @@ async function resetJobs(){
   [206,"pending",null,"seo_episode","episode",11,10],
   [207,"pending",null,"seo_episode","episode",13,9],
   [208,"pending",null,"seo_episode","podcast",1,8],
-  [209,"pending",null,"seo_episode","other",999,7]
+  [209,"pending",null,"seo_episode","other",999,7],
+  [210,"pending",null,"seo_episode","episode",15,994],
+  [211,"pending",null,"seo_episode","podcast",5,993],
+  [212,"pending",null,"seo_episode","episode",16,992],
+  [213,"pending",null,"seo_episode","podcast",6,991]
  ];
  for(const [i,status,lock,kind,type,target,priority] of data) await db.query("INSERT INTO ai_enrichment_jobs VALUES($1,$2,$3,NULL,0,$4,$5,$6,$7,now())",[id(i),status,lock,kind,type,id(target),priority]);
 }
@@ -60,13 +64,14 @@ for(const [name,query] of [["generic","SELECT id FROM claim_ai_jobs(4,120)"],["b
   await resetJobs();
   assert.deepEqual((await rows(query)).map(x=>x.id).sort(),[206,207,208,209].map(id));
   assert.deepEqual((await rows("select attempts from ai_enrichment_jobs where id::text like '00000000-0000-0000-0000-00000000020%' order by id limit 5")).map(x=>x.attempts),[0,0,0,0,0]);
+  assert.deepEqual((await rows("select attempts from ai_enrichment_jobs where id::text like '00000000-0000-0000-0000-00000000021%' order by id")).map(x=>x.attempts),[0,0,0,0]);
  });
 }
 test("new person escalation only claims currently accepted parent; prior items remain intact",async()=>{
  const result=await rows("select claim_person_openai_escalation_pairs($1,10) item",[id(50)]);
  assert.equal(result.length,1);assert.equal(result[0].item.episode_id,id(11));
  assert.equal((await rows("select count(*)::int n from person_relevance_work"))[0].n,1);
- assert.equal((await rows("select count(*)::int n from person_relevance_batch_items"))[0].n,4);
+ assert.equal((await rows("select count(*)::int n from person_relevance_batch_items"))[0].n,6);
 });
 test("migration strictly limits edits to the four admission functions",()=>{
  assert.deepEqual([...sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)/g)].map(m=>m[1]).sort(),["claim_ai_jobs","claim_ai_jobs_by_kind","claim_person_openai_escalation_pairs","existing_rss_backfill_candidate_v1"].sort());
