@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "existing_rss_quality_dry_run" || action === "existing_rss_quality_apply") {
-      const ids = Array.isArray(body.episode_ids) ? [...new Set(body.episode_ids.map(String))] : [];
+      const ids: string[] = Array.isArray(body.episode_ids) ? [...new Set<string>(body.episode_ids.map((id: unknown) => String(id)))] : [];
       if (ids.length < 1 || ids.length > 40 || ids.some(id => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
         return json({ ok:false,error:"expected 1–40 explicit episode IDs" },400);
       }
