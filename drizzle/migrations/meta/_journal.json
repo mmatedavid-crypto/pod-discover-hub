@@ -1660,6 +1660,13 @@
       "when": 1798373763793,
       "tag": "0236_verified_related_chunk_reuse",
       "breakpoints": true
+    },
+    {
+      "idx": 237,
+      "version": "7",
+      "when": 1798377889608,
+      "tag": "0237_person_page_canonical_display",
+      "breakpoints": true
     }
   ]
 }

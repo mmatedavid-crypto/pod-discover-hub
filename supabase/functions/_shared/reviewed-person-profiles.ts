@@ -306,6 +306,157 @@ export const REVIEWED_PERSON_PROFILES: readonly ReviewedPersonProfile[] = [
     }
   ]
 },
+{
+  "personId": "8a5326e1-5e19-43c0-bd78-785af4ec3161",
+  "slug": "heitner-tamas",
+  "name": "Heitner Tamás",
+  "anchorEpisodeId": "0ec45528-46fb-4a39-9fb6-5fd78918dbc2",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "tranzakciós tanácsadó",
+  "description": "Heitner Tamás tranzakciós tanácsadó a Biznisz Boyz 2026-os adásában a cégeladásra felkészülésről és a befektetők szempontjairól beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Biznisz Boyz 2026. novemberi adásában a cégeladás előtt álló vállalkozások felkészítését, a tulajdonostól független működést és a lehetséges felvásárlók eltérő szempontjait tárgyalta Sándorfy Adriánnal és Pál Zoltán Gáborral.",
+      "sourceLabel": "Biznisz Boyz – adásjegyzet",
+      "sourceUrl": "https://bizniszboyz.hu/cegeladas-eladhato-ceg-heitner-tamas/",
+      "sourceDate": "2026-11-03"
+    }
+  ]
+},
+{
+  "personId": "d9db67f7-ef54-4ea5-ab0b-132200f98aa7",
+  "slug": "karpati-ivan",
+  "name": "Kárpáti Iván",
+  "anchorEpisodeId": "ba80a80e-5c7a-4160-b697-eeb342fc52ae",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "Klubrádió",
+  "description": "Kárpáti Iván rádiós szerkesztő, műsorvezető. A Klubrádió Kulcsrakész és Hetes Stúdió című adásaiban is hallható.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Kulcsrakész 2023. május 16-i adását Kárpáti Iván vezette, Varga Judit dekoratőrrel az otthon kialakításáról beszélgetett.",
+      "sourceLabel": "Klubrádió – Kulcsrakész",
+      "sourceUrl": "https://www.youtube.com/watch?v=6wBu7fGtGRY",
+      "sourceDate": "2023-05-16"
+    }
+  ]
+},
+{
+  "personId": "564b7562-6cdd-4bdc-b90a-7774353dde62",
+  "slug": "vadon-jani",
+  "name": "Vadon Jani",
+  "anchorEpisodeId": "5deb56a9-6242-4e56-94f6-0eef565b80f5",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "rádiós és televíziós műsorvezető",
+  "description": "Vadon Jani rádiós és televíziós műsorvezető. A Spektrum Dr. S.O.S. című sorozatában a vadállatorvosok munkáját mutatta be.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Fővárosi Állat- és Növénykert 2024. novemberi közleménye Vadon Janit és dr. Sós Endrét a Spektrum nyolcrészes sorozatának szereplőiként mutatta be. Az állatmentés és fajvédelem mellett a vadállatorvosi munka került középpontba.",
+      "sourceLabel": "Fővárosi Állat- és Növénykert – sorozatbemutató",
+      "sourceUrl": "https://zoobudapest.com/aktualis/allatkertunk-vezetoje-a-spektrum-legujabb-dokumentumfilm-sorozatanak-egyik-foszereploje/",
+      "sourceDate": "2024-11-29"
+    },
+    {
+      "text": "A Media1 2024. decemberi interjújában Sós Endrével közösen beszélt a dokumentumsorozat forgatásairól, a terepi munkáról és a különleges állatmentésekről.",
+      "sourceLabel": "Media1 – eredeti podcastinterjú",
+      "sourceUrl": "https://vipcast.hu/2024/12/01/sokszor-elerzekenyultem-interju-vadon-jani-musorvezetovel-es-dr-sos-endre-foallatorvossal-media1/9245",
+      "sourceDate": "2024-12-01"
+    }
+  ]
+},
+{
+  "personId": "f95229c7-8e3d-4ebf-9d8a-de8711b153f8",
+  "slug": "csanyi-gabriella",
+  "name": "Csányi Gabriella",
+  "anchorEpisodeId": "d33b64e7-c0f4-4eac-b177-682dd10b78c1",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "vállalkozó, Like Locals",
+  "description": "Csányi Gabriella vállalkozó, a Like Locals társalapítója. A RE-BUSINESS 2022-es podcastjában a vállalkozásról és a társadalmi felelősségről beszélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Like Locals társalapítójaként 2019 júliusában interjút adott az utazási alkalmazásról: a helyiek ajánlásaira épülő városi útvonalakat szerették volna az utazók számára elérhetővé tenni.",
+      "sourceLabel": "Origo – eredeti interjú",
+      "sourceUrl": "https://www.origo.hu/gazdasag/2019/07/like-locals-interju-csanyi-gabriellaval",
+      "sourceDate": "2019-07-23"
+    },
+    {
+      "text": "A RE-BUSINESS 2022-es beszélgetéséről a Forbes is beszámolt. Pistyur Veronika vendégeként az önálló vállalkozásépítésről és a társadalmi felelősség kérdéseiről beszélt.",
+      "sourceLabel": "Forbes – podcastszemle",
+      "sourceUrl": "https://www.forbes.hu/uzlet/csanyi-gabriella-gazdagok-ado-podcast/",
+      "sourceDate": "2022-04"
+    }
+  ]
+},
+{
+  "personId": "0c5a9709-bfd5-4333-a9f6-954b689f2295",
+  "slug": "telihay-adam",
+  "name": "Telihay Ádám",
+  "anchorEpisodeId": "b63ca3da-d9dc-4373-8883-df3d0189d5ce",
+  "anchorRole": "participant",
+  "anchorMentionType": "host",
+  "label": "Litera Podcast",
+  "description": "Telihay Ádám a Litera 2023-as podcastjában Mundruczó Kornéllal Térey János drámáiról és színházi együttműködéseikről beszélgetett.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Litera 2023. októberi podcastinterjújában Mundruczó Kornélt kérdezte Térey János műveiről, a közös alkotói munkáról és a hazai, illetve külföldi színházi gyakorlatról.",
+      "sourceLabel": "Litera – eredeti podcastinterjú",
+      "sourceUrl": "https://litera.hu/media/litera-podcast/mundruczo-kornel-terey-janosrol-a-mitikus-tortenetek-jol-alltak-neki.html",
+      "sourceDate": "2023-10-20"
+    }
+  ]
+},
+{
+  "personId": "15329f7c-cde6-497a-80b3-099c630c2563",
+  "slug": "karacsony-janos",
+  "name": "Karácsony János",
+  "anchorEpisodeId": "b45cadcc-474d-4d60-bb3e-de0fa9960d58",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "James, gitáros, zeneszerző",
+  "description": "Karácsony János (James) gitáros, énekes és zeneszerző, a Generál alapító tagja és az LGT egykori gitárosa. Podcastinterjúi a zenei pályájáról.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Nemzeti Archívum 2026-os pályaképe a Generál alapításánál betöltött szerepét, az LGT-hez 1974-ben történt csatlakozását és a zenekari, valamint szólólemezes munkásságát mutatja be.",
+      "sourceLabel": "Nemzeti Archívum – pályakép",
+      "sourceUrl": "https://nemzetiarchivum.hu/stories/Karacsony-Janos-zenesz-enekes-75-eves",
+      "sourceDate": "2026-08-19"
+    },
+    {
+      "text": "A Müpa 2011. decemberi Hídépítés koncertje a rockzene, a fúziós műfajok és a klasszikus zene találkozását mutatta be, Karácsony János gitárjátékára építve.",
+      "sourceLabel": "Müpa – koncertarchívum",
+      "sourceUrl": "https://mupa.hu/program/vilagzene-jazz-konnyuzene/karacsony-janos-hidepites-2011-12-19_19-30-fesztivalszinhaz",
+      "sourceDate": "2011-12-19"
+    }
+  ]
+},
+{
+  "personId": "1165b114-34f6-4477-a745-241c04fdb166",
+  "slug": "gevai-juli",
+  "name": "Gévai Juli",
+  "anchorEpisodeId": "c76ebb6c-da42-4492-9766-4bd25cab9f33",
+  "anchorRole": "participant",
+  "anchorMentionType": "guest",
+  "label": "rádiós műsorvezető",
+  "description": "Gévai Juli a Kölyökidő egykori szereplője. A Hatáskeltők 2024-es podcastjában a Balázsék rádióműsorban betöltött szerepéről mesélt.",
+  "reviewedAt": "2026-12-27",
+  "claims": [
+    {
+      "text": "A Hatáskeltők 2024-es interjúja a Kölyökidő egykori szereplőjeként, illetve a Morning Show korábbi rovatának közreműködőjeként mutatja be. Ferkai Marcellnek a Balázsékban végzett munkájáról és az élő adás kihívásairól beszélt.",
+      "sourceLabel": "Hatáskeltők – eredeti interjú és adásjegyzet",
+      "sourceUrl": "https://hataskeltok.hu/gevai-juli-interju/",
+      "sourceDate": "2024-12-21"
+    }
+  ]
+},
 ];
 
 type ProfilePerson = {
