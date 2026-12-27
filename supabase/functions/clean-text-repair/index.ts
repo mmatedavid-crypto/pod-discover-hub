@@ -13,6 +13,8 @@ import {
 import { applyYoutubeReclean, computeSelections, planSpotifyReclean, planYoutubeReclean, upsertSelections } from "../_shared/best-text-source-core.ts";
 import { RSS_REPAIR_KINDS, RSS_REPAIR_MAX_CANARY, planRssRepair, type RssRepairPlan } from "../_shared/clean-text-rss-repair.ts";
 
+import { planExistingRssQuality } from "../_shared/revalidate-existing-rss-quality.ts";
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -85,6 +87,32 @@ Deno.serve(async (req) => {
       const { data, error } = await admin.rpc("rollback_clean_text_repair_v1", { p_batch_id: batchId });
       if (error) throw error;
       return json({ ok: true, action, result: data });
+    }
+
+    if (action === "existing_rss_quality_dry_run" || action === "existing_rss_quality_apply") {
+      const ids = Array.isArray(body.episode_ids) ? [...new Set(body.episode_ids.map(String))] : [];
+      if (ids.length < 1 || ids.length > 40 || ids.some(id => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
+        return json({ ok:false,error:"expected 1–40 explicit episode IDs" },400);
+      }
+      if (action === "existing_rss_quality_apply" && body.confirm !== "revalidate_existing_rss_quality_only") {
+        return json({ ok:false,error:"confirmation required" },400);
+      }
+      const {data,error}=await admin.rpc("existing_rss_quality_inputs_v1",{p_ids:ids});
+      if (error) throw error;
+      const plans=await Promise.all((data||[]).map(planExistingRssQuality));
+      const items=plans.flatMap(p=>p.item?[p.item]:[]);
+      const outcomes=plans.map(p=>({episode_id:p.episode_id,gate:p.gate}));
+      if (action==="existing_rss_quality_dry_run") return json({ok:true,action,dry_run:true,requested:ids.length,eligible:items.length,outcomes});
+      const {data:result,error:applyError}=await admin.rpc("apply_existing_rss_quality_v1",{p_batch_id:crypto.randomUUID(),p_items:items});
+      if(applyError) throw applyError;
+      return json({ok:true,action,requested:ids.length,eligible:items.length,outcomes,result});
+    }
+    if (action === "existing_rss_quality_rollback") {
+      const batchId=String(body.batch_id||"");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)||body.confirm!=="rollback_existing_rss_quality_only") return json({ok:false,error:"batch_id and confirm required"},400);
+      const {data,error}=await admin.rpc("rollback_existing_rss_quality_v1",{p_batch_id:batchId});
+      if(error) throw error;
+      return json({ok:true,action,result:data});
     }
 
     if (action === "youtube_metrics") {
