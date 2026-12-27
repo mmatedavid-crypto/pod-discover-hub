@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS public.award_classification_review_jobs (
   ref text PRIMARY KEY, manifest_hash text NOT NULL, candidate_count integer NOT NULL CHECK(candidate_count BETWEEN 1 AND 1779),
   packet_count integer NOT NULL CHECK(packet_count BETWEEN 1 AND 1779), token uuid NOT NULL UNIQUE,
   grant_id text NOT NULL REFERENCES public.external_ai_budget_grants(id),
-  primary_hash text NOT NULL, independent_hash text NOT NULL,
+  primary_hash text NOT NULL, independent_hash text NOT NULL, candidate_ids uuid[] NOT NULL,
   primary_state text NOT NULL DEFAULT 'reserved' CHECK(primary_state IN('reserved','submitting','submitted','terminal')),
   independent_state text NOT NULL DEFAULT 'reserved' CHECK(independent_state IN('reserved','submitting','submitted','terminal')),
   primary_batch text UNIQUE, independent_batch text UNIQUE,
@@ -48,8 +48,8 @@ BEGIN
  IF total+_amount>least(g.total_cap_usd,g.legacy_cap_usd,g.account_ceiling_usd) OR daily+_amount>g.daily_cap_usd
  THEN RAISE EXCEPTION 'classification_budget_exhausted'; END IF;
  INSERT INTO external_ai_budget_ledger(ref,grant_id,lane,reserved_usd,status) VALUES(_ref,g.id,'legacy',_amount,'reserved');
- INSERT INTO award_classification_review_jobs(ref,manifest_hash,primary_hash,independent_hash,candidate_count,packet_count,grant_id,token)
- VALUES(_ref,_manifest_hash,_primary_hash,_independent_hash,_count,_packets,g.id,_token);
+ INSERT INTO award_classification_review_jobs(ref,manifest_hash,primary_hash,independent_hash,candidate_count,packet_count,grant_id,token,candidate_ids)
+ VALUES(_ref,_manifest_hash,_primary_hash,_independent_hash,_count,_packets,g.id,_token,_ids);
  RETURN jsonb_build_object('grant_id',g.id,'ref',_ref,'reserved_usd',_amount,'review_only',true);
 END $$;
 -- One transition immediately before each external POST. If network outcome is uncertain, it stays submitting.
