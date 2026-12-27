@@ -49,7 +49,7 @@ BEGIN
   WITH RECURSIVE edge AS (
     SELECT ch.relname::text child,pa.relname::text parent FROM pg_constraint k JOIN pg_class ch ON ch.oid=k.conrelid JOIN pg_class pa ON pa.oid=k.confrelid WHERE k.contype='f' AND k.connamespace='public'::regnamespace
   ), walk AS (
-    SELECT table_name,ARRAY[table_name] path,0 depth,false cycle FROM fp_manifest
+    SELECT table_name COLLATE "C",ARRAY[table_name COLLATE "C"] path,0 depth,false cycle FROM fp_manifest
     UNION ALL SELECT e.child,w.path||e.child,w.depth+1,e.child=ANY(w.path) FROM walk w JOIN edge e ON e.parent=w.table_name JOIN fp_manifest m ON m.table_name=e.child WHERE NOT w.cycle
   ), depths AS (SELECT table_name,max(depth) depth FROM walk GROUP BY table_name)
   UPDATE fp_manifest m SET depth=d.depth FROM depths d WHERE d.table_name=m.table_name;
