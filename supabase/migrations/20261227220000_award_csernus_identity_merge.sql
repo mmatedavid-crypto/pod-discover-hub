@@ -1,4 +1,15 @@
 -- Managed migration pending. No automatic apply. Exact two identities only.
+-- Only normalize the two exact, equally ranked existing public projections of
+-- one canonical Filmszerész episode. This is snapshot-only, not an output policy.
+-- Both underlying full mention rows remain in the exact CAS.
+CREATE OR REPLACE FUNCTION public.award_csernus_identity_link_projection_v1(v jsonb)
+RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path TO 'public'
+AS $fn$
+ SELECT CASE WHEN v IN (
+ $tie${"confidence":1,"episode_id":"edf65f0d-f092-4394-9406-7d851d04521b","final_relevance_score":0.9,"mention_type":"mentioned","page_role":"mention","person_id":"d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be","podcast_id":"f9ef2832-0820-46a8-b4bf-472fa286f398","published_at":"2021-09-02T18:00:00+00:00","relevance_status":"accepted","validation_source":"ai","verified":true}$tie$::jsonb,
+ $tie${"confidence":1,"episode_id":"edf65f0d-f092-4394-9406-7d851d04521b","final_relevance_score":0.9,"mention_type":"subject","page_role":"mention","person_id":"d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be","podcast_id":"f9ef2832-0820-46a8-b4bf-472fa286f398","published_at":"2021-09-02T18:00:00+00:00","relevance_status":"accepted","validation_source":"ai","verified":true}$tie$::jsonb
+ ) THEN v||jsonb_build_object('mention_type','scope_tie_mentioned_or_subject') ELSE v END
+$fn$;
 CREATE OR REPLACE FUNCTION public.award_csernus_identity_state_v1()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' SET timezone TO 'UTC'
 AS $fn$ SELECT jsonb_build_object(
@@ -10,7 +21,7 @@ AS $fn$ SELECT jsonb_build_object(
 'work',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.person_id,t.episode_id) FROM person_relevance_work t WHERE t.person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be')),'[]'::jsonb),
 'jobs',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM person_ai_review_jobs t WHERE t.person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be')),'[]'::jsonb),
 'topic_clusters',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM topic_clusters t WHERE t.redirect_person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be')),'[]'::jsonb),
-'links',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.person_id,t.episode_id) FROM person_public_episode_links_v1 t WHERE t.person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be')),'[]'::jsonb),
+'links',COALESCE((SELECT jsonb_agg(public.award_csernus_identity_link_projection_v1(to_jsonb(t)) ORDER BY t.person_id,t.episode_id) FROM person_public_episode_links_v1 t WHERE t.person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be')),'[]'::jsonb),
 'merge_rules',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.source_person_id) FROM person_identity_merge_rules t WHERE t.source_person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be') OR t.canonical_person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be')),'[]'::jsonb),
 'variant_rules',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM person_name_variant_rules t WHERE t.person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be')),'[]'::jsonb),
 'variant_forms',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.rule_id,t.normalized_form) FROM person_name_variant_forms t WHERE t.rule_id IN(SELECT id FROM person_name_variant_rules WHERE person_id IN('4d8b8a5d-fd6c-4529-a9ad-e49501fa9dd4','d6a3cb02-f8c7-4b94-9cec-9f6ac99e86be'))),'[]'::jsonb),
@@ -58,14 +69,14 @@ BEGIN
  EXISTS(SELECT 1 FROM person_name_variant_forms f JOIN person_name_variant_rules r ON r.id=f.rule_id WHERE r.active AND f.normalized_form IN('csernus imre','dr. csernus imre','dr csernus imre')) THEN RETURN jsonb_build_object('outcome','name_conflict'); END IF;
  IF public.person_canonical_identity_id_v1(src) IS DISTINCT FROM src OR public.person_canonical_identity_id_v1(dst) IS DISTINCT FROM dst THEN RETURN jsonb_build_object('outcome','canonical_changed'); END IF;
  old_s:=public.award_csernus_identity_state_v1();
- IF public.award_csernus_identity_hash_v1(old_s) IS DISTINCT FROM '492287e75f006807c0cd13d204874a27fa62d10007812fac8d661fd7825f3ca9' THEN RETURN jsonb_build_object('outcome','exact_scope_changed','current_hash',public.award_csernus_identity_hash_v1(old_s)); END IF;
+ IF public.award_csernus_identity_hash_v1(old_s) IS DISTINCT FROM '3cbbe657cc4b57894311fde504f7848557a53194155160a924a3a8d6d5bee735' THEN RETURN jsonb_build_object('outcome','exact_scope_changed','current_hash',public.award_csernus_identity_hash_v1(old_s)); END IF;
  IF EXISTS(SELECT 1 FROM person_episode_mentions a JOIN person_episode_mentions b ON a.episode_id=b.episode_id WHERE a.person_id=src AND b.person_id=dst)
  OR EXISTS(SELECT 1 FROM person_pair_dispositions a JOIN person_pair_dispositions b ON a.episode_id=b.episode_id WHERE a.person_id=src AND b.person_id=dst)
  OR EXISTS(SELECT 1 FROM person_podcast_map a JOIN person_podcast_map b ON a.podcast_id=b.podcast_id AND a.role=b.role WHERE a.person_id=src AND b.person_id=dst)
  OR EXISTS(SELECT 1 FROM person_aliases a JOIN person_aliases b ON a.normalized_alias=b.normalized_alias WHERE a.person_id=src AND b.person_id=dst) THEN RETURN jsonb_build_object('outcome','collision'); END IF;
  IF NOT EXISTS(SELECT 1 FROM person_public_episode_links_v1 v WHERE v.person_id=src AND v.episode_id='0a1a2d24-6e5b-411d-9058-68e6214a98e8' AND v.verified AND v.page_role='participant' AND v.mention_type='guest' AND public.person_link_trusted_v1(v.person_id,v.validation_source)) OR
  NOT EXISTS(SELECT 1 FROM person_public_episode_links_v1 v WHERE v.person_id=dst AND v.episode_id='0e87b966-7264-4a93-a292-8ae3440c13a9' AND v.verified AND v.page_role='participant' AND v.mention_type='guest' AND public.person_link_trusted_v1(v.person_id,v.validation_source)) THEN RETURN jsonb_build_object('outcome','anchor_changed'); END IF;
- IF NOT COALESCE(_apply,false) THEN RETURN jsonb_build_object('outcome','ready','source',src,'canonical',dst,'public_links',jsonb_array_length(old_s->'links'),'scope_hash','492287e75f006807c0cd13d204874a27fa62d10007812fac8d661fd7825f3ca9'); END IF;
+ IF NOT COALESCE(_apply,false) THEN RETURN jsonb_build_object('outcome','ready','source',src,'canonical',dst,'public_links',jsonb_array_length(old_s->'links'),'scope_hash','3cbbe657cc4b57894311fde504f7848557a53194155160a924a3a8d6d5bee735'); END IF;
  INSERT INTO person_identity_repair_runs(version) VALUES(ver) RETURNING id INTO run_id;
  INSERT INTO person_identity_repair_backup(run_id,table_name,row_data) VALUES(run_id,'award_csernus_scope_before',old_s-'episode_sources');
  -- Move only conflict-free source rows, retaining IDs, all role/status/evidence, and other columns exactly.
@@ -97,7 +108,7 @@ BEGIN
  NOT EXISTS(SELECT 1 FROM public.resolve_person_name_variant_v1('Dr. Csernus Imre',NULL) r WHERE r.person_id=dst) OR
  NOT EXISTS(SELECT 1 FROM public.resolve_person_name_variant_v1('Dr Csernus Imre',NULL) r WHERE r.person_id=dst) THEN RAISE EXCEPTION 'canonical redirect or name variant failed'; END IF;
  IF jsonb_array_length(new_s->'links')<>23 THEN RAISE EXCEPTION 'public link loss'; END IF;
- UPDATE person_identity_repair_runs r SET completed_at=now(),summary=jsonb_build_object('source',src,'canonical',dst,'public_links',23,'variant_rule',rule_id,'before_hash','492287e75f006807c0cd13d204874a27fa62d10007812fac8d661fd7825f3ca9','before_semantic_hash',public.award_csernus_identity_hash_v1(public.award_csernus_identity_semantic_v1(old_s)),'after_hash',public.award_csernus_identity_hash_v1(new_s)) WHERE r.id=run_id;
+ UPDATE person_identity_repair_runs r SET completed_at=now(),summary=jsonb_build_object('source',src,'canonical',dst,'public_links',23,'variant_rule',rule_id,'before_hash','3cbbe657cc4b57894311fde504f7848557a53194155160a924a3a8d6d5bee735','before_semantic_hash',public.award_csernus_identity_hash_v1(public.award_csernus_identity_semantic_v1(old_s)),'after_hash',public.award_csernus_identity_hash_v1(new_s)) WHERE r.id=run_id;
  RETURN jsonb_build_object('outcome','applied','run_id',run_id,'public_links',23,'cache_refresh','separate');
 END $fn$;
 CREATE OR REPLACE FUNCTION public.undo_award_csernus_identity_v1(_run uuid,_apply boolean DEFAULT false)
@@ -155,3 +166,6 @@ REVOKE ALL ON FUNCTION public.award_csernus_identity_apply_v1(boolean) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.award_csernus_identity_apply_v1(boolean) TO service_role;
 REVOKE ALL ON FUNCTION public.undo_award_csernus_identity_v1(uuid,boolean) FROM PUBLIC,anon,authenticated,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.undo_award_csernus_identity_v1(uuid,boolean) TO service_role;
+
+REVOKE ALL ON FUNCTION public.award_csernus_identity_link_projection_v1(jsonb) FROM PUBLIC,anon,authenticated,readonly_codex;
+GRANT EXECUTE ON FUNCTION public.award_csernus_identity_link_projection_v1(jsonb) TO service_role;
