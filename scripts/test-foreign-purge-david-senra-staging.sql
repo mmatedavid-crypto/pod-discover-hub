@@ -4,6 +4,7 @@
 -- release has reproduced the exact scope, active-job checks, and backup plan.
 BEGIN;
 SET LOCAL lock_timeout='2s';
+SET LOCAL TIME ZONE 'UTC';
 SET LOCAL statement_timeout='90s';
 CREATE TEMP TABLE purge_expected(table_name text primary key,n bigint,h text,key_column text,delete_order integer) ON COMMIT DROP;
 INSERT INTO purge_expected VALUES
