@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {promoEditorialTick,reviewPairReserve,SECOND_RESERVE_USD,billedUsage} from '../supabase/functions/_shared/promo-editorial-review-worker.ts';
-import {buildLegacyReviewRequest,validateLegacyReview,validateIndependentReview,estimatedMaximumBatchCost} from '../supabase/functions/_shared/promo-editorial-review-batch.ts';
+import {promoEditorialTick,promoEditorialDrain,reviewPairReserve,SECOND_RESERVE_USD,billedUsage} from '../supabase/functions/_shared/promo-editorial-review-worker.ts';
+import {buildLegacyReviewRequest,buildIndependentReviewRequest,secondRequestReservationBound,validateLegacyReview,validateIndependentReview,estimatedMaximumBatchCost} from '../supabase/functions/_shared/promo-editorial-review-batch.ts';
 
 const id='12345678-1234-1234-1234-123456789abc';
 const fingerprint='a'.repeat(32),clean_hash='b'.repeat(32);
@@ -33,21 +33,23 @@ class DB{
  from(t){return new Q(this,t);}
  get job(){return this.tables.promo_editorial_review_jobs[0]}
  get item(){return this.tables.promo_editorial_review_items[0]}
+ get items(){return this.tables.promo_editorial_review_items;}
  async rpc(name,p){
   this.events.push(name);
   let data;
   switch(name){
    case 'claim_promo_editorial_review_job_v1':{
-    if(!this.job){this.tables.promo_editorial_review_jobs.push({id:'job1',status:'preparing',reserved_cost_usd:0,files:[]});Object.assign(this.item,{job_id:'job1',status:'prepared'});}
+    if(!this.job){this.tables.promo_editorial_review_jobs.push({id:'job1',status:'preparing',reserved_cost_usd:0,files:[]});for(const i of this.items)Object.assign(i,{job_id:'job1',status:'prepared'});}
     if(this.job.status==='ingested') data={blocked:'no_selected'};
     else {Object.assign(this.job,{lease_token:'token',lease_until:'2999-12-01'});data=structuredClone(this.job);}break;
    }
    case 'promo_editorial_review_allowed_v1':data=true;break;
    case 'promo_editorial_review_input_v1':data=structuredClone(this.input);break;
-   case 'promo_editorial_read_inputs_v1':assert(p.p_ids.length<=50);data=[structuredClone(this.input)];break;
+   case 'promo_editorial_read_inputs_v1':assert(p.p_ids.length<=50);data=p.p_ids.map(episode_id=>({...structuredClone(this.input),episode_id}));break;
    case 'promo_editorial_expiry_v1':data=this.deadline;break;
-   case 'patch_promo_editorial_review_item_v1':assert.equal(p.p_token,'token');assert.equal(p.p_expected,this.item.status);Object.assign(this.item,p.p_patch);data=true;break;
-   case 'reserve_promo_editorial_review_v1':assert.equal(p.p_token,'token');this.stages.push(p.p_stage);data=!this.o.rejectBudget&&!(p.p_stage==='second'&&this.o.rejectSecond);if(data){if(p.p_stage==='primary')this.reserved=p.p_amount;else this.reserved+=p.p_amount;this.job.reserved_cost_usd=this.reserved;}break;
+   case 'patch_promo_editorial_review_item_v1':{const i=this.items.find(i=>i.episode_id===p.p_episode);assert.equal(p.p_token,'token');assert.equal(p.p_expected,i.status);Object.assign(i,p.p_patch);data=true;break;}
+   case 'patch_promo_editorial_review_items_v1':assert(p.p_changes.length<=100);for(const r of p.p_changes){const i=this.items.find(i=>i.episode_id===r.episode_id);assert.equal(r.expected,i.status);Object.assign(i,r.patch);}data=p.p_changes.length;break;
+   case 'reserve_promo_editorial_review_v1':assert.equal(p.p_token,'token');this.stages.push(p.p_stage);data=!this.o.rejectBudget&&!(p.p_stage==='second'&&this.o.rejectSecond);if(data){if(p.p_stage==='primary'){assert(p.p_second>0);this.job.second_reserved_usd=p.p_second;this.job.primary_accounted_usd=p.p_amount;this.reserved=p.p_amount+p.p_second;}else {assert(p.p_amount<=this.job.second_reserved_usd+1e-8);this.reserved=this.items.reduce((v,i)=>v+(i.primary_usd||0),0)+p.p_amount;this.job.second_reserved_usd=p.p_amount;}this.job.reserved_cost_usd=this.reserved;}break;
    case 'promo_editorial_review_may_submit_v1':data=this.reserved>0;break;
    case 'settle_promo_editorial_review_v1':assert.equal(this.job.status,'cleanup');data=p.p_complete?p.p_cost:Math.max(p.p_cost,this.reserved);Object.assign(this.job,{status:'ingested',actual_cost_usd:data});break;
    default:throw Error('unknown rpc '+name);
@@ -65,7 +67,7 @@ function transport(db,o={}){
  const api=async(path,opt={})=>{
   const m=opt.method||'GET';
   if(path==='/files'&&m==='POST'){
-   assert(db.reserved>0,'reserve stage before upload');
+   assert(db.reserved>0&&db.job.second_reserved_usd>0,'reserve both stages before primary upload');
    assert.equal(opt.body.get('expires_after[seconds]'),'259200');
    const f='file'+(++counter);const lines=(await opt.body.get('file').text()).trim().split('\n').map(JSON.parse);
    files.set(f,lines);return {ok:true,status:200,data:{id:f}};
@@ -146,7 +148,7 @@ async function run(){
  const db7=new DB(),t7=transport(db7,{waiting:true});
  await promoEditorialTick(db7,t7.api);
  assert.equal((await promoEditorialTick(db7,t7.api)).waiting,'primary');
- assert(new Date(db7.job.next_poll_at).getTime()-Date.now()>14*60000);
+ assert(new Date(db7.job.next_poll_at).getTime()-Date.now()>4*60000);
  // Defense in depth: no transcript leaves the initial RSS-only scope.
  const db8=new DB(),t8=transport(db8);db8.input.facts.transcript='private source';await promoEditorialTick(db8,t8.api);assert.equal(db8.item.status,'source_needed');assert.equal(t8.posts.length,0);
  // Cheap no-change rows incur no independent-review reservation or POST.
@@ -160,11 +162,11 @@ async function run(){
  await promoEditorialTick(db10,t10.api);await promoEditorialTick(db10,t10.api);
  assert.equal((await promoEditorialTick(db10,t10.api)).blocked,'grant_or_cap_second');
  assert.equal(t10.posts.length,1);assert.equal(db10.item.status,'primary_done');
- db10.deadline=new Date(Date.now()+23*3600e3).toISOString();
+ db10.deadline=new Date(Date.now()+24.5*3600e3).toISOString();
  assert.equal((await promoEditorialTick(db10,t10.api)).skipped,'second_expiry');
  assert.equal(db10.item.status,'deferred_budget');assert.equal(t10.posts.length,1);
  // First stage refuses if two full 24-hour batch windows do not fit.
- const db11=new DB(),t11=transport(db11);db11.deadline=new Date(Date.now()+47*3600e3).toISOString();
+ const db11=new DB(),t11=transport(db11);db11.deadline=new Date(Date.now()+49.5*3600e3).toISOString();
  assert.equal((await promoEditorialTick(db11,t11.api)).skipped,'primary_expiry');assert.equal(t11.posts.length,0);
  // Empty SEO metadata is a real fixable defect, not unsupported old claim.
  const missing=structuredClone(input);missing.fields.seo_title=null;
@@ -174,6 +176,21 @@ async function run(){
  assert.equal(validateIndependentReview(missing,v.proposals,{decisions:[{field:'seo_title',accept:true,evidence:replace.evidence,reason:'yes'}]})[0].status,'reviewed_suggestion');
  assert.equal(validateLegacyReview(input,{ai_summary:keep,seo_title:fill,seo_description:keep}).proposals.length,0);
  assert.equal(validateLegacyReview({...missing,fields:{...missing.fields,ai_summary:null}},{ai_summary:fill,seo_title:keep,seo_description:keep}).proposals.length,0);
+ // The actual independent request is within the prefunded bound.
+ const xcopy=structuredClone(input);const proposal=validateLegacyReview(xcopy,primary).proposals;
+ assert(estimatedMaximumBatchCost(buildIndependentReviewRequest(xcopy,proposal))<=secondRequestReservationBound(xcopy));
+ // 500 real worker fixture outputs: five atomic batches, not fifty minutes
+ // of cron waits. No actual provider or database calls in the fixture.
+ const many=new DB();many.tables.promo_editorial_review_items=Array.from({length:500},(_,k)=>({...initialItem(),ordinal:k+1,episode_id:'12345678-1234-1234-1234-'+String(k+1).padStart(12,'0')}));
+ const mt=transport(many,{noChange:true});
+ assert.equal((await promoEditorialTick(many,mt.api)).submitted,'primary');
+ const ingest=await promoEditorialTick(many,mt.api);assert.equal(ingest.ingested,'primary');
+ assert.equal(many.items.filter(i=>i.status==='no_change').length,500);
+ assert.equal(many.events.filter(x=>x==='patch_promo_editorial_review_items_v1').length,5);
+ const drainDb=new DB(),drainTransport=transport(drainDb);
+ const drain=await promoEditorialDrain(drainDb,drainTransport.api);
+ assert.equal(drain.drained,4);assert.equal(drainTransport.posts.length,2);
+ assert.equal(drainDb.item.status,'reviewed');
  console.log('Promo review worker fixtures: reserve-before-upload, two-pass review, provider TTL/cleanup, ambiguous POST reconciliation, cap refusal, stale input, protected source all passed (offline transport/DB).');
 }
 await run();
