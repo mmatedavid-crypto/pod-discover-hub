@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
     let changed = 0, kept = 0, errors = 0;
     for (const p of pending) {
       // An explicit human decision is final: no AI call, no overwrite.
-      if (hasManualLanguageDecision(p.language_evidence)) { kept++; results.push({ id: p.id, title: p.title, kept: true, manual: true }); continue; }
+      if (hasManualLanguageDecision(p.language_evidence) || p.language_decision === 'accept_hungarian' || p.language_decision === 'reject_foreign') { kept++; results.push({ id: p.id, title: p.title, kept: true, manual: true }); continue; }
       const det = await detectLanguage(p.title, p.description || "");
       if (!det) { errors++; results.push({ id: p.id, title: p.title, ok: false }); continue; }
       const isHu = det.lang === "hu" && det.confidence >= 0.6;

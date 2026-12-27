@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
     for (const p of podcasts || []) {
       if (Date.now() - started > TIME_BUDGET_MS) break;
       // An explicit human decision is never re-judged by the heuristic audit.
-      if (hasManualLanguageDecision(p.language_evidence)) continue;
+      if (hasManualLanguageDecision(p.language_evidence) || p.language_decision === 'accept_hungarian' || p.language_decision === 'reject_foreign') continue;
 
       // Pull latest episodes for evidence
       const { data: eps } = await admin

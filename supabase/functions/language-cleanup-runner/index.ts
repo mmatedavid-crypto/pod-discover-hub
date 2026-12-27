@@ -55,6 +55,9 @@ Deno.serve(async (req) => {
   try {
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     const dryRun = body?.dry_run !== false;
+    // Legacy REST deletes are not transactional and have no source-reviewed immutable manifest.
+    // Keep diagnostic dry run, never let model/audit decisions trigger destructive cleanup.
+    if (!dryRun) return new Response(JSON.stringify({ ok: false, error: "reviewed_atomic_purge_required" }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const blockFeed = body?.block_feed === true;
     const blockReason = String(body?.block_reason || "owner_confirmed_non_hungarian").slice(0, 200);
     const limit = Math.max(1, Math.min(2000, Number(body?.limit) || 200));

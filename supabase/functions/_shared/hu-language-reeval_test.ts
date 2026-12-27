@@ -1,5 +1,5 @@
 import { assertEquals, assert } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { classifyPrior, normalizeRssLanguage, planLanguageReevaluation } from "./hu-language-reeval.ts";
+import { classifyPrior, normalizeRssLanguage, planLanguageReevaluation, hasDurableHungarianDecision } from "./hu-language-reeval.ts";
 import { runHuIngestionGate } from "./hu-ingestion-gate.ts";
 import { fetchOne, languageEpisodeSample } from "./fetch-one.ts";
 
@@ -56,15 +56,13 @@ Deno.test("chart show staged with unknown language: gate does not accept, real H
   assertEquals(plan.update?.language, "hu");
 });
 
-Deno.test("true English RSS + English episodes: stale metadata-only accept becomes reject, language=en", () => {
+Deno.test("existing weak accept stays in place even when observed English", () => {
   const plan = planLanguageReevaluation(
     { title: "Galaxy Brain", language: "hu", rss_url: "https://feeds.megaphone.fm/galaxybrain", website_url: "https://podcasts.apple.com/hu/podcast/galaxy-brain/id1378618386", language_decision: "accept_hungarian", language_evidence: METADATA_ONLY_EVIDENCE },
     feed("en", EN_EPISODES, "The show about the people and the stories that will change your life and your work."),
   );
-  assertEquals(plan.action, "apply");
-  assertEquals(plan.update?.language_decision, "reject_foreign");
-  assertEquals(plan.update?.is_hungarian, false);
-  assertEquals(plan.update?.language, "en");
+  assertEquals(plan.action, "skip");
+  assertEquals(plan.reason, "durable_hungarian_decision");
 });
 
 Deno.test("HU content mislabeled en: accepted, catalogue language stays Hungarian, real label kept in evidence", () => {
@@ -89,7 +87,7 @@ Deno.test("empty or text-less feed never changes a decision (no downgrade, no pr
   for (const [decision, evidence] of [["accept_hungarian", PROVEN_EVIDENCE], ["accept_hungarian", METADATA_ONLY_EVIDENCE], ["review_uncertain", { decision_path: [] }]] as const) {
     const plan = planLanguageReevaluation({ title: "X", language: "hu", language_decision: decision, language_evidence: evidence }, feed("en", []));
     assertEquals(plan.action, "skip");
-    assertEquals(plan.reason, "no_meaningful_content");
+    assert(["no_meaningful_content", "durable_hungarian_decision"].includes(plan.reason));
     assertEquals(plan.update, undefined);
   }
 });
@@ -106,16 +104,16 @@ Deno.test("proven accept + thin foreign sample is kept; AI-verified accept is ne
   assertEquals(ai.action, "skip");
 });
 
-Deno.test("thin title-only accept: real foreign episodes reject it, real Hungarian episodes confirm it, a tie keeps it", () => {
+Deno.test("thin title-only new feed remains uncertain until a real content sample", () => {
   const thin = runHuIngestionGate({ title: "Café Olé", rss_language: null });
-  assertEquals(thin.fields.language_decision, "accept_hungarian");
-  const stored = { title: "Café Olé", language: null, language_decision: "accept_hungarian", language_evidence: thin.fields.language_evidence };
+  assertEquals(thin.fields.language_decision, "review_uncertain");
+  const stored = { title: "Café Olé", language: null, language_decision: thin.fields.language_decision, language_evidence: thin.fields.language_evidence };
   const foreign = planLanguageReevaluation(stored, feed("en", EN_EPISODES, "The show about the people and the stories that will change your life and your work."));
   assertEquals(foreign.update?.language_decision, "reject_foreign");
   const hu = planLanguageReevaluation(stored, feed("", HU_EPISODES));
   assertEquals(hu.update?.language_decision, "accept_hungarian");
   const unclear = planLanguageReevaluation(stored, feed("", ["#12", "#11"]));
-  assert(unclear.update?.language_decision !== "reject_foreign" && unclear.update?.language_decision !== "review_uncertain");
+  assert(unclear.update?.language_decision !== "reject_foreign");
 });
 
 Deno.test("manual correction is untouched, including the language column", () => {
@@ -146,7 +144,7 @@ function fakeSupabase(writes: any[]) {
     const b: any = {};
     for (const m of ["select", "eq", "is", "in", "like", "not", "or", "order", "limit", "insert", "upsert"]) b[m] = () => b;
     b.update = (v: any) => { writes.push({ table, v }); return b; };
-    b.maybeSingle = () => Promise.resolve({ data: null, error: null });
+    b.maybeSingle = () => Promise.resolve({ data: table === "podcasts" ? { language_decision: "accept_hungarian" } : null, error: null });
     b.single = () => Promise.resolve({ data: null, error: null });
     b.then = (res: any) => res({ data: null, error: null });
     return b;
@@ -216,4 +214,23 @@ Deno.test("language sample: oldest-first feed yields the latest released episode
   assertEquals(s.episode_descriptions[0], " about   30 ");
   // the raw first 12 (what was sampled before) would have been episodes 1–12
   assert(!s.episode_titles.includes("Old English episode 1"));
+});
+
+Deno.test("durable HU decision survives changed RSS label and foreign guest episode", () => {
+  const plan = planLanguageReevaluation({ language_decision: "accept_hungarian", language_evidence: PROVEN_EVIDENCE }, feed("en", EN_EPISODES));
+  assertEquals(plan.action,"skip");
+  assertEquals(plan.reason,"durable_hungarian_decision");
+  assert(!hasDurableHungarianDecision("accept_hungarian", METADATA_ONLY_EVIDENCE));
+  assert(!hasDurableHungarianDecision("accept_hungarian", { hu_domain: "example.hu" }));
+  assert(!hasDurableHungarianDecision("accept_hungarian", {}));
+  assert(hasDurableHungarianDecision("accept_hungarian", { ai: { lang: "hu" } }));
+  assert(hasDurableHungarianDecision("accept_hungarian", { manual_correction: { preserve_manual_decision: true } }));
+});
+Deno.test("existing rejection never re-opens on ordinary refresh", () => {
+  assertEquals(planLanguageReevaluation({language_decision:"reject_foreign"},feed("hu",HU_EPISODES)).reason,"foreign_decision");
+});
+Deno.test("fetchOne refuses current foreign row before fetching", async () => {
+  const b:any={select:()=>b,eq:()=>b,maybeSingle:async()=>({data:{language_decision:"reject_foreign"},error:null})};
+  const result=await fetchOne({from:()=>b},{id:"foreign",rss_url:"https://example.invalid"});
+  assertEquals(result.error,"foreign_show");
 });

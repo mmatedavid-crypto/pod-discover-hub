@@ -5,24 +5,14 @@
 // parse with the feed's real <language>, channel text and a bounded episode
 // sample, so the stored decision follows actual content. No AI, no extra fetch.
 //
-// Rules (tests: hu-language-reeval_test.ts):
-//  - an explicit human decision (language_evidence.manual_correction with
-//    preserve_manual_decision:true) is never touched, including `language`;
-//  - new / review_uncertain / metadata-only accepts are re-judged whenever the
-//    classifier input changed (fingerprint), never on an unchanged input;
-//  - "thin" accepts (a few accents/words in a title, no episode text) are re-judged
-//    the same way but only confirmed or, with ≥3 real episode titles, rejected;
-//  - content-proven or AI-verified accepts are re-judged only when the feed's
-//    real language label differs from the one the decision was made with, and
-//    are downgraded only to reject_foreign on a non-HU label with ≥3 real
-//    episode titles (an AI-verified accept is never downgraded here);
-//  - a feed with no meaningful text never changes any decision.
+// Rules: accepted shows are durable, explicit human decisions are untouched,
+// rejected shows are stopped; only new/uncertain shows gather publisher text.
+// A title, label or domain alone does not establish Hungarian content.
 import { hasManualLanguageDecision, NOT_MANUALLY_PRESERVED_OR } from "./language-manual-guard.ts";
 export { hasManualLanguageDecision };
 import { classifyHungarianPodcastCandidate, type LanguageCandidate, type LanguageResult } from "./hu-language-classifier.ts";
 
 export const REEVAL_EPISODE_SAMPLE = 12;
-const MIN_TITLES_FOR_DOWNGRADE = 3;
 
 /** `<language>` tag content → "hu", "en-us"…; "" when absent or not a real language (mul/und). */
 export function normalizeRssLanguage(raw: string | null | undefined): string {
@@ -53,6 +43,20 @@ export function classifyPrior(decision: string | null | undefined, evidence: any
   const substantial = Number(ev.episode_titles_count || 0) > 0 || Number(ev.corpus_length || 0) >= 200
     || !!ev.hu_domain || Number(ev.hu_words_count || 0) >= 3;
   return substantial ? "proven" : "thin";
+}
+
+/** Durable show-level acceptance needs a human decision, AI HU verification or substantial HU content.
+ * A label alone, a domain alone, a short accented title or unknown provenance cannot lock a show.
+ */
+export function hasDurableHungarianDecision(decision: string | null | undefined, evidence: any): boolean {
+  if (decision !== "accept_hungarian") return false;
+  const ev = evidence || {};
+  if (hasManualLanguageDecision(ev) || base(ev.ai?.lang) === "hu") return true;
+  const words = Number(ev.hu_words_count || 0);
+  const titleCount = Number(ev.episode_titles_count || 0);
+  const corpus = Number(ev.corpus_length || 0);
+  return (titleCount >= 3 && (words >= 3 || Number(ev.hu_accent_ratio || 0) > 0.02))
+      || (words >= 3 && corpus >= 200);
 }
 
 export interface FeedLanguageInput {
@@ -109,6 +113,8 @@ function languageColumn(stored: string | null | undefined, rssLang: string, fina
 export function planLanguageReevaluation(stored: StoredLanguageState, feed: FeedLanguageInput, now = new Date()): ReevalPlan {
   const prior = classifyPrior(stored.language_decision, stored.language_evidence);
   if (prior === "manual") return { action: "skip", reason: "manual_decision", prior };
+  if (stored.language_decision === "accept_hungarian") return { action: "skip", reason: "durable_hungarian_decision", prior };
+  if (prior === "rejected") return { action: "skip", reason: "foreign_decision", prior };
 
   const ev = stored.language_evidence || {};
   const epTitles = feed.episode_titles.map((t) => String(t || "").trim()).filter(Boolean).slice(0, REEVAL_EPISODE_SAMPLE);
@@ -119,8 +125,6 @@ export function planLanguageReevaluation(stored: StoredLanguageState, feed: Feed
   const spotifyLangs = (stored.spotify_languages || []).map((l) => base(l)).filter(Boolean).sort();
   const rssLang = feed.rss_language;
 
-  // "Changed" = the decision was made with a concrete label the feed does not carry.
-  const labelChanged = !!rssLang && !!base(ev.rss_lang) && base(ev.rss_lang) !== base(rssLang);
   const langOnly = (decision: string | null | undefined): ReevalPlan => {
     const language = languageColumn(stored.language, rssLang, decision);
     return language === undefined
@@ -146,12 +150,11 @@ export function planLanguageReevaluation(stored: StoredLanguageState, feed: Feed
   const fpDescs = epDescs.map((d) => d.replace(/\s+/g, " ").slice(0, 600));
   const input = fingerprint([rssLang, spotifyLangs, candidate.title, description.slice(0, 600), epTitles, stored.website_url || "", stored.rss_url || "", fpDescs]);
 
-  const provenLike = prior === "proven" || prior === "ai_verified";
-  if (provenLike && !labelChanged) return langOnly(stored.language_decision);
-  if (prior === "rejected" && !labelChanged) return langOnly(stored.language_decision);
-  if (!provenLike && prior !== "rejected" && ev.reeval_input === input) return langOnly(stored.language_decision);
-
-  const result = classifyHungarianPodcastCandidate(candidate);
+  if (ev.reeval_input === input) return langOnly(stored.language_decision);
+  const detected = classifyHungarianPodcastCandidate(candidate);
+  const result = detected.language_decision === "accept_hungarian" && !hasDurableHungarianDecision("accept_hungarian", detected.evidence)
+    ? { ...detected, language_decision: "review_uncertain" as const, rejection_reason: "insufficient_hungarian_content" }
+    : detected;
   const stamp = now.toISOString();
   const keepKeys: Record<string, unknown> = {};
   if (ev.ai) keepKeys.ai = ev.ai;
@@ -160,23 +163,6 @@ export function planLanguageReevaluation(stored: StoredLanguageState, feed: Feed
     at: stamp, source: "rss_hydration", prior, prior_decision: stored.language_decision ?? null,
     description_source: rawDescription ? "rss" : (description ? "spotify_description" : "none"),
   };
-
-  if (provenLike || prior === "thin") {
-    const mayDowngrade = result.language_decision === "reject_foreign" && epTitles.length >= MIN_TITLES_FOR_DOWNGRADE
-      && (prior === "thin" || (prior === "proven" && base(rssLang) !== "hu"));
-    if (result.language_decision !== "accept_hungarian" && !mayDowngrade) {
-      // The accept stands; remember what was seen so this does not re-run every poll.
-      const update: Record<string, unknown> = {
-        language_evidence: {
-          ...ev, ...(rssLang ? { rss_lang: base(rssLang) } : {}), reeval_input: input,
-          reeval: { ...reeval, kept: true, observed: result.language_decision },
-        },
-      };
-      const language = languageColumn(stored.language, rssLang, stored.language_decision);
-      if (language !== undefined) update.language = language;
-      return { action: "keep", reason: "accepted_hu_kept", prior, result, update };
-    }
-  }
 
   const accepted = result.language_decision === "accept_hungarian";
   const update: Record<string, unknown> = {
@@ -208,7 +194,7 @@ export async function applyLanguageReevaluation(supabase: any, podcastId: string
     const { data: stored, error } = await supabase.from("podcasts").select(STATE_COLUMNS).eq("id", podcastId).maybeSingle();
     if (error || !stored) return { action: "skip", reason: "state_unavailable" };
     const plan = planLanguageReevaluation(stored, feed);
-    if (plan.action === "skip" || !plan.update) return { action: plan.action, reason: plan.reason };
+    if (plan.action === "skip" || !plan.update) return { action: plan.action, reason: plan.reason, decision: stored.language_decision ?? undefined };
 
     // Compare-and-set on the decision just read: a concurrent (manual) correction wins.
     let q = supabase.from("podcasts").update(plan.update).eq("id", podcastId);

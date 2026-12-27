@@ -7,7 +7,9 @@
 //   - 'review_uncertain'→ insert with is_hungarian=false, decision=review_uncertain
 //                         and enqueue into podcast_language_review_queue
 //   - 'accept_hungarian'→ insert with is_hungarian=true,  decision=accept_hungarian
-import { classifyHungarianPodcastCandidate, LanguageCandidate, LanguageResult } from "./hu-language-classifier.ts";
+import { feedBlocklistKey } from "./feed-blocklist.ts";
+import { hasDurableHungarianDecision } from "./hu-language-reeval.ts";
+import { classifyHungarianPodcastCandidate, type LanguageCandidate, type LanguageResult } from "./hu-language-classifier.ts";
 
 export interface GateApplyFields {
   is_hungarian: boolean;
@@ -21,7 +23,10 @@ export interface GateApplyFields {
 }
 
 export function runHuIngestionGate(c: LanguageCandidate): { result: LanguageResult; fields: GateApplyFields } {
-  const result = classifyHungarianPodcastCandidate(c);
+  const detected = classifyHungarianPodcastCandidate(c);
+  const result: LanguageResult = detected.language_decision === "accept_hungarian" && !hasDurableHungarianDecision("accept_hungarian", detected.evidence)
+    ? { ...detected, language_decision: "review_uncertain", rejection_reason: "insufficient_hungarian_content" }
+    : detected;
   const isHu = result.language_decision === "accept_hungarian";
   return {
     result,
@@ -64,8 +69,8 @@ export async function logIngestionRejection(admin: any, candidate: { title?: str
   try {
     await admin.from("podcast_language_cleanup_log").insert({
       podcast_id: null,
-      title: candidate.title || null,
-      rss_url: candidate.rss_url || null,
+      title: null,
+      rss_url: feedBlocklistKey(candidate.rss_url),
       detected_language: result.detected_language,
       hungarian_score: result.hungarian_score,
       foreign_score: result.foreign_score,
@@ -73,7 +78,7 @@ export async function logIngestionRejection(admin: any, candidate: { title?: str
       deleted_related_episode_count: 0,
       deleted_embedding_count: 0,
       deleted_ai_job_count: 0,
-      evidence: result.evidence,
+      evidence: { decision: "reject_foreign", source },
     });
   } catch (e) {
     console.error("logIngestionRejection failed:", e);
