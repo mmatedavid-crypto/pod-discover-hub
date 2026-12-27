@@ -47,7 +47,7 @@ BEGIN
   -- Actual FK graph drives child-first order. Ignore no-data relations, but never
   -- rely on implicit cascade to remove a counted row before its explicit deletion.
   WITH RECURSIVE edge AS (
-    SELECT ch.relname child,pa.relname parent FROM pg_constraint k JOIN pg_class ch ON ch.oid=k.conrelid JOIN pg_class pa ON pa.oid=k.confrelid WHERE k.contype='f' AND k.connamespace='public'::regnamespace
+    SELECT ch.relname::text child,pa.relname::text parent FROM pg_constraint k JOIN pg_class ch ON ch.oid=k.conrelid JOIN pg_class pa ON pa.oid=k.confrelid WHERE k.contype='f' AND k.connamespace='public'::regnamespace
   ), walk AS (
     SELECT table_name,ARRAY[table_name] path,0 depth,false cycle FROM fp_manifest
     UNION ALL SELECT e.child,w.path||e.child,w.depth+1,e.child=ANY(w.path) FROM walk w JOIN edge e ON e.parent=w.table_name JOIN fp_manifest m ON m.table_name=e.child WHERE NOT w.cycle
