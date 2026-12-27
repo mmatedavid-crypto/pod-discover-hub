@@ -32,6 +32,12 @@ BEGIN
     OR EXISTS(SELECT 1 FROM public.foreign_show_identity_blocks_v1 b JOIN fp_provider p ON p.kind=b.identity_kind AND p.key=b.identity_key)
   THEN RAISE EXCEPTION 'shared or preexisting block identity'; END IF;
 
+  -- Fence only the exact scoped work items against concurrent claim. Never pause a whole worker.
+  PERFORM 1 FROM public.ai_enrichment_jobs WHERE target_id IN(SELECT id FROM fp_allids) FOR UPDATE;
+  PERFORM 1 FROM public.legacy_editorial_review_items WHERE episode_id IN(SELECT id FROM fp_episodes) FOR UPDATE;
+  PERFORM 1 FROM public.promo_editorial_review_items WHERE episode_id IN(SELECT id FROM fp_episodes) FOR UPDATE;
+  PERFORM 1 FROM public.person_relevance_batch_items WHERE episode_id IN(SELECT id FROM fp_episodes) FOR UPDATE;
+  PERFORM 1 FROM public.episode_enrichment_pilot_items WHERE episode_id IN(SELECT id FROM fp_episodes) FOR UPDATE;
   -- Pending/unknown work is never deleted. Terminal accounting jobs remain in place.
   IF EXISTS(SELECT 1 FROM public.ai_enrichment_jobs WHERE target_id IN(SELECT id FROM fp_allids) AND coalesce(status,'unknown') NOT IN('done','failed','cancelled','canceled'))
     OR EXISTS(SELECT 1 FROM public.legacy_editorial_review_items i LEFT JOIN public.legacy_editorial_review_jobs j ON j.id=i.job_id WHERE i.episode_id IN(SELECT id FROM fp_episodes) AND (j.id IS NULL OR coalesce(j.status,'unknown') NOT IN('ingested','aborted','failed','cancelled','canceled') OR j.lease_until>now()))
@@ -59,5 +65,13 @@ BEGIN
     OR EXISTS(SELECT 1 FROM public.person_host_rule_resolutions WHERE rule_id IN(SELECT id FROM fp_host_rules) AND episode_id NOT IN(SELECT id FROM fp_episodes))
     OR EXISTS(SELECT 1 FROM public.trendradar_video_reviews WHERE rule_id IN(SELECT id FROM fp_series_rules) AND podcast_id NOT IN(SELECT id FROM fp_scope))
   THEN RAISE EXCEPTION 'shared rule dependency'; END IF;
-  INSERT INTO fp_people_control SELECT DISTINCT p.id,md5(to_jsonb(p)::text) FROM public.people p JOIN public.person_episode_mentions m ON m.person_id=p.id WHERE m.episode_id IN(SELECT id FROM fp_episodes);
+  INSERT INTO fp_people_control SELECT p.id,md5(to_jsonb(p)::text) FROM public.people p WHERE p.id IN(
+    SELECT person_id FROM public.person_episode_mentions WHERE episode_id IN(SELECT id FROM fp_episodes)
+    UNION SELECT person_id FROM public.person_podcast_map WHERE podcast_id IN(SELECT id FROM fp_scope)
+    UNION SELECT person_id FROM public.person_show_credits WHERE podcast_id IN(SELECT id FROM fp_scope)
+    UNION SELECT person_id FROM public.person_external_sources WHERE podcast_id IN(SELECT id FROM fp_scope) OR episode_id IN(SELECT id FROM fp_episodes)
+    UNION SELECT person_id FROM public.person_evidence_packs WHERE episode_id IN(SELECT id FROM fp_episodes));
+  INSERT INTO fp_entity_control SELECT 'organizations',o.id,md5(to_jsonb(o)::text) FROM public.organizations o WHERE o.id IN(SELECT organization_id FROM public.episode_organization_map WHERE episode_id IN(SELECT id FROM fp_episodes))
+    UNION ALL SELECT 'topics',t.id,md5(to_jsonb(t)::text) FROM public.topics t WHERE t.id IN(SELECT topic_id FROM public.episode_topic_map WHERE episode_id IN(SELECT id FROM fp_episodes) UNION SELECT topic_id FROM public.podcast_topic_map WHERE podcast_id IN(SELECT id FROM fp_scope))
+    UNION ALL SELECT 'topic_clusters',t.id,md5(to_jsonb(t)::text) FROM public.topic_clusters t WHERE t.id IN(SELECT cluster_id FROM public.episode_topic_cluster_map WHERE episode_id IN(SELECT id FROM fp_episodes));
 END $prepare$;
