@@ -247,3 +247,7 @@
 ## Open (2026-12-27)
 - [ ] Owner decision: clean-text-repair/index.ts line 94 has a type-check error (TS2345, `unknown` passed to a regex test); deployed as written, fix belongs in GitHub.
 - [ ] Owner decision: legacy_editorial_review_apply_log.job_id has no covering index (performance advisor, info level).
+
+## Release 2 (2026-12-27, main e4caaa40)
+- [x] Six migrations applied atomically as 0233 (controls disabled, guard block), five functions deployed; committed staging suites and type-hold fixture passed in a rolled-back run.
+- [ ] `legacy_editorial_review_input_extended_v1` raises "column reference kind is ambiguous" (variable `kind` vs `ai_enrichment_jobs.kind`): extension and promo non-strict paths unusable until fixed in GitHub; promo cap/verifier/apply fixtures not yet exercised.

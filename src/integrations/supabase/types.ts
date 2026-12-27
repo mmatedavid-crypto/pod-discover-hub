@@ -486,6 +486,58 @@ export type Database = {
           },
         ]
       }
+      award_topic_fixture_audit: {
+        Row: {
+          action_key: string
+          after_topics: string[] | null
+          before_topics: string[] | null
+          created_at: string
+          episode_id: string
+          id: number
+          map_hash: string | null
+          reason_code: string
+          review_after: Json | null
+          run_id: string
+          source_hash: string
+          source_url: string | null
+          topic_id: string | null
+          undone_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action_key: string
+          after_topics?: string[] | null
+          before_topics?: string[] | null
+          created_at?: string
+          episode_id: string
+          id?: number
+          map_hash?: string | null
+          reason_code: string
+          review_after?: Json | null
+          run_id: string
+          source_hash: string
+          source_url?: string | null
+          topic_id?: string | null
+          undone_at?: string | null
+        }
+        Update: {
+          action_key?: string
+          after_topics?: string[] | null
+          before_topics?: string[] | null
+          created_at?: string
+          episode_id?: string
+          id?: number
+          map_hash?: string | null
+          reason_code?: string
+          review_after?: Json | null
+          run_id?: string
+          source_hash?: string
+          source_url?: string | null
+          topic_id?: string | null
+          undone_at?: string | null
+        }
+        Relationships: []
+      }
       beta_feedback: {
         Row: {
           created_at: string
@@ -5092,6 +5144,157 @@ export type Database = {
           },
         ]
       }
+      existing_rss_quality_backfill_batches: {
+        Row: {
+          applied: number | null
+          approved_dry_run: number | null
+          attempts: number
+          completed_at: string | null
+          created_at: string
+          end_cursor: string | null
+          end_ordinal: number | null
+          episode_ids: string[]
+          id: string
+          lease_token: string
+          lease_until: string
+          outcomes: Json | null
+          phase: string
+          run_id: string
+          skipped: number | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied?: number | null
+          approved_dry_run?: number | null
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          end_cursor?: string | null
+          end_ordinal?: number | null
+          episode_ids: string[]
+          id?: string
+          lease_token: string
+          lease_until: string
+          outcomes?: Json | null
+          phase: string
+          run_id: string
+          skipped?: number | null
+          status?: string
+        }
+        Update: {
+          applied?: number | null
+          approved_dry_run?: number | null
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          end_cursor?: string | null
+          end_ordinal?: number | null
+          episode_ids?: string[]
+          id?: string
+          lease_token?: string
+          lease_until?: string
+          outcomes?: Json | null
+          phase?: string
+          run_id?: string
+          skipped?: number | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "existing_rss_quality_backfill_batches_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "existing_rss_quality_backfill_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      existing_rss_quality_backfill_priority: {
+        Row: {
+          episode_id: string
+          impressions: number | null
+          ordinal: number
+          priority_lane: string
+          run_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          episode_id: string
+          impressions?: number | null
+          ordinal: number
+          priority_lane: string
+          run_id: string
+        }
+        Update: {
+          episode_id?: string
+          impressions?: number | null
+          ordinal?: number
+          priority_lane?: string
+          run_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "existing_rss_quality_backfill_priority_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "existing_rss_quality_backfill_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      existing_rss_quality_backfill_runs: {
+        Row: {
+          applied: number
+          approved_dry_run: number
+          catalog_cursor: string
+          created_at: string
+          id: string
+          last_error: string | null
+          max_rows: number
+          mode: string
+          phase: string
+          priority_cursor: number
+          processed: number
+          skipped: number
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied?: number
+          approved_dry_run?: number
+          catalog_cursor?: string
+          created_at?: string
+          id: string
+          last_error?: string | null
+          max_rows: number
+          mode: string
+          phase?: string
+          priority_cursor?: number
+          processed?: number
+          skipped?: number
+          state: string
+          updated_at?: string
+        }
+        Update: {
+          applied?: number
+          approved_dry_run?: number
+          catalog_cursor?: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          max_rows?: number
+          mode?: string
+          phase?: string
+          priority_cursor?: number
+          processed?: number
+          skipped?: number
+          state?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       existing_rss_quality_revalidation_log: {
         Row: {
           applied_at: string
@@ -6663,8 +6866,12 @@ export type Database = {
           before_seo_state: NonNullable<Json>
           clean_hash: string
           episode_id: string
+          extension_kind: string | null
           job_id: string
+          original_ai_enriched_at: string | null
+          prior_restore_digest: string | null
           rolled_back_at: string | null
+          state_existed: boolean | null
         }
         ComputedFields: never
         Insert: {
@@ -6676,8 +6883,12 @@ export type Database = {
           before_seo_state: NonNullable<Json>
           clean_hash: string
           episode_id: string
+          extension_kind?: string | null
           job_id: string
+          original_ai_enriched_at?: string | null
+          prior_restore_digest?: string | null
           rolled_back_at?: string | null
+          state_existed?: boolean | null
         }
         Update: {
           after_fields?: NonNullable<Json>
@@ -6688,13 +6899,66 @@ export type Database = {
           before_seo_state?: NonNullable<Json>
           clean_hash?: string
           episode_id?: string
+          extension_kind?: string | null
           job_id?: string
+          original_ai_enriched_at?: string | null
+          prior_restore_digest?: string | null
           rolled_back_at?: string | null
+          state_existed?: boolean | null
         }
         Relationships: [
           {
             foreignKeyName: "legacy_editorial_review_apply_log_job_id_fkey"
             columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "legacy_editorial_review_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      legacy_editorial_review_extension_requeues: {
+        Row: {
+          authorization_ref: string
+          episode_id: string
+          next_clean_hash: string
+          previous_clean_hash: string | null
+          previous_job_id: string | null
+          previous_status: string
+          requeued_at: string
+          source_fingerprint: string
+        }
+        ComputedFields: never
+        Insert: {
+          authorization_ref: string
+          episode_id: string
+          next_clean_hash: string
+          previous_clean_hash?: string | null
+          previous_job_id?: string | null
+          previous_status: string
+          requeued_at?: string
+          source_fingerprint: string
+        }
+        Update: {
+          authorization_ref?: string
+          episode_id?: string
+          next_clean_hash?: string
+          previous_clean_hash?: string | null
+          previous_job_id?: string | null
+          previous_status?: string
+          requeued_at?: string
+          source_fingerprint?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "legacy_editorial_review_extension_requeues_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "legacy_editorial_review_items"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "legacy_editorial_review_extension_requeues_previous_job_id_fkey"
+            columns: ["previous_job_id"]
             isOneToOne: false
             referencedRelation: "legacy_editorial_review_jobs"
             referencedColumns: ["id"]
@@ -13916,6 +14180,240 @@ export type Database = {
         }
         Relationships: []
       }
+      promo_editorial_review_apply_log: {
+        Row: {
+          after_fields: NonNullable<Json>
+          after_fingerprint: string
+          after_seo_state: NonNullable<Json>
+          applied_at: string
+          before_fields: NonNullable<Json>
+          before_seo_state: NonNullable<Json>
+          clean_hash: string
+          episode_id: string
+          job_id: string
+          original_ai_enriched_at: string | null
+          prior_restore_digest: string | null
+          rolled_back_at: string | null
+          source_kind: string
+          state_existed: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          after_fields: NonNullable<Json>
+          after_fingerprint: string
+          after_seo_state: NonNullable<Json>
+          applied_at?: string
+          before_fields: NonNullable<Json>
+          before_seo_state: NonNullable<Json>
+          clean_hash: string
+          episode_id: string
+          job_id: string
+          original_ai_enriched_at?: string | null
+          prior_restore_digest?: string | null
+          rolled_back_at?: string | null
+          source_kind: string
+          state_existed: boolean
+        }
+        Update: {
+          after_fields?: NonNullable<Json>
+          after_fingerprint?: string
+          after_seo_state?: NonNullable<Json>
+          applied_at?: string
+          before_fields?: NonNullable<Json>
+          before_seo_state?: NonNullable<Json>
+          clean_hash?: string
+          episode_id?: string
+          job_id?: string
+          original_ai_enriched_at?: string | null
+          prior_restore_digest?: string | null
+          rolled_back_at?: string | null
+          source_kind?: string
+          state_existed?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promo_editorial_review_apply_log_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "promo_editorial_review_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      promo_editorial_review_items: {
+        Row: {
+          admission_ref: string
+          admitted_fingerprint: string
+          episode_id: string
+          error: string | null
+          expected_clean_hash: string | null
+          expected_summary_source: string
+          final_fields: Json | null
+          fingerprint: string | null
+          job_id: string | null
+          ordinal: number
+          primary_usd: number | null
+          priority: number
+          proposals: Json | null
+          second_usd: number | null
+          signals: string[]
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admission_ref: string
+          admitted_fingerprint: string
+          episode_id: string
+          error?: string | null
+          expected_clean_hash?: string | null
+          expected_summary_source: string
+          final_fields?: Json | null
+          fingerprint?: string | null
+          job_id?: string | null
+          ordinal?: never
+          primary_usd?: number | null
+          priority: number
+          proposals?: Json | null
+          second_usd?: number | null
+          signals?: string[]
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          admission_ref?: string
+          admitted_fingerprint?: string
+          episode_id?: string
+          error?: string | null
+          expected_clean_hash?: string | null
+          expected_summary_source?: string
+          final_fields?: Json | null
+          fingerprint?: string | null
+          job_id?: string | null
+          ordinal?: never
+          primary_usd?: number | null
+          priority?: number
+          proposals?: Json | null
+          second_usd?: number | null
+          signals?: string[]
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promo_editorial_review_items_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "episodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "promo_editorial_review_items_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "promo_editorial_review_items_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "promo_editorial_review_items_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "v_episode_data_quality_issues"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "promo_editorial_review_items_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "v_episode_quality_indicator_audit"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "promo_editorial_review_items_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "promo_editorial_review_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      promo_editorial_review_jobs: {
+        Row: {
+          actual_cost_usd: number | null
+          created_at: string
+          files: string[]
+          id: string
+          last_error: string | null
+          lease_token: string | null
+          lease_until: string | null
+          next_poll_at: string
+          primary_accounted_usd: number
+          primary_batch_id: string | null
+          primary_custom_ids: string[]
+          primary_input_file_id: string | null
+          reserved_cost_usd: number
+          second_batch_id: string | null
+          second_custom_ids: string[]
+          second_input_file_id: string | null
+          second_prepared: boolean
+          second_reserved_usd: number
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_cost_usd?: number | null
+          created_at?: string
+          files?: string[]
+          id?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_poll_at?: string
+          primary_accounted_usd?: number
+          primary_batch_id?: string | null
+          primary_custom_ids?: string[]
+          primary_input_file_id?: string | null
+          reserved_cost_usd?: number
+          second_batch_id?: string | null
+          second_custom_ids?: string[]
+          second_input_file_id?: string | null
+          second_prepared?: boolean
+          second_reserved_usd?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          actual_cost_usd?: number | null
+          created_at?: string
+          files?: string[]
+          id?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
+          next_poll_at?: string
+          primary_accounted_usd?: number
+          primary_batch_id?: string | null
+          primary_custom_ids?: string[]
+          primary_input_file_id?: string | null
+          reserved_cost_usd?: number
+          second_batch_id?: string | null
+          second_custom_ids?: string[]
+          second_input_file_id?: string | null
+          second_prepared?: boolean
+          second_reserved_usd?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       public_ai_call_budget: {
         Row: {
           calls: number
@@ -18224,6 +18722,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      admit_promo_editorial_review_v1: {
+        Args: { p_ids: string[]; p_priority: number }
+        Returns: Json
+      }
       ai_call_audit_compact: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -18264,6 +18766,10 @@ export type Database = {
           p_probe_verdict?: string
           p_resolution_note?: string
         }
+        Returns: Json
+      }
+      apply_award_topic_fixture_v1: {
+        Args: { _action_keys: string[]; _dry_run?: boolean; _run_id: string }
         Returns: Json
       }
       apply_clean_text_repair_v1: {
@@ -18337,6 +18843,15 @@ export type Database = {
         }
         Returns: string
       }
+      apply_existing_rss_backfill_batch_v1: {
+        Args: {
+          _batch_id: string
+          _items: Json
+          _run_id: string
+          _token: string
+        }
+        Returns: Json
+      }
       apply_existing_rss_quality_v1: {
         Args: { p_batch_id: string; p_items: Json }
         Returns: Json
@@ -18344,6 +18859,10 @@ export type Database = {
       apply_explicit_publisher_guest_labels_v1: {
         Args: { _dry_run?: boolean; _limit?: number; _token: string }
         Returns: Json
+      }
+      apply_legacy_editorial_review_base_v1: {
+        Args: { p_episode: string }
+        Returns: string
       }
       apply_legacy_editorial_review_v1: {
         Args: { p_episode: string }
@@ -18419,6 +18938,10 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_promo_editorial_review_v1: {
+        Args: { p_episode: string }
+        Returns: string
+      }
       apply_topic_cluster_staging: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -18453,6 +18976,45 @@ export type Database = {
       autoprewarm_start_worker: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      award_org_identity_hold_v2: {
+        Args: { _dry_run?: boolean; _run_id: string }
+        Returns: Json
+      }
+      award_org_identity_undo_v2: {
+        Args: { _dry_run?: boolean; _run_id: string }
+        Returns: Json
+      }
+      award_org_type_hold_v1: {
+        Args: { _dry_run?: boolean; _run_id: string }
+        Returns: Json
+      }
+      award_org_type_undo_v1: {
+        Args: { _dry_run?: boolean; _run_id: string }
+        Returns: Json
+      }
+      award_topic_fixture_manifest_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          action_key: string
+          episode_id: string
+          map_hash: string
+          new_tag: string
+          official_url: string
+          old_tag: string
+          reason_code: string
+          source_hash: string
+          topic_hash: string
+          topic_id: string
+        }[]
+      }
+      award_topic_fixture_preflight_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      award_topic_fixture_status_v1: {
+        Args: { _action_key: string }
+        Returns: string
       }
       backfill_mentions_from_people_array: {
         Args: { p_dry_run?: boolean; p_person_ids?: string[] }
@@ -18707,6 +19269,10 @@ export type Database = {
           reason: string
         }[]
       }
+      claim_existing_rss_backfill_batch_v1: {
+        Args: { _run_id: string; _token: string }
+        Returns: Json
+      }
       claim_legacy_editorial_review_job_v1: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -18728,6 +19294,10 @@ export type Database = {
       claim_person_openai_escalation_pairs: {
         Args: { _job: string; _limit: number }
         Returns: Json[]
+      }
+      claim_promo_editorial_review_job_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       claim_search_quality_items_v1: {
         Args: { p_lease_seconds?: number; p_limit: number; p_run_id: string }
@@ -18901,6 +19471,10 @@ export type Database = {
           token: string
         }[]
       }
+      control_existing_rss_backfill_v1: {
+        Args: { _action: string; _confirm: string; _run_id: string }
+        Returns: Json
+      }
       count_pipeline_pending: { Args: { kind: string }; Returns: number }
       cron_revert_title_cleanup: {
         Args: Record<PropertyKey, never>
@@ -19049,6 +19623,23 @@ export type Database = {
         Returns: number
       }
       etsm_published_backfill: { Args: { _batch?: number }; Returns: number }
+      existing_rss_backfill_background_allowed_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      existing_rss_backfill_candidate_v1: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["episode_clean_text"]["Row"],
+            Database["public"]["Tables"]["episode_clean_text"]["ComputedFields"]
+          >
+          e: Omit<
+            Database["public"]["Tables"]["episodes"]["Row"],
+            Database["public"]["Tables"]["episodes"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       existing_rss_quality_inputs_v1: {
         Args: { p_ids: string[] }
         Returns: {
@@ -19096,6 +19687,15 @@ export type Database = {
       }
       finish_episode_enrichment_job_v1: {
         Args: { p_batch_status: string; p_job: string; p_token: string }
+        Returns: Json
+      }
+      finish_existing_rss_backfill_batch_v1: {
+        Args: {
+          _batch_id: string
+          _outcomes: Json
+          _run_id: string
+          _token: string
+        }
         Returns: Json
       }
       formula_c_candidates: {
@@ -19569,9 +20169,29 @@ export type Database = {
         Returns: boolean
       }
       js_normalize_ws_v1: { Args: { p: string }; Returns: string }
+      legacy_editorial_extension_allowed_v1: {
+        Args: { p_apply?: boolean; p_kind: string }
+        Returns: boolean
+      }
+      legacy_editorial_prior_restore_proof_v1: {
+        Args: { p_episode: string }
+        Returns: Json
+      }
+      legacy_editorial_review_allowed_initial_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       legacy_editorial_review_allowed_v1: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      legacy_editorial_review_input_base_v1: {
+        Args: { p_episode: string }
+        Returns: Json
+      }
+      legacy_editorial_review_input_extended_v1: {
+        Args: { p_after_edit?: boolean; p_episode: string }
+        Returns: Json
       }
       legacy_editorial_review_input_v1: {
         Args: { p_episode: string }
@@ -19580,6 +20200,15 @@ export type Database = {
       legacy_editorial_review_may_submit_v1: {
         Args: { p_job: string; p_token: string }
         Returns: boolean
+      }
+      legacy_editorial_write_fields_preserving_state_v1: {
+        Args: {
+          p_clean_hash: string
+          p_episode: string
+          p_expected: Json
+          p_new: Json
+        }
+        Returns: Json
       }
       lexical_phrase_tsquery_v1: {
         Args: { p_prefix_last?: boolean; p_text: string }
@@ -19656,6 +20285,10 @@ export type Database = {
           total_pages: number
           year: number
         }[]
+      }
+      lock_legacy_editorial_extension_v1: {
+        Args: { p_episode: string }
+        Returns: boolean
       }
       mark_episode_derivation_v1: {
         Args: { p_items: Json; p_stage: string }
@@ -19844,6 +20477,20 @@ export type Database = {
           p_token: string
         }
         Returns: boolean
+      }
+      patch_promo_editorial_review_item_v1: {
+        Args: {
+          p_episode: string
+          p_expected: string
+          p_job: string
+          p_patch: Json
+          p_token: string
+        }
+        Returns: boolean
+      }
+      patch_promo_editorial_review_items_v1: {
+        Args: { p_changes: Json; p_job: string; p_token: string }
+        Returns: number
       }
       pending_youtube_transcript_candidates: {
         Args: {
@@ -20148,6 +20795,34 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      promo_editorial_expiry_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      promo_editorial_read_inputs_v1: {
+        Args: { p_ids: string[] }
+        Returns: Json
+      }
+      promo_editorial_review_allowed_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      promo_editorial_review_input_v1: {
+        Args: { p_after_edit?: boolean; p_episode: string }
+        Returns: Json
+      }
+      promo_editorial_review_may_submit_v1: {
+        Args: { p_job: string; p_token: string }
+        Returns: boolean
+      }
+      promo_editorial_status_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      promo_unified_account_ok_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       prune_ai_call_audit: {
         Args: { _batch?: number; _keep_days?: number }
         Returns: number
@@ -20378,6 +21053,14 @@ export type Database = {
         Args: { _limit?: number; _tiers?: string[] }
         Returns: Json
       }
+      requeue_legacy_editorial_extension_base_v1: {
+        Args: { p_ids: string[] }
+        Returns: Json
+      }
+      requeue_legacy_editorial_extension_v1: {
+        Args: { p_ids: string[] }
+        Returns: Json
+      }
       reserve_clean_text_astra_review_v1: {
         Args: {
           p_items: Json
@@ -20402,6 +21085,16 @@ export type Database = {
       reserve_person_openai_batch_cost: {
         Args: { _amount: number; _job: string; _requests: number }
         Returns: Json
+      }
+      reserve_promo_editorial_review_v1: {
+        Args: {
+          p_amount: number
+          p_job: string
+          p_second: number
+          p_stage: string
+          p_token: string
+        }
+        Returns: boolean
       }
       reserve_search_quality_cost_v1: {
         Args: { p_amount: number; p_run_id: string }
@@ -20508,6 +21201,10 @@ export type Database = {
         Args: { p_batch_id: string }
         Returns: Json
       }
+      rollback_legacy_editorial_review_base_v1: {
+        Args: { p_episode: string }
+        Returns: string
+      }
       rollback_legacy_editorial_review_v1: {
         Args: { p_episode: string }
         Returns: string
@@ -20515,6 +21212,10 @@ export type Database = {
       rollback_person_openai_batch_job: {
         Args: { _job: string }
         Returns: Json
+      }
+      rollback_promo_editorial_review_v1: {
+        Args: { p_episode: string }
+        Returns: string
       }
       runner_pause_reason_v1: { Args: { p_runner: string }; Returns: string }
       sample_search_quality_rec_seeds_v1: {
@@ -20869,6 +21570,15 @@ export type Database = {
         }
         Returns: number
       }
+      settle_promo_editorial_review_v1: {
+        Args: {
+          p_complete: boolean
+          p_cost: number
+          p_job: string
+          p_token: string
+        }
+        Returns: number
+      }
       settle_search_quality_cost_v1: {
         Args: { p_delta: number; p_run_id: string }
         Returns: undefined
@@ -20951,6 +21661,15 @@ export type Database = {
           why_label: string
         }[]
       }
+      start_existing_rss_backfill_v1: {
+        Args: {
+          _confirm: string
+          _max_rows: number
+          _mode: string
+          _run_id: string
+        }
+        Returns: Json
+      }
       start_pipeline_catchup_v1: {
         Args: { p_hours?: number; p_reason?: string }
         Returns: Json
@@ -20958,6 +21677,10 @@ export type Database = {
       start_search_quality_drain_v1: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      status_existing_rss_backfill_v1: {
+        Args: { _run_id: string }
+        Returns: Json
       }
       stop_search_quality_drain_v1: {
         Args: Record<PropertyKey, never>
@@ -21465,9 +22188,17 @@ export type Database = {
         Returns: boolean
       }
       unaccent: { Args: { "": string }; Returns: string }
+      undo_ai_summary_restore_unstacked_v1: {
+        Args: { p_episode_id: string }
+        Returns: string
+      }
       undo_ai_summary_restore_v1: {
         Args: { p_episode_id: string }
         Returns: string
+      }
+      undo_award_topic_fixture_v1: {
+        Args: { _audit_ids: number[]; _dry_run?: boolean; _run_id: string }
+        Returns: Json
       }
       undo_episode_enrichment_item_v1: {
         Args: { p_episode: string; p_token: string }

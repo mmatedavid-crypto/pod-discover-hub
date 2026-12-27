@@ -1632,6 +1632,13 @@
       "when": 1798361637511,
       "tag": "0232_legacy_editorial_review",
       "breakpoints": true
+    },
+    {
+      "idx": 233,
+      "version": "7",
+      "when": 1798365108376,
+      "tag": "0233_release2_editorial_extension_promo_award_rss_backfill",
+      "breakpoints": true
     }
   ]
 }
