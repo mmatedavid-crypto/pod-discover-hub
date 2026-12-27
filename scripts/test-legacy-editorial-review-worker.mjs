@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import {legacyEditorialTick,reviewPairReserve,SECOND_RESERVE_USD,billedUsage,legacyEditorialProviderPreflight} from '../supabase/functions/_shared/legacy-editorial-review-worker.ts';
+import {buildLegacyReviewRequest} from '../supabase/functions/_shared/legacy-editorial-review-batch.ts';
+
+const id='12345678-1234-1234-1234-123456789abc';
+const fingerprint='a'.repeat(32),clean_hash='b'.repeat(32);
+const input={episode_id:id,fingerprint,clean_hash,summary_source:'description',protected_reason:null,source_complete:true,published_at:'2026-01-01',facts:{title:'Pincelesen',show:'Bor',description:'A Mokos Pincészet Palkonyán található. A borok és a gyümölcsborok kerülnek szóba.',transcript:''},fields:{ai_summary:'A Mokos Pincészet Villányban található.',seo_title:'Pincelesen',seo_description:'A Mokos Pincészet Villányban található.'},signals:[]};
+const initialItem=()=>({episode_id:id,ordinal:1,expected_clean_hash:clean_hash,expected_summary_source:'description',signals:['test'],status:'selected',fingerprint:null,proposals:null,job_id:null,primary_usd:null,second_usd:null});
+class Q{
+ constructor(db,table){this.db=db;this.table=table;this.filters=[];}
+ select(){return this;}
+ eq(k,v){this.filters.push(r=>r[k]===v);return this;}
+ gt(k,v){this.filters.push(r=>r[k]>v);return this;}
+ order(){return this;}
+ limit(){return this;}
+ maybeSingle(){this.singleFlag=true;return this;}
+ update(v){this.patch=v;return this;}
+ insert(v){this.inserted=v;return this;}
+ single(){this.singleFlag=true;return this;}
+ then(resolve,reject){
+  try{
+   const t=this.db.tables[this.table]||[];const items=t.filter(r=>this.filters.every(f=>f(r)));
+   if(this.patch) for(const r of items) Object.assign(r,this.patch);
+   if(this.inserted) return Promise.resolve({data:{id:'test-log'}}).then(resolve,reject);
+   return Promise.resolve({data:this.singleFlag?structuredClone(items[0]||null):structuredClone(items)}).then(resolve,reject);
+  }catch(e){return Promise.reject(e).then(resolve,reject);}
+ }
+}
+class DB{
+ constructor(o={}){
+  this.o=o;this.events=[];this.input=structuredClone(input);this.reserved=0;
+  this.tables={app_settings:[{key:'legacy_editorial_review_controls',value:{enabled:true}}],legacy_editorial_review_jobs:[],legacy_editorial_review_items:[initialItem()]};}
+ from(t){return new Q(this,t);}
+ get job(){return this.tables.legacy_editorial_review_jobs[0]}
+ get item(){return this.tables.legacy_editorial_review_items[0]}
+ async rpc(name,p){
+  this.events.push(name);
+  let data;
+  switch(name){
+   case 'claim_legacy_editorial_review_job_v1':{
+    if(!this.job){this.tables.legacy_editorial_review_jobs.push({id:'job1',status:'preparing',reserved_cost_usd:0,files:[]});Object.assign(this.item,{job_id:'job1',status:'prepared'});}
+    if(this.job.status==='ingested') data={blocked:'no_selected'};
+    else {Object.assign(this.job,{lease_token:'token',lease_until:'2999-12-01'});data=structuredClone(this.job);}break;
+   }
+   case 'legacy_editorial_review_allowed_v1':data=true;break;
+   case 'legacy_editorial_review_input_v1':data=structuredClone(this.input);break;
+   case 'patch_legacy_editorial_review_item_v1':assert.equal(p.p_token,'token');assert.equal(p.p_expected,this.item.status);Object.assign(this.item,p.p_patch);data=true;break;
+   case 'reserve_legacy_editorial_review_v1':assert.equal(p.p_token,'token');data=!this.o.rejectBudget;if(data){this.job.reserved_cost_usd=p.p_amount;this.reserved=p.p_amount;}break;
+   case 'legacy_editorial_review_may_submit_v1':data=this.reserved>0;break;
+   case 'settle_legacy_editorial_review_v1':assert.equal(this.job.status,'cleanup');data=p.p_complete?p.p_cost:Math.max(p.p_cost,this.reserved);Object.assign(this.job,{status:'ingested',actual_cost_usd:data});break;
+   default:throw Error('unknown rpc '+name);
+  }
+  return {data};
+ }
+}
+const keep={action:'keep',old_excerpt:null,replacement:null,evidence:[],reason:''};
+const replace={action:'replace',old_excerpt:'Villányban található',replacement:'A Mokos Pincészet Palkonyán található.',evidence:[{field:'description',quote:'A Mokos Pincészet Palkonyán található.'}],reason:'Helyszín'};
+const primary={ai_summary:replace,seo_title:keep,seo_description:replace};
+const second={decisions:[{field:'ai_summary',accept:true,evidence:replace.evidence,reason:'yes'},{field:'seo_description',accept:false,evidence:[],reason:'no'}]};
+function transport(db,o={}){
+ const files=new Map(),posts=[],deletes=[],batches=new Map(),responses=new Map();
+ let counter=0;
+ const api=async(path,opt={})=>{
+  const m=opt.method||'GET';
+  if(path==='/files'&&m==='POST'){
+   assert(db.reserved>=SECOND_RESERVE_USD,'reserve both stages before upload');
+   assert.equal(opt.body.get('expires_after[seconds]'),'259200');
+   const f='file'+(++counter);const lines=(await opt.body.get('file').text()).trim().split('\n').map(JSON.parse);
+   files.set(f,lines);return {ok:true,status:200,data:{id:f}};
+  }
+  if(path==='/batches'&&m==='POST'){
+   const v=JSON.parse(opt.body);assert.equal(v.output_expires_after.seconds,259200);
+   assert.equal(v.completion_window,'24h');assert.equal(db.job.status,v.metadata.stage+'_submitting');
+   posts.push(v);if(o.rejectPost)return {ok:false,status:429,data:{error:{code:'insufficient_quota'}}};const b='batch'+posts.length;const out='out'+posts.length;
+   const obj={id:b,status:o.waiting?'in_progress':'completed',metadata:v.metadata,input_file_id:v.input_file_id,output_file_id:out};
+   batches.set(b,obj);
+   const result=v.metadata.stage==='primary'?primary:second;
+   responses.set(out,files.get(v.input_file_id).map(l=>({custom_id:l.custom_id,response:{status_code:200,body:{status:'completed',usage:{input_tokens:100,output_tokens:50},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]}}})));
+   if(o.ambiguous&&posts.length===1) throw Error('network timeout after acceptance');
+   return {ok:true,status:200,data:{id:b}};
+  }
+  if(path.startsWith('/batches?'))return {ok:true,status:200,data:{data:[...batches.values()],has_more:false}};
+  if(path.startsWith('/batches/'))return {ok:true,status:200,data:batches.get(path.split('/')[2])};
+  if(path.endsWith('/content')){
+   const x=responses.get(path.split('/')[2]);return {ok:true,res:new Response(x.map(JSON.stringify).join('\n'))};
+  }
+  if(path.startsWith('/files/')&&m==='DELETE'){deletes.push(path.split('/')[2]);return {ok:true,status:200};}
+  throw Error('unexpected network call '+path);
+ };
+ return {api,posts,deletes};
+}
+async function run(){
+ const db=new DB(), t=transport(db);
+ assert(reviewPairReserve(buildLegacyReviewRequest(input))>SECOND_RESERVE_USD);
+ assert.equal(JSON.parse(buildLegacyReviewRequest(input).body.input).published_at,input.published_at);
+ assert.deepEqual(await legacyEditorialProviderPreflight(async p=>{assert.equal(p,'/models');return {ok:true,data:{data:[{id:'gpt-6-luna'},{id:'gpt-6.1-terra'}]},organization:'org-fixture'}},'org-fixture'),{ok:true,primary_available:true,secondary_available:true,organization_reported:true,organization_match:true});
+ assert.equal((await legacyEditorialProviderPreflight(async()=>({ok:true,data:{data:[]}}),'org-fixture')).organization_match,null);
+ assert.equal(billedUsage('primary',{usage:{input_tokens:100,output_tokens:50}}),0.0000175);
+ assert.equal(billedUsage('second',{}),null);
+ assert.equal((await legacyEditorialTick(db,t.api)).submitted,'primary');
+ assert.equal(db.job.status,'primary_submitted');
+ assert.equal((await legacyEditorialTick(db,t.api)).ingested,'primary');
+ assert.equal(db.item.status,'primary_done');
+ assert.equal((await legacyEditorialTick(db,t.api)).submitted,'second');
+ assert.equal((await legacyEditorialTick(db,t.api)).ingested,'second');
+ assert.equal(db.item.status,'reviewed');
+ assert.deepEqual(db.item.final_fields,{ai_summary:replace.replacement});
+ assert.equal(db.item.proposals,null,'do not retain source snippets after review');
+ const done=await legacyEditorialTick(db,t.api);
+ assert(done.settled&&!done.uncertain);
+ assert.equal(t.posts.length,2);
+ assert.equal(t.posts[1].metadata.stage,'second');
+ assert.equal(t.deletes.length,4,'delete input and output file for both stages');
+ assert(done.accounted_usd<db.reserved);
+ assert(db.events.indexOf('reserve_legacy_editorial_review_v1')<db.events.lastIndexOf('legacy_editorial_review_may_submit_v1'));
+
+ // Uncertain POST: reconcile exact existing metadata, never duplicate POST.
+ const db2=new DB(), t2=transport(db2,{ambiguous:true});
+ await assert.rejects(legacyEditorialTick(db2,t2.api),/network timeout/);
+ assert.equal(db2.job.status,'primary_submitting');
+ assert.equal((await legacyEditorialTick(db2,t2.api)).reconciled,'primary');
+ assert.equal(t2.posts.length,1);
+
+ // Provider cap denied: no provider calls, even upload.
+ const db3=new DB({rejectBudget:true}),t3=transport(db3);
+ assert.equal((await legacyEditorialTick(db3,t3.api)).blocked,'grant_or_cap');
+ assert.equal(t3.posts.length,0);
+
+ // Change source after primary: no second paid call, no accepted fields.
+ const db4=new DB(),t4=transport(db4);
+ await legacyEditorialTick(db4,t4.api);await legacyEditorialTick(db4,t4.api);
+ db4.input.fingerprint='c'.repeat(32);
+ await legacyEditorialTick(db4,t4.api);assert.equal(db4.item.status,'stale');assert.equal(t4.posts.length,1);
+ await legacyEditorialTick(db4,t4.api);assert.equal(db4.job.status,'ingested');
+
+ // Unapproved source: no paid call and no evidence package stored.
+ const db5=new DB(),t5=transport(db5);db5.input={source_complete:false,protected_reason:'approved_clean_source_needed'};
+ await legacyEditorialTick(db5,t5.api);assert.equal(db5.item.status,'source_needed');assert.equal(t5.posts.length,0);
+ // Explicit provider rejection pauses this job; no repeat POST on later tick.
+ const db6=new DB(),t6=transport(db6,{rejectPost:true});
+ assert.equal((await legacyEditorialTick(db6,t6.api)).blocked,'provider_rejected');
+ assert.equal((await legacyEditorialTick(db6,t6.api)).blocked,'provider_rejected_operator_review');
+ assert.equal(t6.posts.length,1);
+ // Pending provider poll delays this job, allowing the actual SQL claim
+ // scheduler to prepare another within max 4 outstanding reservations.
+ const db7=new DB(),t7=transport(db7,{waiting:true});
+ await legacyEditorialTick(db7,t7.api);
+ assert.equal((await legacyEditorialTick(db7,t7.api)).waiting,'primary');
+ assert(new Date(db7.job.next_poll_at).getTime()-Date.now()>14*60000);
+ // Defense in depth: no transcript leaves the initial RSS-only scope.
+ const db8=new DB(),t8=transport(db8);db8.input.facts.transcript='private source';await legacyEditorialTick(db8,t8.api);assert.equal(db8.item.status,'source_needed');assert.equal(t8.posts.length,0);
+ console.log('Legacy review worker fixtures: reserve-before-upload, two-pass review, provider TTL/cleanup, ambiguous POST reconciliation, cap refusal, stale input, protected source all passed (offline transport/DB).');
+}
+await run();
