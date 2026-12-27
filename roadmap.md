@@ -269,3 +269,7 @@
 ## Release 7 (2026-12-27, main ff0abaa5, PR45)
 - [x] 0238 award reviewed guest pairs applied (byte-identical to 20261227203000, SHA-256 d5ed5520…b070): six service-only functions, no data applied. Rolled-back rehearsal passed: both dry-runs ready, apply gave three verified guest links, 23 refusal cases, reverse-order undo restored mention/disposition/identity state.
 - [ ] Root: canary apply of the two Kun Bálint links after independent preflight. Known from rehearsal: undo recomputes the profile counts (participant/guest 0→1) instead of restoring the cached values; the accepted disposition row is not shielded from a later automated rewrite (the mention row is); two-session lock contention was not exercised.
+
+## Release 9 (2026-12-27, main ecaf33c6, PR47)
+- [x] 0239 award reviewed guest hardening applied (byte-identical to 20261227211500, SHA-256 ba336a7b…bcf1): apply/undo no longer refresh profile counts, reviewed dispositions shielded from automated rewrites, seven functions owner + service_role only. No data written. Rolled-back rehearsal passed with 0 failures, including a real second-session lock on the pair.
+- [ ] Root: canary apply after independent preflight. Known from rehearsal: an automated DELETE of the reviewed disposition or mention row is not blocked (the guard covers UPDATE only); with the undo switch on, a direct write of the exact audited before-state is accepted outside the undo function; row-lock contention (`busy_retry`) was not exercised with a second session.

@@ -1674,6 +1674,13 @@
       "when": 1798399570125,
       "tag": "0238_award_reviewed_guest_pairs",
       "breakpoints": true
+    },
+    {
+      "idx": 239,
+      "version": "7",
+      "when": 1798401135922,
+      "tag": "0239_award_reviewed_guest_hardening",
+      "breakpoints": true
     }
   ]
 }
