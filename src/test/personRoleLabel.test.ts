@@ -105,3 +105,30 @@ describe("role-label platform descriptions (2026-11-15)", () => {
     expect(findRoleLabelHits({ youtube_episode_description: "Kovács Péter beszélgetése a gazdaságról" }, "Kovács Péter").outcome).not.toBe("hit");
   });
 });
+
+describe("role-label attribution regressions (2026-12-27 legacy scan)", () => {
+  it("does not attribute a postpositive host label to the next interviewee", () => {
+    expect(desc("Pitner Gábor műsorvezető és Pintér András, a Raiffeisen befektetési vezetője részletesen áttekintik a lehetőségeket.", "Pintér András").outcome).not.toBe("hit");
+    expect(desc("Kerekes Anna műsorvezető Győző-Molnár Anna táplálkozástudományi szakember és Vajdovich Dorottya dietetikus segítségével kereste a választ.", "Győző-Molnár Anna").outcome).not.toBe("hit");
+    expect(desc("Kerekes Anna műsorvezető Győző-Molnár Anna táplálkozástudományi szakember és Vajdovich Dorottya dietetikus segítségével kereste a választ.", "Vajdovich Dorottya").outcome).not.toBe("hit");
+    expect(desc("Zakar Anita műsorvezető és Dr. Domján Mihály pszichológus beszélgetése.", "Dr. Domján Mihály").outcome).not.toBe("hit");
+  });
+  it("stops a guest list before the relative clause names a discussion subject", () => {
+    const source="Vendégünk Papp Sándor történész, oszmanista (SZTE), akivel feltárjuk az Oszmán Birodalom felemelkedését, valamint I. Szulejmán 1526-os hadjáratának okait.";
+    expect(desc(source, "I. Szulejmán").outcome).not.toBe("hit");
+    expect(desc(source, "Papp Sándor").hits[0].role).toBe("guest");
+  });
+  it("abstains on a third-person interview partner without an explicit guest role", () => {
+    expect(desc("A Sprok Bencével készült beszélgetésből megtudhatjuk, hogyan fejlődik a navigáció. Beszélgetőtársa Dr. Zentai László egyetemi tanár volt.", "Dr. Zentai László").outcome).not.toBe("hit");
+  });
+  it("preserves unambiguous prefix roles and genuine joined multi-guest lists", () => {
+    expect(desc("Műsorvezető: Kerekes Anna. Vendégek: Győző-Molnár Anna és Vajdovich Dorottya.", "Kerekes Anna").hits[0].role).toBe("host");
+    expect(desc("Műsorvezető: Kerekes Anna. Vendégek: Győző-Molnár Anna és Vajdovich Dorottya.", "Győző-Molnár Anna").hits[0].role).toBe("guest");
+    expect(desc("Műsorvezető: Kerekes Anna. Vendégek: Győző-Molnár Anna és Vajdovich Dorottya.", "Vajdovich Dorottya").hits[0].role).toBe("guest");
+    expect(desc("Beszélgetőtársunk: Kovács Péter közgazdász.", "Kovács Péter").hits[0].role).toBe("guest");
+    expect(desc("A rovat házigazdája dr. Pap Levente, egyetemi docens, beszélgetőtársa Muckenhaupt Erzsébet muzeológus.", "Muckenhaupt Erzsébet").hits[0].role).toBe("guest");
+    expect(desc("Cseh Ádám vendégei Magari Kristóf tetoválóművész, illetve Makay László és Márkus Tamás András református lelkipásztorok voltak.", "Makay László").hits[0].role).toBe("guest");
+    expect(desc("Moderátor: Sziládi Péter Vendégek: Catherine Bamford, Miskolczi Andrea, Papp Gábor.", "Miskolczi Andrea").hits[0].role).toBe("guest");
+    expect(desc("A műsorvezető, Bordás Barbara vendége Kun Ágnes Anna rajzelemző volt.", "Kun Ágnes Anna").hits[0].role).toBe("guest");
+  });
+});

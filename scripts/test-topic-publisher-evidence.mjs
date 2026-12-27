@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {topicPublisherText,topicCandidateDisposition,topicCandidateFingerprintInput} from '../supabase/functions/_shared/topic-publisher-evidence.ts';
+const e={title:'Eredeti cím',description:'<p>megtérés, lelki gyógyulás</p>',ai_summary:'2024 hamis',display_title:'Hamis cím'};
+assert.equal(topicPublisherText(e),'Eredeti cím\nmegtérés, lelki gyógyulás');
+assert.equal(topicCandidateDisposition('keyword','forrás',false,true)?.status,'needs_review');
+assert.equal(topicCandidateDisposition('current_map','forrás',false,false)?.status,'needs_review');
+assert.equal(topicCandidateDisposition('vector','forrás',false,false),null);
+assert.equal(topicCandidateDisposition('keyword','',false,true),null);
+assert.notEqual(topicCandidateFingerprintInput('e','t','x'.repeat(500)+'A'),topicCandidateFingerprintInput('e','t','x'.repeat(500)+'B'));
+console.log('Topic candidate evidence: publisher only; negative-only abstains; full hash; 6 tests passed.');

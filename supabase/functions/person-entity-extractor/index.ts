@@ -17,6 +17,7 @@ import { canonicalizeHungarianPersonName } from "../_shared/hu-person-name.ts";
 import { aliasSetFingerprint, isReviewedMention, personExtractorInputFingerprint, PERSON_EXTRACTOR_INPUT_POLICY } from "../_shared/person-extractor-fingerprint.ts";
 import { personEpisodeInputs, isProtectedPersonPair } from "../_shared/person-extractor-inputs.ts";
 import { runLog } from "../_shared/runner-run-log.ts";
+import { allowTopicAlias } from "../_shared/topic-alias-context.ts";
 // normalize() is kept as the comparison key for existing `people.normalized_name`
 // rows — changing it would re-bucket the entire people table. The slugify path
 // now uses the central HU-safe helper so new person slugs match site-wide rules.
@@ -140,7 +141,7 @@ Deno.serve(async (req) => {
     for (let off = 0; ; off += 1000) {
       const { data: page, error: aErr } = await supabase
         .from("topic_aliases")
-        .select("topic_id, normalized_alias, weight")
+        .select("topic_id, normalized_alias, weight, topics!inner(slug)")
         .order("topic_id", { ascending: true }).order("normalized_alias", { ascending: true })
         .range(off, off + 999);
       if (aErr) { errors.push(`topic_aliases: ${aErr.message}`); break; }
@@ -148,10 +149,12 @@ Deno.serve(async (req) => {
       if (!page || page.length < 1000) break;
     }
     const aliasFp = await aliasSetFingerprint(aliasRows as any);
-    const aliasMap = new Map<string, { topic_id: string; weight: number }[]>();
+    const aliasMap = new Map<string, { topic_id: string; topic_slug: string; weight: number }[]>();
     (aliasRows || []).forEach((a: any) => {
       const arr = aliasMap.get(a.normalized_alias) || [];
-      arr.push({ topic_id: a.topic_id, weight: a.weight });
+      const topic_slug = Array.isArray(a.topics) ? a.topics[0]?.slug : a.topics?.slug;
+      if (!topic_slug) { errors.push(`topic_alias_missing_slug: ${a.topic_id}`); return; }
+      arr.push({ topic_id: a.topic_id, topic_slug, weight: a.weight });
       aliasMap.set(a.normalized_alias, arr);
     });
 
@@ -484,9 +487,11 @@ Deno.serve(async (req) => {
         const matchedTopics = new Map<string, { confidence: number; source: string }>();
         // From AI-extracted topics array
         for (const t of (e.topics || [])) {
-          const cands = aliasMap.get(normalize(t));
+          const normalizedTopic = normalize(t);
+          const cands = aliasMap.get(normalizedTopic);
           if (!cands) continue;
           for (const c of cands) {
+            if (!allowTopicAlias(normalizedTopic, c.topic_slug, titleNorm, "ai_topic")) continue;
             const conf = 0.75 + Math.min(0.2, c.weight * 0.05);
             const cur = matchedTopics.get(c.topic_id);
             if (!cur || cur.confidence < conf) matchedTopics.set(c.topic_id, { confidence: conf, source: "ai_topic" });
@@ -497,6 +502,7 @@ Deno.serve(async (req) => {
           if (alias.length < 4) continue;
           if (titleNorm.includes(alias)) {
             for (const c of cands) {
+              if (!allowTopicAlias(alias, c.topic_slug, titleNorm, "title_match")) continue;
               const conf = 0.85;
               const cur = matchedTopics.get(c.topic_id);
               if (!cur || cur.confidence < conf) matchedTopics.set(c.topic_id, { confidence: conf, source: "title_match" });
