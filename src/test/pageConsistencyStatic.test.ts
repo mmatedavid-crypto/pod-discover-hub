@@ -1155,17 +1155,60 @@ describe("page consistency static guards", () => {
 
   it("keeps public toplist copy Hungarian and reader-facing", () => {
     const toplist = read("src/pages/ToplistaPage.tsx");
+    const shared = read("supabase/functions/_shared/toplista-reviewed-copy.ts");
+    const prerender = read("supabase/functions/prerender/index.ts");
+    const hubStart = prerender.indexOf("async function buildToplistaHub(");
+    const hubEnd = prerender.indexOf("// ---------- router ----------", hubStart);
+    expect(hubStart).toBeGreaterThanOrEqual(0);
+    expect(hubEnd).toBeGreaterThan(hubStart);
+    const hub = prerender.slice(hubStart, hubEnd);
 
-    expect(toplist).toContain("toplista-mutató");
-    expect(toplist).toContain("Friss mérés");
-    expect(toplist).toContain("platformok közötti eltérések");
+    expect(toplist).toContain("title: TOPLISTA_TITLE");
+    expect(toplist).toContain("description: TOPLISTA_DESCRIPTION");
+    expect(toplist).toContain("{TOPLISTA_INTRO}");
+    expect(toplist).toContain("{TOPLISTA_METHOD}");
+    expect(toplist).toContain("const snapshot = latestToplistaSnapshot(rows)");
+    expect(toplist).toContain('supabase.rpc("get_trending_podcasts", { p_limit: 50 })');
+    expect(toplist).toContain("Legutóbbi bevont mérés:");
+    expect(toplist).toContain("Nem hallgatószám alapján készült a lista.");
     expect(toplist).toContain("mutató {p.trending_score.toFixed(3)}");
     expect(toplist).not.toContain("score {p.trending_score.toFixed(3)}");
-    expect(toplist).not.toContain("score = Σ 1/rank");
-    expect(toplist).not.toContain("a magasabb score");
-    expect(toplist).not.toContain("Friss snapshot");
-    expect(toplist).not.toContain("view-delta");
-    expect(toplist).not.toContain("platform-bias index");
+
+    expect(hub).toContain("const title = TOPLISTA_TITLE");
+    expect(hub).toContain("const desc = TOPLISTA_DESCRIPTION");
+    expect(hub).toContain("${esc(TOPLISTA_INTRO)}");
+    expect(hub).toContain("${esc(TOPLISTA_METHOD)}");
+    expect(hub).toContain("const snapshot = latestToplistaSnapshot(rows)");
+    expect(hub).toContain('rpc("get_trending_podcasts", { p_limit: 50 })');
+    expect(hub).toContain("Legutóbbi bevont mérés:");
+    expect(hub).toContain("Nem hallgatószám alapján készült a lista.");
+
+    expect(shared).toContain("három eltérő forrás mutatóit kapcsolja össze");
+    expect(shared).toContain("Az Apple Podcasts hivatalos magyar listája");
+    expect(shared).toContain("A Spotify és a YouTube adatai nem hivatalos podcast-toplisták.");
+    expect(shared).toContain("több keresés találati sorrendjét");
+    expect(shared).toContain("utolsó hét nézettségváltozását");
+    expect(shared).toContain("ennek hiányában a feliratkozók számát");
+    expect(shared).toContain("Előnyt élvez a műsor, ha több forrásban is szerepel");
+    expect(shared).toContain("reciprok rangösszeg (1/(60+helyezés))");
+    expect(shared).toContain("végül a legjobb forráshelyezés dönt");
+    expect(shared).toContain("nem hallgatószámot mér");
+    expect(shared).toContain("nem a teljes magyar podcast-katalógust rangsorolja");
+
+    // Guard both the shared reader-facing text and the two public rendering paths.
+    for (const source of [toplist, hub, shared]) {
+      expect(source).not.toContain("score = Σ 1/rank");
+      expect(source).not.toContain("a magasabb score");
+      expect(source).not.toContain("Friss snapshot");
+      expect(source).not.toContain("view-delta");
+      expect(source).not.toContain("platform-bias index");
+      expect(source).not.toContain("első magyar");
+      expect(source).not.toContain("abszolút");
+      expect(source).not.toContain("Apple Podcasts, Spotify és YouTube hivatalos");
+      expect(source).not.toContain("Spotify magyar top 50");
+      expect(source).not.toContain("podcastcharts.byspotify.com");
+      expect(source).not.toContain("Naponta frissül.");
+    }
   });
 
   it("keeps public podcast category labels translated from source taxonomy", () => {
