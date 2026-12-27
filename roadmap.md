@@ -261,3 +261,7 @@
 ## Release 4 (2026-12-27, main 763d14f3, PR42)
 - [x] 0237 person page canonical display applied (byte-identical to 20261227130500); rolled-back rehearsal passed: Zimon 6→4 ep / 4→2 shows, Soltész 3→3 with role conflict kept, four others unchanged, same access list, no added rows on the 40 largest profiles.
 - [x] prerender deployed from main 763d14f3; frontend publish requested.
+
+## Release 5 (2026-12-27, main 91f6c166, PR43)
+- [x] First 23 reviewed, source-linked person profiles published (frontend) and prerender deployed (source SHA-256 76856e5d…be47); no SQL or data change. Crawler and visitor checks passed 23/23, non-reviewed page shows no reviewed section.
+- [ ] Owner decision: 10 older static tests (pageConsistencyStatic 8, personIdentityRecommendations 2) fail identically before and after this release; fix belongs in GitHub.
