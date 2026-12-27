@@ -41,4 +41,8 @@ await db.exec("INSERT INTO podcasts(id,rss_url) VALUES(7,'HTTPS://BLOCKED/FEED/'
 assert.deepEqual(await get('select id from podcasts where id>=7 order by id'),[{id:8}]);
 await db.exec("UPDATE podcasts SET rss_url='https://blocked/feed' WHERE id=8");assert.deepEqual(await get('select rss_url from podcasts where id=8'),[{rss_url:'https://blocked/other'}]);
 await db.exec("SET ROLE readonly_codex");await assert.rejects(db.query("insert into foreign_show_identity_blocks_v1(identity_kind,identity_key) values('apple_show','999')"));await db.exec("RESET ROLE");
-console.log('PGlite guard SQL: all 13 assertions passed'); await db.close();
+await db.exec("INSERT INTO podcasts VALUES(11,'https://manual/feed',null,null,null,'accept_hungarian',false,'{\"manual_correction\":{\"preserve_manual_decision\":true,\"verified_decision\":\"accept_hungarian\"}}',null)");
+assert.deepEqual(await get("select is_hungarian from podcasts where id=11"),[{is_hungarian:true}]);
+await db.exec("SET app.test_uid='00000000-0000-0000-0000-000000000001'; UPDATE podcasts SET language_decision='accept_hungarian',is_hungarian=false WHERE id=4; RESET app.test_uid");
+assert.deepEqual(await get("select is_hungarian,language_decision from podcasts where id=4"),[{is_hungarian:true,language_decision:'accept_hungarian'}]);
+console.log('PGlite guard SQL: all assertions passed, including explicit manual approvals'); await db.close();
