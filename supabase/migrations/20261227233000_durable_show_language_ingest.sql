@@ -50,7 +50,15 @@ CREATE OR REPLACE FUNCTION public.guard_new_hungarian_accept_v1()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE ev jsonb; words numeric:=0; titles numeric:=0; corpus numeric:=0; accents numeric:=0;
 BEGIN
-  IF TG_OP='UPDATE' AND OLD.language_decision='accept_hungarian' AND NEW.language_decision='accept_hungarian' THEN RETURN NEW; END IF;
+  IF TG_OP='UPDATE' AND OLD.language_decision='accept_hungarian' THEN
+    IF NEW.language_decision='accept_hungarian' THEN NEW.is_hungarian:=true; RETURN NEW; END IF;
+    IF NOT (coalesce(public.has_role(auth.uid(),'admin'::public.app_role),false)
+      OR coalesce((NEW.language_evidence->'manual_correction'->>'preserve_manual_decision'='true'
+          AND NEW.language_evidence->'manual_correction'->>'verified_decision'=NEW.language_decision),false)) THEN
+      -- A stale automatic writer cannot undo durable acceptance.
+      RETURN NULL;
+    END IF;
+  END IF;
   IF NEW.language_decision IS DISTINCT FROM 'accept_hungarian' THEN
     NEW.is_hungarian := false;
     RETURN NEW;
