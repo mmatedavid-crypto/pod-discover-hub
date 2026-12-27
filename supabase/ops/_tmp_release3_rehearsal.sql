@@ -430,7 +430,7 @@ $function$
 DO $fx$
 DECLARE log jsonb:='{}'; r record; a jsonb; b jsonb; rt jsonb:='{}'; n int; n2 int; ms numeric; t0 timestamptz; ptoks text[]; all_t text[]; i int; hit boolean;
  tested int:=0; selfhit int:=0; maxms numeric:=0; summs numeric:=0; maxrows int:=0; trunc_hits int:=0; trunc_tested int:=0; suffix_hits int:=0; rev_hits int:=0;
- cx uuid; ctid uuid; cpod uuid; ctoks text[]; msg text; other uuid; plan text:=''; muts jsonb:='{}'; q text; ids50 uuid[]; fn text;
+ cx uuid; ctrid uuid; cpod uuid; ctoks text[]; msg text; other uuid; plan text:=''; muts jsonb:='{}'; q text; ids50 uuid[]; fn text;
 BEGIN
  -- ===== recommendation routes after replacement =====
  FOR r IN SELECT k,v FROM _base WHERE k LIKE 'similar:%' OR k LIKE 'related:%' ORDER BY k LOOP
@@ -486,7 +486,7 @@ BEGIN
   END LOOP;
   IF ptoks IS NOT NULL THEN INSERT INTO _ph VALUES(r.episode_id,r.transcript_id,r.podcast_id,ptoks); END IF;
  END LOOP;
- SELECT _ph.episode_id,_ph.transcript_id,_ph.podcast_id,_ph.toks INTO cx,ctid,cpod,ctoks FROM _ph ORDER BY episode_id LIMIT 1;
+ SELECT _ph.episode_id,_ph.transcript_id,_ph.podcast_id,_ph.toks INTO cx,ctrid,cpod,ctoks FROM _ph ORDER BY episode_id LIMIT 1;
  log:=log||jsonb_build_object('phrases_prepared',(SELECT count(*) FROM _ph),
   'flag_absent_known_phrase_rows',(SELECT count(*) FROM public.search_publisher_transcript_exact_v1(ctoks,50)));
  UPDATE app_settings SET value=value||'{"publisher_transcript_exact_enabled":true}'::jsonb WHERE key='search_engine';
@@ -535,13 +535,13 @@ BEGIN
  BEGIN EXECUTE 'SET LOCAL ROLE anon'; SELECT count(*) INTO n FROM public.similar_episodes('00ac8d09-b30e-4887-9004-2ef68f0b64d5',6); SELECT count(*) INTO n2 FROM public.get_related_episodes_by_embedding('00ac8d09-b30e-4887-9004-2ef68f0b64d5',6,true); RAISE EXCEPTION 'SUB:similar=% related=%',n,n2; EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('as_anon_public_routes',SQLERRM); END;
 
  -- ===== each change must remove the episode; every change is undone at once =====
- BEGIN UPDATE episode_transcripts SET rights_status='revoked' WHERE id=ctid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('rights_revoked',SQLERRM); END;
- BEGIN UPDATE episode_transcripts SET status='failed' WHERE id=ctid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('status_failed',SQLERRM); END;
- BEGIN UPDATE episode_transcripts SET public_display=true WHERE id=ctid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('public_display_true',SQLERRM); END;
- BEGIN UPDATE episode_transcripts SET content_hash=repeat('0',64) WHERE id=ctid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('stale_hash',SQLERRM); END;
- BEGIN UPDATE episode_transcripts SET transcript=transcript||' x' WHERE id=ctid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('text_changed_without_hash',SQLERRM); END;
- BEGIN UPDATE episode_transcripts SET model='supadata-youtube-test' WHERE id=ctid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('source_class_youtube',SQLERRM); END;
- BEGIN INSERT INTO episode_transcripts(episode_id,podcast_id,model,language,transcript,content_hash,status,rights_status,public_display,updated_at) SELECT episode_id,podcast_id,'rehearsal_other_model',language,'x',md5('x'),'failed',rights_status,false,now()+interval '1 hour' FROM episode_transcripts WHERE id=ctid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('newer_failed_transcript',SQLERRM); END;
+ BEGIN UPDATE episode_transcripts SET rights_status='revoked' WHERE id=ctrid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('rights_revoked',SQLERRM); END;
+ BEGIN UPDATE episode_transcripts SET status='failed' WHERE id=ctrid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('status_failed',SQLERRM); END;
+ BEGIN UPDATE episode_transcripts SET public_display=true WHERE id=ctrid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('public_display_true',SQLERRM); END;
+ BEGIN UPDATE episode_transcripts SET content_hash=repeat('0',64) WHERE id=ctrid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('stale_hash',SQLERRM); END;
+ BEGIN UPDATE episode_transcripts SET transcript=transcript||' x' WHERE id=ctrid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('text_changed_without_hash',SQLERRM); END;
+ BEGIN UPDATE episode_transcripts SET model='supadata-youtube-test' WHERE id=ctrid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('source_class_youtube',SQLERRM); END;
+ BEGIN INSERT INTO episode_transcripts(episode_id,podcast_id,model,language,transcript,content_hash,status,rights_status,public_display,updated_at) SELECT episode_id,podcast_id,'rehearsal_other_model',language,'x',md5('x'),'failed',rights_status,false,now()+interval '1 hour' FROM episode_transcripts WHERE id=ctrid; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('newer_failed_transcript',SQLERRM); END;
  BEGIN UPDATE episode_transcript_lexical_chunks SET source_class='youtube_caption' WHERE episode_id=cx; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('index_rows_other_class',SQLERRM); END;
  BEGIN UPDATE episode_transcript_lexical_chunks SET transcript_content_hash=repeat('1',64) WHERE episode_id=cx; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('index_rows_stale_hash',SQLERRM); END;
  BEGIN UPDATE episodes SET is_prefetch_placeholder=true WHERE id=cx; RAISE EXCEPTION 'SUB:found=%',EXISTS(SELECT 1 FROM public.search_publisher_transcript_exact_v1(ctoks,50) s WHERE s.episode_id=cx); EXCEPTION WHEN OTHERS THEN muts:=muts||jsonb_build_object('episode_placeholder',SQLERRM); END;
