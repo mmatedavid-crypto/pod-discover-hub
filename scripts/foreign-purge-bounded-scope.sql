@@ -53,7 +53,7 @@ BEGIN
     UNION ALL SELECT e.child,w.path||e.child,w.depth+1,e.child=ANY(w.path) FROM walk w JOIN edge e ON e.parent=w.table_name JOIN fp_manifest m ON m.table_name=e.child WHERE NOT w.cycle
   ), depths AS (SELECT table_name,max(depth) depth FROM walk GROUP BY table_name)
   UPDATE fp_manifest m SET depth=d.depth FROM depths d WHERE d.table_name=m.table_name;
-  IF EXISTS(SELECT 1 FROM pg_constraint c JOIN pg_class ch ON ch.oid=c.conrelid JOIN pg_class pa ON pa.oid=c.confrelid JOIN fp_manifest child ON child.table_name=ch.relname JOIN fp_manifest parent ON parent.table_name=pa.relname WHERE c.contype='f' AND c.connamespace='public'::regnamespace AND child.depth<=parent.depth) THEN RAISE EXCEPTION 'cyclic or unresolved delete order'; END IF;
+  IF EXISTS(SELECT 1 FROM pg_constraint k JOIN pg_class ch ON ch.oid=k.conrelid JOIN pg_class pa ON pa.oid=k.confrelid JOIN fp_manifest child ON child.table_name=ch.relname JOIN fp_manifest parent ON parent.table_name=pa.relname WHERE k.contype='f' AND k.connamespace='public'::regnamespace AND child.depth<=parent.depth) THEN RAISE EXCEPTION 'cyclic or unresolved delete order'; END IF;
   INSERT INTO fp_digest SELECT md5(jsonb_build_object(
     'scope',(SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM fp_scope s),
     'episodes',(SELECT jsonb_agg(id ORDER BY id) FROM fp_episodes),
