@@ -7,6 +7,8 @@ type Transport=(path:string,init?:RequestInit)=>Promise<any>;
 type Line=ReturnType<typeof buildLegacyReviewRequest>;
 type Stage='primary'|'second';
 const terminal=new Set(['completed','expired','cancelled','failed']);
+// Existing cron is */10; 15-min pending backoff gives other work a tick.
+const pollAfter=(ms:number)=>new Date(Date.now()+ms).toISOString();
 const TTL=72*3600;
 const JOBS='legacy_editorial_review_jobs', ITEMS='legacy_editorial_review_items';
 const bytes=(v:string)=>new TextEncoder().encode(v).length;
@@ -31,6 +33,7 @@ class SourceUnavailable extends Error {}
 async function currentInput(db:any,i:any):Promise<LegacyInput>{
  const x=await rpc(db,'legacy_editorial_review_input_v1',{p_episode:i.episode_id});
  if(!x?.source_complete||x.protected_reason) throw new SourceUnavailable(String(x?.protected_reason||'source_needed'));
+ if(x.summary_source!=='description'||x.facts?.transcript) throw new SourceUnavailable('external_transcript_review_not_authorized');
  if(x.clean_hash!==i.expected_clean_hash||x.summary_source!==i.expected_summary_source|| (i.fingerprint&&i.fingerprint!==x.fingerprint)) throw new SourceUnavailable('source_changed');
  if(noEditorialSource(x.facts)) throw new SourceUnavailable('no_episode_source');
  return {...x,signals:i.signals||[]};
@@ -65,6 +68,18 @@ const capArgs=(job:any)=>({p_job:job.id,p_token:job.lease_token});
 const distinct=(s:any[])=>[...new Set(s.filter(x=>typeof x==='string'&&x.length>0))];
 async function allowed(db:any,job:any){return !!await rpc(db,'legacy_editorial_review_may_submit_v1',capArgs(job));}
 
+// Read-only provider preflight, separate admin action; no generation, no
+// balance claim. Absence of header is unknown, not an organization mismatch.
+export async function legacyEditorialProviderPreflight(api:Transport,expectedOrg?:string){
+ if(expectedOrg!=null&&!/^org-[A-Za-z0-9]+$/.test(expectedOrg)) throw Error('invalid_expected_organization');
+ const r=await api('/models');
+ if(!r.ok||!Array.isArray(r.data?.data)) return {ok:false,status:r.status};
+ const modelIds=new Set(r.data.data.map((m:any)=>m.id));
+ return {ok:true,primary_available:modelIds.has(PRIMARY_MODEL),secondary_available:modelIds.has(SECOND_MODEL),
+  organization_reported:typeof r.organization==='string'&&r.organization.length>0,
+  organization_match:typeof r.organization==='string'&&expectedOrg?r.organization===expectedOrg:null};
+}
+
 export async function legacyEditorialStatus(db:any) {
  const control=check(await db.from('app_settings').select('value').eq('key','legacy_editorial_review_controls').maybeSingle());
  if(!control?.value) return {disabled:true,migration_pending:true};
@@ -86,7 +101,10 @@ export async function submitReviewBatch(db:any,api:Transport,job:any,stage:Stage
  form.append('expires_after[anchor]','created_at');form.append('expires_after[seconds]',String(TTL));
  form.append('file',new Blob([jsonl],{type:'application/jsonl'}),`legacy-editorial-${job.id}-${stage}.jsonl`);
  const upload=await api('/files',{method:'POST',body:form});
- if(!upload.ok||typeof upload.data?.id!=='string') return {blocked:'upload_failed',status:upload.status};
+ if(!upload.ok||typeof upload.data?.id!=='string'){
+  await patchJob(db,job,{last_error:[401,402,403,429].includes(upload.status)?'provider_rejected:'+upload.status:'upload_failed',next_poll_at:pollAfter(900000)});
+  return {blocked:'upload_failed',status:upload.status};
+ }
  const file=upload.data.id;
  await patchJob(db,job,{[inputId(stage)]:file,files:distinct([...(job.files||[]),file])});
  if(!await allowed(db,job)) return {blocked:'submission_paused_after_upload'};
@@ -104,7 +122,7 @@ export async function submitReviewBatch(db:any,api:Transport,job:any,stage:Stage
  })});
  if(!res.ok||typeof res.data?.id!=='string'){
   if(res.status>=400&&res.status<500&&![408,409].includes(res.status)){
-   await patchJob(db,job,{status:preStage(stage),last_error:'provider_rejected:'+res.status});
+   await patchJob(db,job,{status:preStage(stage),last_error:'provider_rejected:'+res.status,next_poll_at:pollAfter(900000)});
    return {blocked:'provider_rejected',status:res.status};
   }
   // Even a rejection is left for reconciliation unless the provider can
@@ -112,7 +130,7 @@ export async function submitReviewBatch(db:any,api:Transport,job:any,stage:Stage
   await patchJob(db,job,{last_error:`batch_post_uncertain:${res.status}`});
   return {blocked:'submission_needs_reconciliation',status:res.status};
  }
- await patchJob(db,job,{status:submitted(stage),[batchId(stage)]:res.data.id,last_error:null});
+ await patchJob(db,job,{status:submitted(stage),[batchId(stage)]:res.data.id,last_error:null,next_poll_at:pollAfter(900000)});
  return {submitted:stage,count:lines.length,batch_id:res.data.id};
 }
 export async function reconcileReviewBatch(db:any,api:Transport,job:any,stage:Stage){
@@ -126,10 +144,11 @@ export async function reconcileReviewBatch(db:any,api:Transport,job:any,stage:St
   if(!r.data.has_more||!r.data.last_id) break;
   path='/batches?limit=100&after='+encodeURIComponent(r.data.last_id);
  }
+ await patchJob(db,job,{next_poll_at:pollAfter(900000)});
  return {blocked:'submission_outcome_unknown'};
 }
 async function preparePrimary(db:any,api:Transport,job:any,stopAt:number){
- if(!await rpc(db,'legacy_editorial_review_allowed_v1')) return {blocked:'disabled'};
+ if(!await rpc(db,'legacy_editorial_review_allowed_v1')){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return {blocked:'disabled'};}
  const lines:Line[]=[]; const accepted:any[]=[];
  for(const i of await itemsFor(db,job.id,'prepared')){
   if(Date.now()>stopAt) return {partial:'source_preparation'};
@@ -149,7 +168,7 @@ async function preparePrimary(db:any,api:Transport,job:any,stopAt:number){
   if(reserve>Number(job.reserved_cost_usd)) return {blocked:'reserved_amount_changed'};
  } else {
   while(!await rpc(db,'reserve_legacy_editorial_review_v1',{...capArgs(job),p_amount:reserve})){
-   if(lines.length<=1) return {blocked:'grant_or_cap'};
+   if(lines.length<=1){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return {blocked:'grant_or_cap'};}
    const removed=accepted.pop()!;
    lines.pop(); await patchItem(db,job,removed,{status:'selected',fingerprint:null,primary_usd:null,second_usd:null,error:null});
    reserve=roundUp(lines.reduce((sum,l)=>sum+reviewPairReserve(l),0));
@@ -159,7 +178,7 @@ async function preparePrimary(db:any,api:Transport,job:any,stopAt:number){
  return submitReviewBatch(db,api,job,'primary',lines);
 }
 async function prepareSecond(db:any,api:Transport,job:any,stopAt:number){
- if(!await rpc(db,'legacy_editorial_review_allowed_v1')) return {blocked:'disabled'};
+ if(!await rpc(db,'legacy_editorial_review_allowed_v1')){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return {blocked:'disabled'};}
  const lines:Line[]=[];
  for(const i of await itemsFor(db,job.id,'primary_done')){
   if(Date.now()>stopAt) return {partial:'source_preparation_second'};
@@ -183,7 +202,7 @@ async function readFile(api:Transport,file:string) {
 async function pollAndIngest(db:any,api:Transport,job:any,stage:Stage,stopAt:number){
  const r=await api('/batches/'+encodeURIComponent(job[batchId(stage)]));
  if(!r.ok||!r.data) return {blocked:'batch_poll_failed',status:r.status};
- if(!terminal.has(r.data.status)) return {waiting:stage,status:r.data.status};
+ if(!terminal.has(r.data.status)){await patchJob(db,job,{next_poll_at:pollAfter(900000)}); return {waiting:stage,status:r.data.status};}
  const files=distinct([r.data.output_file_id,r.data.error_file_id]);
  await patchJob(db,job,{files:distinct([...(job.files||[]),...files])});
  const all=await itemsFor(db,job.id);
@@ -254,7 +273,7 @@ export async function legacyEditorialTick(db:any,api:Transport){
  try{
   job=await rpc(db,'claim_legacy_editorial_review_job_v1');
   if(!job?.id) return result={skipped:job?.blocked||'no_job'};
-  if(String(job.last_error||'').startsWith('provider_rejected:')) return result={blocked:'provider_rejected_operator_review'};
+  if(String(job.last_error||'').startsWith('provider_rejected:')){await patchJob(db,job,{next_poll_at:pollAfter(900000)});return result={blocked:'provider_rejected_operator_review'};}
   const stopAt=Date.now()+42000;
   switch(job.status){
    case 'preparing':return result=await preparePrimary(db,api,job,stopAt);
