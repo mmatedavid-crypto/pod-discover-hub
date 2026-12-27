@@ -13,7 +13,8 @@ AS $function$
     -- Display-only: deduplicate only a proven same-GUID alias when this
     -- person already has an independently eligible link to the terminal canonical.
     -- Do not copy roles/confidence or invent a link; retain verified alias if
-    -- the canonical link is unverified. Separate editions are untouched.
+    -- the canonical link is unverified or has different verified role/type.
+    -- Keep apparent duplicates with unresolved role conflicts for review.
     SELECT a.* FROM l_raw a
     WHERE NOT EXISTS (
       SELECT 1 FROM public.episode_canonical_mappings m
@@ -21,7 +22,9 @@ AS $function$
       WHERE m.alias_episode_id = a.episode_id
         AND m.status = 'active' AND m.match_method = 'exact_guid'
         AND m.canonical_episode_id <> a.episode_id
-        AND (c.verified OR NOT a.verified)
+        AND (NOT a.verified OR (c.verified
+          AND c.page_role IS NOT DISTINCT FROM a.page_role
+          AND c.mention_type IS NOT DISTINCT FROM a.mention_type))
         AND NOT EXISTS (
           SELECT 1 FROM public.episode_canonical_mappings chain
           WHERE chain.alias_episode_id = c.episode_id AND chain.status = 'active'
