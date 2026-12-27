@@ -122,7 +122,7 @@ function languageColumn(stored: string | null | undefined, rssLang: string, fina
 export function planLanguageReevaluation(stored: StoredLanguageState, feed: FeedLanguageInput, now = new Date()): ReevalPlan {
   const prior = classifyPrior(stored.language_decision, stored.language_evidence);
   if (prior === "manual") return { action: "skip", reason: "manual_decision", prior };
-  if (hasDurableHungarianDecision(stored.language_decision, stored.language_evidence)) return { action: "skip", reason: "durable_hungarian_decision", prior };
+  if (stored.language_decision === "accept_hungarian") return { action: "skip", reason: "durable_hungarian_decision", prior };
   if (prior === "rejected") return { action: "skip", reason: "foreign_decision", prior };
 
   const ev = stored.language_evidence || {};
@@ -162,7 +162,6 @@ export function planLanguageReevaluation(stored: StoredLanguageState, feed: Feed
   const input = fingerprint([rssLang, spotifyLangs, candidate.title, description.slice(0, 600), epTitles, stored.website_url || "", stored.rss_url || "", fpDescs]);
 
   const provenLike = prior === "proven" || prior === "ai_verified";
-  if (provenLike && !labelChanged) return langOnly(stored.language_decision);
   if (!provenLike && ev.reeval_input === input) return langOnly(stored.language_decision);
 
   const result = classifyHungarianPodcastCandidate(candidate);
