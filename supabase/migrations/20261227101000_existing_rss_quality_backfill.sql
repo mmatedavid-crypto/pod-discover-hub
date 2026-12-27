@@ -162,7 +162,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.finish_existing_rss_backfill_batch_v1(_run_id uuid,_batch_id uuid,_token uuid,_outcomes jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp SET statement_timeout='30s' AS $$
 DECLARE r public.existing_rss_quality_backfill_runs; b public.existing_rss_quality_backfill_batches;
- normalized jsonb; actual integer; dry_approved integer; conflict integer; processed integer;
+ normalized jsonb; actual integer; dry_approved integer; conflict integer; v_processed integer;
 BEGIN
  SELECT * INTO r FROM existing_rss_quality_backfill_runs WHERE id=_run_id FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'run missing'; END IF;
@@ -170,9 +170,9 @@ BEGIN
  IF NOT FOUND OR b.lease_token IS DISTINCT FROM _token THEN RAISE EXCEPTION 'batch lease lost'; END IF;
  IF b.status='done' THEN RETURN jsonb_build_object('status','done','applied',b.applied,'approved_dry_run',b.approved_dry_run,'skipped',b.skipped,'already_recorded',true); END IF;
  IF b.lease_until<=now() THEN RAISE EXCEPTION 'batch lease expired'; END IF;
- processed:=cardinality(b.episode_ids);
- IF jsonb_typeof(_outcomes) IS DISTINCT FROM 'array' OR jsonb_array_length(_outcomes)<>processed
- OR (SELECT count(DISTINCT x->>'episode_id') FROM jsonb_array_elements(_outcomes) x)<>processed
+ v_processed:=cardinality(b.episode_ids);
+ IF jsonb_typeof(_outcomes) IS DISTINCT FROM 'array' OR jsonb_array_length(_outcomes)<>v_processed
+ OR (SELECT count(DISTINCT x->>'episode_id') FROM jsonb_array_elements(_outcomes) x)<>v_processed
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(_outcomes) x WHERE (x->>'episode_id') IS NULL OR (x->>'episode_id')::uuid<>ALL(b.episode_ids)
  OR coalesce(x->>'gate','') NOT IN('protected_or_changed','missing_or_oversized','possibly_show_boilerplate','hash_mismatch','quality_gate_reject',
  'historical_clean_not_reproduced','extract_gate_reject','short_review_only','reproduced_valid_source','input_missing','invalid_id'))
@@ -190,17 +190,17 @@ BEGIN
  LEFT JOIN existing_rss_quality_revalidation_log l ON l.batch_id=b.id AND l.episode_id=(x->>'episode_id')::uuid AND l.rolled_back_at IS NULL;
  IF r.mode='dry_run' AND actual<>0 THEN RAISE EXCEPTION 'unexpected dry-run writes'; END IF;
  UPDATE existing_rss_quality_backfill_batches SET status='done',outcomes=normalized,applied=actual,
-  approved_dry_run=dry_approved,skipped=processed-actual-dry_approved,completed_at=now() WHERE id=b.id;
+  approved_dry_run=dry_approved,skipped=v_processed-actual-dry_approved,completed_at=now() WHERE id=b.id;
  UPDATE existing_rss_quality_backfill_runs SET
   priority_cursor=CASE WHEN b.phase='priority' THEN b.end_ordinal ELSE r.priority_cursor END,
   catalog_cursor=CASE WHEN b.phase='catalog' THEN b.end_cursor ELSE r.catalog_cursor END,
-  processed=r.processed+processed,applied=r.applied+actual,approved_dry_run=r.approved_dry_run+dry_approved,
-  skipped=r.skipped+processed-actual-dry_approved,
-  state=CASE WHEN conflict>0 OR r.state='paused' THEN 'paused' WHEN r.processed+processed>=r.max_rows THEN 'capped' ELSE 'running' END,
+  processed=r.processed+v_processed,applied=r.applied+actual,approved_dry_run=r.approved_dry_run+dry_approved,
+  skipped=r.skipped+v_processed-actual-dry_approved,
+  state=CASE WHEN conflict>0 OR r.state='paused' THEN 'paused' WHEN r.processed+v_processed>=r.max_rows THEN 'capped' ELSE 'running' END,
   last_error=CASE WHEN conflict>0 THEN 'CAS apply skipped; inspect batch before explicit resume' ELSE r.last_error END,updated_at=now()
  WHERE id=r.id;
  RETURN jsonb_build_object('status',CASE WHEN conflict>0 THEN 'paused' ELSE 'done' END,'applied',actual,'approved_dry_run',dry_approved,
-   'skipped',processed-actual-dry_approved,'apply_conflict',conflict,'processed',processed);
+   'skipped',v_processed-actual-dry_approved,'apply_conflict',conflict,'processed',v_processed);
 END $$;
 
 CREATE OR REPLACE FUNCTION public.control_existing_rss_backfill_v1(_run_id uuid,_action text,_confirm text)
