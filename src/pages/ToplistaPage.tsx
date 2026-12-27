@@ -6,6 +6,7 @@ import { PodcastCover } from "@/components/PodcastCover";
 import { Apple, Music, Youtube } from "lucide-react";
 import { categoryLabel } from "@/lib/categoryLabels";
 import { breadcrumbJsonLd, setSeo } from "@/lib/seo";
+import { TOPLISTA_TITLE, TOPLISTA_DESCRIPTION, TOPLISTA_INTRO, TOPLISTA_METHOD, latestToplistaSnapshot } from "../../supabase/functions/_shared/toplista-reviewed-copy";
 
 type Row = {
   id: string;
@@ -31,15 +32,16 @@ export default function ToplistaPage() {
   useEffect(() => {
     const canonical = "https://podiverzum.hu/toplista";
     setSeo({
-      title: "Magyar podcast toplista — Apple, Spotify, YouTube fúzió | Podiverzum",
-      description: "Az első magyar abszolút podcast toplista: az Apple Podcasts, Spotify és YouTube toplistáit fúzionáljuk egyetlen rangsorba. Naponta frissül.",
+      title: TOPLISTA_TITLE,
+      description: TOPLISTA_DESCRIPTION,
+      preserveTitle: true,
       canonical,
       jsonLd: [
         {
           "@context": "https://schema.org",
           "@type": "CollectionPage",
           name: "Magyar podcast toplista",
-          description: "Apple, Spotify és YouTube toplistákból készülő magyar podcast rangsor.",
+          description: TOPLISTA_DESCRIPTION,
           url: canonical,
           inLanguage: "hu-HU",
           isAccessibleForFree: true,
@@ -67,10 +69,7 @@ export default function ToplistaPage() {
     return rows.filter((r) => r.sources.some((s) => s.source === filter));
   }, [rows, filter]);
 
-  const snapshot = rows[0]?.snapshot_at;
-  const snapshotLabel = snapshot
-    ? new Date(snapshot).toLocaleDateString("hu-HU", { year: "numeric", month: "long", day: "numeric" })
-    : "";
+  const snapshot = latestToplistaSnapshot(rows);
 
   const filters: { id: Filter; label: string }[] = [
     { id: "all", label: "Mind" },
@@ -86,13 +85,12 @@ export default function ToplistaPage() {
         <header className="space-y-2">
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">Magyar podcast toplista</h1>
           <p className="text-sm text-muted-foreground max-w-2xl">
-            Az Apple Podcasts, Spotify és YouTube hivatalos magyar top listáit fúzionáljuk egyetlen rangsorba
-            reciprokrang-fúzióval: minél több platformon áll jól egy műsor, annál erősebb a toplista-mutatója.
-            Naponta frissül.
+            {TOPLISTA_INTRO}
           </p>
-          {snapshotLabel && (
-            <p className="text-xs text-muted-foreground">Friss mérés: {snapshotLabel}</p>
+          {snapshot && (
+            <p className="text-xs text-muted-foreground">Legutóbbi bevont mérés: <time dateTime={snapshot.iso}>{snapshot.label}</time></p>
           )}
+          {rows.length > 0 && <p className="text-xs text-muted-foreground">{rows.length} műsor a rangsorban. Nem hallgatószám alapján készült a lista.</p>}
           <div className="pt-2 flex flex-wrap gap-2">
             <Link
               to="/toplista/all-time"
@@ -182,11 +180,7 @@ export default function ToplistaPage() {
         <section className="mt-10 pt-6 border-t border-border text-xs text-muted-foreground space-y-2 max-w-2xl">
           <h2 className="text-sm font-semibold text-foreground">Módszertan</h2>
           <p>
-            Forrás: Apple Podcasts magyar top 100, Spotify magyar top 50 (podcastcharts.byspotify.com), YouTube
-            magyar podcastcsatornák nézettségi mozgása. Minden műsorra összegezzük a források reciprok
-            rangját — a magasabb toplista-mutató azt jelenti, hogy a műsor egyszerre több platformon is előkelőbb
-            helyen szerepel. A mérések napi rendszerességgel készülnek, így rövidesen heti/havi
-            mozgásokat is publikálunk: új belépők, kiesők és platformok közötti eltérések.
+            {TOPLISTA_METHOD}
           </p>
         </section>
       </div>
