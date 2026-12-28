@@ -21384,6 +21384,10 @@ export type Database = {
         Returns: string
       }
       rss_wave2_allowed_v1: { Args: { p_org: string }; Returns: boolean }
+      rss_wave2_canary_gate_v2: {
+        Args: { p_first: string; p_org: string }
+        Returns: boolean
+      }
       rss_wave2_import_v1: {
         Args: {
           p_cost: number
