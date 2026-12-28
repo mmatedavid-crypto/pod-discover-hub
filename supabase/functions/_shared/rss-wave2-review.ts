@@ -1,7 +1,7 @@
 // Review-only extra credit campaign: never apply public fields.
 export const MODEL = "gpt-6.2-sol";
 export const VERSION = "dec28_rss_review_only_v1";
-export const MAX_OUTPUT_TOKENS = 800;
+export const MAX_OUTPUT_TOKENS = 2400;
 export const MAX_INPUT_BYTES = 16000;
 export const MAX_JOB_ITEMS = 250;
 export const INPUT_BATCH_USD_PER_M = 1;
@@ -25,7 +25,7 @@ export function buildLine(s:Snapshot) {
  if(inputBytes>MAX_INPUT_BYTES)throw Error("bounded_source_exceeds_request");
  return {custom_id:[VERSION,s.lane,s.id,s.fingerprint].join("|"),method:"POST",url:"/v1/responses",body};
 }
-export function conservativeCost(line:ReturnType<typeof buildLine>){return (bytes(JSON.stringify(line.body))+1024+MAX_OUTPUT_TOKENS*5)/1e6;}
+export function conservativeCost(line:ReturnType<typeof buildLine>){return (bytes(JSON.stringify(line.body))+1024+line.body.max_output_tokens*OUTPUT_BATCH_USD_PER_M)/1e6;}
 export function validProposal(s:Snapshot,x:any){
  if(!x||!["review_needed","no_change","insufficient_source"].includes(x.decision)||!Array.isArray(x.corrections)||x.corrections.length>4||
   (x.decision==="review_needed")!==(x.corrections.length>0))return false;
