@@ -424,7 +424,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     }
 
     if (isDup) duplicates++; else newCount++;
-    if (isDup && (!upsertDuplicates || videoOnlyGuids.has(trimmedGuid))) continue;
+    if (isDup && (infostartNews || !upsertDuplicates || videoOnlyGuids.has(trimmedGuid))) continue;
 
     // Preserve the existing canonical/reassigned slug when reconciling an already-known item
     // (e.g. a reassigned unique episode later re-emitted by the canonical feed) so upserting
