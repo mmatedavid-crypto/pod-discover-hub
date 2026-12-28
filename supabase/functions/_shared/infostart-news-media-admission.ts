@@ -30,7 +30,7 @@ function strictHttps(value: string): URL | null {
 }
 
 function articleIdentity(item: FeedItem): boolean {
-  if (!item.guid || item.guid!==item.link) return false;
+  if (!item.guid || item.guid!==item.link || !/^https:\/\/infostart[.]hu\/[^#\s]+$/.test(item.link)) return false;
   const u=strictHttps(item.link);
   return !!u && u.hostname==="infostart.hu" && u.pathname!=="/" && !u.hash;
 }
@@ -119,7 +119,14 @@ function mediaEvidence(raw: string): Evidence|null {
  * rejected item content is returned or persisted. An absent/ambiguous signal is
  * an unknown skip, not a permanent language or content rejection. */
 export function parseInfostartNewsMediaFeed(xml: string, fallbackImage?: string): {items:InfostartMediaItem[];unproved:number} {
-  const blocks=xml.match(/<item\b[^]*?<\/item>/gi)||[];
+  const blocks:string[]=[];
+  let start=-1,depth=0;
+  for(const token of xml.matchAll(/<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>|<item\b[^>]*>|<\/item\s*>/gi)){
+    const tag=token[0];
+    if(tag.startsWith('<!--')||tag.startsWith('<!['))continue;
+    if(/^<item\b/i.test(tag)){if(depth++===0)start=token.index!;}
+    else if(depth>0&&--depth===0&&start>=0){blocks.push(xml.slice(start,token.index!+tag.length));start=-1;}
+  }
   const items:InfostartMediaItem[]=[];
   let unproved=0;
   for(const raw of blocks){
