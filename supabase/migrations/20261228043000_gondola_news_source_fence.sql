@@ -15,7 +15,7 @@ BEGIN
     END IF;
   END IF;
   RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER reject_gondola_news_feed_v1 BEFORE INSERT OR UPDATE OF rss_url,publisher_feed_url ON public.podcasts
 FOR EACH ROW EXECUTE FUNCTION public.reject_gondola_news_feed_v1();
 
