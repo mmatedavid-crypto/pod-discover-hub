@@ -3,16 +3,20 @@
 CREATE OR REPLACE FUNCTION public.reject_gondola_news_feed_v1()
 RETURNS trigger LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
 BEGIN
-  IF lower(rtrim(btrim(coalesce(NEW.rss_url,'')),'/')) IN
-    ('https://gondola.hu/gondola.rss','http://gondola.hu/gondola.rss') THEN
-    IF TG_OP='UPDATE' AND NEW.rss_url IS NOT DISTINCT FROM OLD.rss_url THEN
-      RETURN NEW;
+  IF TG_OP='INSERT' THEN
+    IF public.feed_url_key_v1(NEW.rss_url) IN ('https://gondola.hu/gondola.rss','http://gondola.hu/gondola.rss')
+      OR public.feed_url_key_v1(NEW.publisher_feed_url) IN ('https://gondola.hu/gondola.rss','http://gondola.hu/gondola.rss') THEN
+      RAISE EXCEPTION 'reviewed_non_podcast_news_feed' USING ERRCODE='23514';
     END IF;
-    RAISE EXCEPTION 'reviewed_non_podcast_news_feed' USING ERRCODE='23514';
+  ELSE
+    IF (NEW.rss_url IS DISTINCT FROM OLD.rss_url AND public.feed_url_key_v1(NEW.rss_url) IN ('https://gondola.hu/gondola.rss','http://gondola.hu/gondola.rss'))
+      OR (NEW.publisher_feed_url IS DISTINCT FROM OLD.publisher_feed_url AND public.feed_url_key_v1(NEW.publisher_feed_url) IN ('https://gondola.hu/gondola.rss','http://gondola.hu/gondola.rss')) THEN
+      RAISE EXCEPTION 'reviewed_non_podcast_news_feed' USING ERRCODE='23514';
+    END IF;
   END IF;
   RETURN NEW;
-END $$;
-CREATE TRIGGER reject_gondola_news_feed_v1 BEFORE INSERT OR UPDATE OF rss_url ON public.podcasts
+END $;
+CREATE TRIGGER reject_gondola_news_feed_v1 BEFORE INSERT OR UPDATE OF rss_url,publisher_feed_url ON public.podcasts
 FOR EACH ROW EXECUTE FUNCTION public.reject_gondola_news_feed_v1();
 
 CREATE OR REPLACE FUNCTION public.reject_gondola_article_episode_v1()
