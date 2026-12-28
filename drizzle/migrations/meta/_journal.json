@@ -1709,6 +1709,13 @@
       "when": 1798491461540,
       "tag": "0243_rss_wave2_sol_low_canary",
       "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "7",
+      "when": 1798494367718,
+      "tag": "0244_durable_show_language_ingest",
+      "breakpoints": true
     }
   ]
 }

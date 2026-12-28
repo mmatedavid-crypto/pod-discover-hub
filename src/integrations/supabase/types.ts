@@ -12826,28 +12826,34 @@ export type Database = {
       }
       podcast_feed_blocklist: {
         Row: {
+          apple_show_key: string | null
           blocked_at: string
           blocked_by: string | null
           reason: string
           rss_url: string
           rss_url_key: string
+          spotify_show_key: string | null
           title: string | null
         }
         ComputedFields: never
         Insert: {
+          apple_show_key?: string | null
           blocked_at?: string
           blocked_by?: string | null
           reason: string
           rss_url: string
           rss_url_key: string
+          spotify_show_key?: string | null
           title?: string | null
         }
         Update: {
+          apple_show_key?: string | null
           blocked_at?: string
           blocked_by?: string | null
           reason?: string
           rss_url?: string
           rss_url_key?: string
+          spotify_show_key?: string | null
           title?: string | null
         }
         Relationships: []

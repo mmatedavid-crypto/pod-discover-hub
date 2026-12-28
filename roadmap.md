@@ -305,3 +305,7 @@
 
 ## Top100 SEO rounds 2–4 + verified text article (PR65, 2026-12-28)
 - [x] Main f4755286 (PR65 head dbd58b1e). Deployed only `prerender` (submitted source SHA-256 e97e5666…c0f9) and published the frontend (live bundle index-CZNMzaVA.js). 25/25 live source guards, preview and live 27 pages × desktop/mobile, Googlebot before/after compared. No DB, migration, data, other edge, paid call.
+
+## Durable Hungarian-language catalogue guard (PR69, 2026-12-28)
+- [x] 0244_durable_show_language_ingest applied byte-identical to 20261227233000 (SHA-256 1eeb7c23…e375) from main ee0842e0. Real-database rollback rehearsal: 0 failed / 61 passed. No data changed or deleted; 20261227215000 and the old purge scripts not applied.
+- [ ] Root: the three new read policies call auth.uid() unwrapped (performance advisor warning, measured impact small); automation can re-accept a manually rejected show when its stored evidence carries content proof; the two accepted shows without a feed language look foreign by name (the-real-deal-a-real-madrid-podcast, c-r-e-a-m-the-tdc-podcast).
