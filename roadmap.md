@@ -302,3 +302,6 @@
 ## Wave2 Sol "low" contract + first-canary gate (PR72, 2026-12-28)
 - [x] 0243_rss_wave2_sol_low_canary applied byte-identical to 20261228202500 (SHA-256 23abe6db…54df); only reserve/transition bodies changed. Only person-relevance-openai-batch deployed (submitted source SHA-256 e8b9d8e8…e571). Rolled-back real-PG rehearsal: 0 failures, 0 findings, 83/83 denied calls with identical state. Lane left OFF; no provider call.
 - [ ] Root: scheduler-scoped `rss_wave2_status` and `rss_wave2_error_diagnostics` (no trusted scheduler caller in this sandbox), then decide the 3–5 row canary.
+
+## Top100 SEO rounds 2–4 + verified text article (PR65, 2026-12-28)
+- [x] Main f4755286 (PR65 head dbd58b1e). Deployed only `prerender` (submitted source SHA-256 e97e5666…c0f9) and published the frontend (live bundle index-CZNMzaVA.js). 25/25 live source guards, preview and live 27 pages × desktop/mobile, Googlebot before/after compared. No DB, migration, data, other edge, paid call.
