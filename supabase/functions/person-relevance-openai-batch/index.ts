@@ -9,6 +9,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
+import { wave2Submit, wave2Poll, wave2Status, wave2Preflight } from "../_shared/rss-wave2-worker.ts";
 import { promoEditorialTick, promoEditorialDrain, promoEditorialStatus } from "../_shared/promo-editorial-review-worker.ts";
 import { promoScopedOrganization, explicitOrganizationHeaders } from "../_shared/promo-organization-routing.ts";
 import { legacyEditorialTick, legacyEditorialStatus, legacyEditorialProviderPreflight } from "../_shared/legacy-editorial-review-worker.ts";
@@ -541,6 +542,19 @@ Deno.serve(async (req) => {
     const controls = await loadControls(db);
     switch (body.action || "status") {
       case "episode_pilot_status": return json(await episodePilotStatus(db));
+      case "rss_wave2_status": return json(await wave2Status(db));
+      case "rss_wave2_provider_preflight":
+      case "rss_wave2_submit":
+      case "rss_wave2_poll": {
+        const { data: cfg,error }=await db.from("app_settings").select("value").eq("key","promo_editorial_review_controls").maybeSingle();
+        const org=error?null:promoScopedOrganization(cfg?.value);
+        const api=await promoTransport(db);
+        if (!org || !api) return json({ok:false,error:"organization_not_verified"},409);
+        if(body.action==="rss_wave2_provider_preflight") return json(await wave2Preflight(api,org));
+        return json(await (body.action==="rss_wave2_submit"
+          ? wave2Submit(db,api,org,body.lane,body.ids)
+          : wave2Poll(db,api,org,body.job_id)));
+      }
       case "promo_editorial_review_status": return json(await promoEditorialStatus(db));
       case "promo_editorial_provider_preflight": return json(await promoOrganizationPreflight(body.expected_organization_id));
       case "promo_editorial_review_tick":
