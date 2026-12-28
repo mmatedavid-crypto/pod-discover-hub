@@ -2,11 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {PGlite} from "@electric-sql/pglite";
 import {readFileSync} from "node:fs";
-import {buildLine,conservativeCost,validProposal,parseOutput,MODEL} from "../supabase/functions/_shared/rss-wave2-review.ts";
-import {wave2Submit,wave2Poll,wave2Preflight} from "../supabase/functions/_shared/rss-wave2-worker.ts";
+import {buildLine as buildCurrentLine,conservativeCost,validProposal,parseOutput,billedUsage,MODEL} from "../supabase/functions/_shared/rss-wave2-review.ts";
+import {wave2Submit,wave2Poll,wave2Preflight,wave2ErrorDiagnostics} from "../supabase/functions/_shared/rss-wave2-worker.ts";
 const ORIGINAL_SQL=readFileSync(new URL("../supabase/migrations/20261228100500_rss_wave2_review_only.sql",import.meta.url),"utf8");
 const FIX_SQL=readFileSync(new URL("../supabase/migrations/20261228104500_rss_wave2_null_safe_transition.sql",import.meta.url),"utf8");
+const CONTRACT_SQL=readFileSync(new URL("../supabase/migrations/20261228202500_rss_wave2_sol_low_canary.sql",import.meta.url),"utf8");
 const SQL=ORIGINAL_SQL+"\n"+FIX_SQL;
+// Earlier migration regression tests deliberately replay the original historical
+// request shape; the current contract is exercised separately below.
+const buildLine=s=>{const line=buildCurrentLine(s);line.body.reasoning.effort="none";return line};
 const id="11111111-1111-1111-1111-111111111111",pid="22222222-2222-2222-2222-222222222222",j="33333333-3333-3333-3333-333333333333",j2="44444444-4444-4444-4444-444444444444",org="org-test123";
 const raw="Kiss Anna kutató az adott epizódban a kutatási eredményekről, a módszer előnyeiről és az új vizsgálati lehetőségekről beszél. A műsor bemutatja az eredmények korlátait és értelmezését.";
 const stub=`
@@ -183,4 +187,82 @@ test("nullable guard inputs, nonfinite balance, unknown source exclusion do not 
  assert.equal((await q(db,"SELECT count(*)::int AS n FROM external_ai_budget_ledger"))[0].n,0);
  assert.equal((await q(db,"SELECT count(*)::int AS n FROM rss_wave2_jobs"))[0].n,0);
  await db.close();
+});
+
+test("live-compatible Sol low contract: tiny real-output canary, no prior job replay, same hard cost envelope",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL);
+ const ids=[id,"55555555-5555-5555-5555-555555555555","66666666-6666-6666-6666-666666666666"];
+ const extra="77777777-7777-7777-7777-777777777777",oldJob="88888888-8888-8888-8888-888888888888";
+ // A historical none-effort job remains immutable, including conservative reservation/settlement.
+ const old=(await q(db,"SELECT rss_wave2_input_v1('show',$1) AS s",[pid]))[0].s;
+ const oldLine=buildLine(old);await q(db,"SELECT rss_wave2_reserve_v1($1,'show',$2,$3)",[oldJob,org,JSON.stringify([oldLine])]);
+ await q(db,"SELECT rss_wave2_transition_v1($1,$2,'reserved','uploading')",[oldJob,org]);
+ await q(db,"SELECT rss_wave2_transition_v1($1,$2,'uploading','submitting','file-old',NULL)",[oldJob,org]);
+ await q(db,"SELECT rss_wave2_transition_v1($1,$2,'submitting','submitted',NULL,'batch_old')",[oldJob,org]);
+ await q(db,"SELECT rss_wave2_import_v1($1,$2,NULL,'provider_error',NULL)",[oldJob,oldLine.custom_id]);
+ await q(db,"SELECT rss_wave2_settle_v1($1)",[oldJob]);
+ const oldJobs=await q(db,"SELECT * FROM rss_wave2_jobs"),oldItems=await q(db,"SELECT * FROM rss_wave2_items"),oldLedger=await q(db,"SELECT * FROM external_ai_budget_ledger");
+ await db.exec(CONTRACT_SQL);
+ assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_jobs"),oldJobs);assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_items"),oldItems);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),oldLedger);
+ await db.exec(`INSERT INTO episodes SELECT '${extra}',podcast_id,'Negyedik kutatási eredmény',description||' Negyedik forrás.',episode_url,ai_summary,ai_summary_source,seo_title,seo_description,people,companies,topics,published_at-interval '4 days',false,audio_url,NULL,NULL,NULL,'{}' FROM episodes WHERE id='${id}'; INSERT INTO episode_clean_text SELECT id,description,encode(sha256(convert_to('deterministic_v4::'||description,'UTF8')),'hex'),'rss','valid','deterministic_v4','v1' FROM episodes WHERE id='${extra}';`);
+ const get=async eid=>(await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[eid]))[0].s;
+ const shots=await Promise.all(ids.map(get)),lines=shots.map(buildCurrentLine),additional=buildCurrentLine(await get(extra));
+ assert(lines.every(l=>l.body.reasoning.effort==="low"&&l.body.max_output_tokens===800&&l.body.model===MODEL));
+ assert(lines.every(l=>conservativeCost(l)<=0.02));
+ const reserve=(job,ls)=>q(db,"SELECT rss_wave2_reserve_v1($1,'episode',$2,$3) AS amount",[job,org,JSON.stringify(ls)]);
+ await assert.rejects(reserve(j,shots.map(buildLine)),/invalid_or_stale_input/);
+ await assert.rejects(reserve(j,lines.slice(0,1)),/wave_first_low_canary_3_to_5/);
+ await assert.rejects(reserve(j,lines.slice(0,2)),/wave_first_low_canary_3_to_5/);
+ const reservation=Number((await reserve(j,lines))[0].amount);assert(reservation>0&&reservation<=0.06);
+ await assert.rejects(reserve(j2,[additional]),/wave_first_low_canary_not_verified/);
+ await q(db,"SELECT rss_wave2_transition_v1($1,$2,'reserved','uploading')",[j,org]);
+ await q(db,"SELECT rss_wave2_transition_v1($1,$2,'uploading','submitting','file-new',NULL)",[j,org]);
+ await q(db,"SELECT rss_wave2_transition_v1($1,$2,'submitting','submitted',NULL,'batch_new')",[j,org]);
+ await assert.rejects(reserve(j2,[additional]),/wave_first_low_canary_not_verified/);
+ // Actual worker only sets these states after parsing complete valid JSON.
+ for(const l of lines)assert.equal((await q(db,"SELECT rss_wave2_import_v1($1,$2,NULL,'no_change',0.001) AS ok",[j,l.custom_id]))[0].ok,true);
+ await q(db,"SELECT rss_wave2_settle_v1($1)",[j]);
+ assert(Number((await reserve(j2,[additional]))[0].amount)>0);
+ // No old ID can ever be admitted again, including previous successful/failed rows.
+ await assert.rejects(reserve("99999999-9999-9999-9999-999999999999",lines),/invalid_or_stale_input/);
+ assert.deepEqual((await q(db,"SELECT * FROM rss_wave2_jobs WHERE id=$1",[oldJob]))[0],oldJobs[0]);
+ assert.deepEqual((await q(db,"SELECT * FROM rss_wave2_items WHERE job_id=$1",[oldJob]))[0],oldItems[0]);
+ await db.close();
+});
+test("800 includes reasoning tokens; incomplete returned JSON is not a valid proposal or a passed canary",async()=>{
+ const snapshot={lane:"episode",id,fingerprint:"a".repeat(64),source:{title:"Kiss Anna kutató",description:raw},current:{ai_summary:null,seo_title:null,seo_description:null,people:[],companies:[],topics:[]}};
+ const line=buildCurrentLine(snapshot);
+ assert.equal(line.body.reasoning.effort,"low");assert.equal(line.body.max_output_tokens,800);
+ const incomplete={model:MODEL,status:"incomplete",incomplete_details:{reason:"max_output_tokens"},usage:{input_tokens:1000,output_tokens:800,output_tokens_details:{reasoning_tokens:800}},output:[{type:"message",content:[{type:"output_text",text:'{"decision":"no_change","corrections":[]}'}]}]};
+ assert.equal(parseOutput(snapshot,incomplete),null);
+ assert.equal(billedUsage(incomplete),0.005);
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL+CONTRACT_SQL);
+ const ids=[id,"55555555-5555-5555-5555-555555555555","66666666-6666-6666-6666-666666666666"];
+ const lines=[];for(const eid of ids)lines.push(buildCurrentLine((await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[eid]))[0].s));
+ await q(db,"SELECT rss_wave2_reserve_v1($1,'episode',$2,$3)",[j,org,JSON.stringify(lines)]);
+ await q(db,"SELECT rss_wave2_transition_v1($1,$2,'reserved','uploading')",[j,org]);await q(db,"SELECT rss_wave2_transition_v1($1,$2,'uploading','submitting','file-test',NULL)",[j,org]);await q(db,"SELECT rss_wave2_transition_v1($1,$2,'submitting','submitted',NULL,'batch_test')",[j,org]);
+ for(let i=0;i<lines.length;i++)await q(db,"SELECT rss_wave2_import_v1($1,$2,NULL,$3,$4)",[j,lines[i].custom_id,i===0?"invalid":"no_change",0.005]);
+ await q(db,"SELECT rss_wave2_settle_v1($1)",[j]);
+ const show=buildCurrentLine((await q(db,"SELECT rss_wave2_input_v1('show',$1) AS s",[pid]))[0].s);
+ await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,'show',$2,$3)",[j2,org,JSON.stringify([show])]),/wave_first_low_canary_not_verified/);
+ await db.close();
+});
+test("read-only exact job diagnostics allowlist aggregate errors and never expose messages/custom IDs",async()=>{
+ const job={id:j,status:"ingested",organization_id:org,input_file:"file-input",batch_id:"batch_recorded"};
+ const manifest=["a-private-id","b-private-id","c-private-id","d-private-id"].map(custom_id=>({custom_id}));
+ let calls=[];let reads=[];
+ const db={from(table){reads.push(table);return {select(cols){assert(!cols.includes("snapshot")&&!cols.includes("request_line"));return this},eq(){return this},maybeSingle:async()=>({data:job}),limit:async()=>({data:manifest})}}};
+ const providerBatch={id:job.batch_id,status:"completed",endpoint:"/v1/responses",input_file_id:job.input_file,metadata:{rss_wave2_job_id:j,policy:"dec28_rss_review_only_v1"},request_counts:{total:4,completed:2,failed:2},error_file_id:"file-errors",output_file_id:"file-output"};
+ const err=[{custom_id:manifest[0].custom_id,response:{status_code:400,body:{error:{type:"invalid_request_error",code:"unsupported_value",param:"reasoning.effort",message:"PRIVATE SOURCE OR KEY secret123"}}}},{custom_id:manifest[1].custom_id,error:{code:"private-marvellous-unique-code",type:"private-type",param:"private-param",message:"private-error-message"}}];
+ const out=[{custom_id:manifest[2].custom_id,response:{status_code:200,body:{status:"incomplete",incomplete_details:{reason:"max_output_tokens"},output:[{text:"PRIVATE SOURCE"}]}}},{custom_id:manifest[3].custom_id,response:{status_code:200,body:{status:"completed",output:[{text:"PRIVATE RESULT"}]}}}];
+ const tr=async(path,init)=>{calls.push({path,method:init.method});if(path.startsWith("/batches/"))return{ok:true,data:providerBatch};return {ok:true,res:new Response((path.includes("errors")?err:out).map(x=>JSON.stringify(x)).join("\n"))}};
+ const result=await wave2ErrorDiagnostics(db,tr,org,j);
+ assert.equal(result.observed_lines,4);assert.equal(result.completed_lines,1);assert.equal(result.missing_lines,0);
+ assert(result.error_buckets.some(x=>x.code==="unsupported_value"&&x.param==="reasoning.effort"&&x.http_status===400&&x.count===1));
+ assert(result.error_buckets.some(x=>x.kind==="incomplete"&&x.code==="max_output_tokens"&&x.http_status===200));
+ assert(result.error_buckets.some(x=>x.code==="other"&&x.param==="other"&&x.type==="other"));
+ const serialized=JSON.stringify(result);for(const privateText of ["private-marvellous","private-type","private-param","private-error-message","secret123","PRIVATE SOURCE","PRIVATE RESULT","a-private-id","file-errors","batch_recorded"])assert(!serialized.includes(privateText),privateText);
+ assert(calls.every(c=>c.method==="GET"));assert.deepEqual(reads,["rss_wave2_jobs","rss_wave2_items"]);
+ calls.length=0;assert.equal((await wave2ErrorDiagnostics(db,tr,"org-wrong",j)).blocked,"job_or_org_mismatch");assert.equal(calls.length,0);
+ providerBatch.metadata.rss_wave2_job_id=j2;assert.equal((await wave2ErrorDiagnostics(db,tr,org,j)).blocked,"batch_identity_unverified");assert.equal(calls.length,1);
 });
