@@ -68,7 +68,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   if (gate.error || !gate.data || gate.data.language_decision === "reject_foreign") {
     return { ok: false, error: gate.data?.language_decision === "reject_foreign" ? "foreign_show" : "language_state_unavailable", new: 0, duplicates: 0, items: 0 };
   }
-  const infostartNews = isInfostartNewsSource(podcast.id, podcast.rss_url, podcast.publisher_feed_url, gate.data.rss_url, gate.data.publisher_feed_url);
+  const infostartNews = isInfostartNewsSource(podcast.id, podcast.rss_url, gate.data.rss_url);
   if (infostartNews && !isInfostartNewsFeed(podcast.rss_url)) {
     return {ok:false,error:"infostart_news_source_changed",new:0,duplicates:0,items:0};
   }
