@@ -49,7 +49,7 @@ test("spoofed media, image, ambiguous declarations, quoted markup, fake nested i
  assert.equal(parseInfostartNewsMediaFeed(feed([item(14)])).items.length,0);
  assert.equal(parseInfostartNewsMediaFeed(feed([item(14,enclosure(audio))])).items.length,1);
 });
-function mockSupabase(podcast){
+function mockSupabase(podcast, existing=[]){
  const written=[],updates=[],notifications=[];
  function builder(table){
   let mode="read",payload=null,filters={};
@@ -60,7 +60,7 @@ function mockSupabase(podcast){
   b.upsert=v=>{mode="upsert";payload=v;if(table==="episodes")written.push(...v);return b;};
   b.insert=v=>{mode="insert";payload=v;return b;};
   b.maybeSingle=async()=>({data:table==="podcasts"?podcast:null,error:null});
-  b.then=(resolve,reject)=>Promise.resolve({data:table==="episodes"?(mode==="upsert"?payload.map(x=>({slug:x.slug})):filters.slug instanceof Array?written.map(x=>({slug:x.slug})):[]):[],error:null}).then(resolve,reject);
+  b.then=(resolve,reject)=>Promise.resolve({data:table==="episodes"?(mode==="upsert"?payload.map(x=>({slug:x.slug})):filters.slug instanceof Array?[...existing,...written].map(x=>({slug:x.slug})):Object.entries(filters).some(([k,v])=>["guid","episode_url","published_at"].includes(k)&&Array.isArray(v))?existing:[]):[],error:null}).then(resolve,reject);
   return b;
  }
  return {from:builder,functions:{invoke:(...args)=>{notifications.push(args);return Promise.resolve({});}},written,updates,notifications};
@@ -84,5 +84,14 @@ test("actual fetchOne keeps unrelated legitimate link-only show unchanged",async
  const mock=mockSupabase(p), original=globalThis.fetch;
  globalThis.fetch=async()=>new Response(feed([item(1)]),{status:200});
  try{const r=await fetchOne(mock,p,{episodeCap:2});assert.equal(r.ok,true);assert.equal(mock.written.length,1);assert.equal(mock.written[0].publisher_media_admission_v1,undefined);}
+ finally{globalThis.fetch=original;}
+});
+
+test("prospective scoped refresh leaves preexisting media and article rows intact",async()=>{
+ const p={id:INFOSTART_NEWS_ID,rss_url:INFOSTART_NEWS_FEED,language_decision:"accept_hungarian",language:"hu",title:"Infostart",language_evidence:{manual_correction:{preserve_manual_decision:true}},notify_new_episodes:false};
+ const existing=[{guid:article(1),episode_url:article(1),slug:"old-audio"},{guid:article(2),episode_url:article(2),slug:"old-article"}];
+ const mock=mockSupabase(p,existing), original=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(feed([item(1,enclosure(audio)),item(2,enclosure(audio2)),item(3)]),{status:200});
+ try{const r=await fetchOne(mock,p,{episodeCap:10});assert.equal(r.ok,true);assert.equal(r.new,0);assert.equal(r.duplicates,2);assert.equal(mock.written.length,0);assert.equal(r.feed_reconciliation.unproved_media_items,1);}
  finally{globalThis.fetch=original;}
 });
