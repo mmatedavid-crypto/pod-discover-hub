@@ -5,7 +5,8 @@ import Layout from "@/components/Layout";
 import { Apple, Brain, Music, Youtube, ExternalLink, Play, Pause, Globe, CalendarDays, ArrowLeft, Sparkles, Clock } from "lucide-react";
 import { setSeo, breadcrumbJsonLd } from "@/lib/seo";
 import { selectEpisodeEditorialImage } from "../../supabase/functions/_shared/episode-editorial-image";
-import { formatEpisodeSearchIntentSeo } from "../../supabase/functions/_shared/episode-search-intent-seo";
+import { formatEpisodeSearchIntentSeo, resolveEpisodeIntentNavigation, type EpisodeIntentNavigationLink } from "../../supabase/functions/_shared/episode-search-intent-seo";
+import { resolveVerifiedTextArticle } from "../../supabase/functions/_shared/verified-text-article";
 import { dailySeriesSeo } from "@/lib/dailySeriesSeo";
 import { PERSON_JSONLD_SELECT, isSafeIndexablePerson, buildPersonJsonLd, personMentionRef } from "@/lib/personSchema";
 import { formatDurationHu, toIsoDuration } from "@/lib/duration";
@@ -58,7 +59,18 @@ export default function EpisodeDetail() {
   const [moreFromPod, setMoreFromPod] = useState<EpisodeLite[]>([]);
   const [personLinks, setPersonLinks] = useState<{ name: string; slug: string }[]>([]);
   const [cleanDesc, setCleanDesc] = useState<PublicCleanDescription | null>(null);
-  const episodeIdForClean: string | undefined = data?.e?.id;
+  const [intentNavigation, setIntentNavigation] = useState<{episodeId:string; links:EpisodeIntentNavigationLink[]} | null>(null);
+  useEffect(() => {
+    setIntentNavigation(null);
+    if (!data?.e || !data?.p || data.textArticle) return;
+    let alive = true;
+    const sourceId = data.e.id;
+    resolveEpisodeIntentNavigation(data.e,data.p,supabase as any)
+      .then(links => { if (alive && links.length) setIntentNavigation({episodeId:sourceId,links}); })
+      .catch(() => { /* no unverified link */ });
+    return () => { alive=false; };
+  }, [data?.e,data?.p]);
+  const episodeIdForClean: string | undefined = data?.textArticle ? undefined : data?.e?.id;
   useEffect(() => {
     setCleanDesc(null);
     if (!episodeIdForClean) return;
@@ -132,6 +144,27 @@ export default function EpisodeDetail() {
         return;
       }
       const { data: e } = await supabase.from("episodes").select("*").eq("podcast_id", p.id).eq("slug", episodeSlug).maybeSingle();
+      // A verified text-only publisher item is not a podcast listening session.
+      const textArticle = await resolveVerifiedTextArticle(e, p);
+      if (e && textArticle) {
+        const { data: imageAudit } = await (supabase as any)
+          .from("episode_image_audit").select("checks").eq("episode_id", e.id).maybeSingle();
+        const image = selectEpisodeEditorialImage({ episodeImage: e.image_url, podcastImage: p.image_url, checks: imageAudit?.checks });
+        setCoverImage(image.url);
+        setSeo({
+          title: textArticle.title, description: textArticle.description, canonical: textArticle.canonical,
+          noindex: false, ogType: "article", image: image.url || undefined,
+          imageWidth: image.width, imageHeight: image.height,
+          jsonLd: [textArticle.schema, breadcrumbJsonLd([
+            { name: "Kezdőlap", url: "https://podiverzum.hu/" },
+            { name: p.display_title || p.title, url: `https://podiverzum.hu/podcast/${p.slug}` },
+            { name: textArticle.heading, url: textArticle.canonical },
+          ])],
+        });
+        setData({ p, e, textArticle });
+        setLoading(false);
+        return;
+      }
       setData(e ? { p, e } : { p, e: null });
       setLoading(false);
       if (!e) {
@@ -304,7 +337,29 @@ export default function EpisodeDetail() {
   if (aliasRedirectTo) return <Navigate to={aliasRedirectTo} replace />;
   if (loading) return <Layout><EpisodeDetailSkeleton /></Layout>;
   if (!data?.e) return <NotFoundState title="Nincs ilyen epizód" message="Ez az epizód nem létezik vagy eltávolításra került." />;
-  const { p, e } = data;
+  const { p, e, textArticle } = data;
+  if (textArticle) return (
+    <Layout>
+      <article className="container mx-auto max-w-3xl py-8 sm:py-12">
+        <Link to={`/podcast/${p.slug}`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary">
+          <ArrowLeft className="h-4 w-4" /> {p.display_title || p.title}
+        </Link>
+        <p className="mt-6 text-sm font-medium text-muted-foreground">Infostart · Szöveges hír</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{textArticle.heading}</h1>
+        <time className="mt-3 block text-sm text-muted-foreground" dateTime={textArticle.publishedDate}>{textArticle.publishedLabel}</time>
+        {coverImage && <div className="mt-5 max-w-40"><PodcastCover title={textArticle.heading} src={coverImage} originalImage size="lg" loading="eager" /></div>}
+        <p className="mt-5 text-lg leading-relaxed">{textArticle.context}</p>
+        <section className="mt-8 rounded-xl border border-border p-5">
+          <h2 className="font-semibold">Eredeti forrás</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{textArticle.notice}</p>
+          <p className="mt-3">{textArticle.sourceTitle}</p>
+          <a href={textArticle.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-3 font-semibold text-primary-foreground">
+            <ExternalLink className="h-4 w-4" />{textArticle.sourceLabel}
+          </a>
+        </section>
+      </article>
+    </Layout>
+  );
   const summary = pickEpisodeFullSummary(e, 420) || sanitizeHungarianPublicText(e.summary);
   const description = sanitizeHungarianPublicText(e.description);
   const understanding = getEpisodeUnderstanding(e);
@@ -438,6 +493,18 @@ export default function EpisodeDetail() {
                 <p className="mx-auto mt-4 max-w-3xl text-base leading-relaxed text-foreground/85 sm:mx-0 sm:text-lg">
                   {summary}
                 </p>
+              )}
+              {intentNavigation && intentNavigation.episodeId === e.id && intentNavigation.links.length > 0 && (
+                <nav aria-label="Kapcsolódó adások és források" className="mt-4 rounded-lg border border-border p-3 text-sm sm:text-left">
+                  <h2 className="font-medium">Kapcsolódó adások és források</h2>
+                  <ul className="mt-2 space-y-2">
+                    {intentNavigation.links.map(link => <li key={link.href}>
+                      {link.external
+                        ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">{link.label}</a>
+                        : <Link to={link.href} className="font-medium text-primary underline-offset-4 hover:underline">{link.label}</Link>}
+                    </li>)}
+                  </ul>
+                </nav>
               )}
               <div className="mt-4 flex justify-center sm:justify-start">
                 <EpisodeClusterChips episodeId={e.id} limit={6} />
