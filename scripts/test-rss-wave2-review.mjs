@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {PGlite} from "@electric-sql/pglite";
+import {readFileSync} from "node:fs";
+import {buildLine,conservativeCost,validProposal,parseOutput,MODEL} from "../supabase/functions/_shared/rss-wave2-review.ts";
+import {wave2Submit,wave2Poll,wave2Preflight} from "../supabase/functions/_shared/rss-wave2-worker.ts";
+const SQL=readFileSync(new URL("../supabase/migrations/20261228100500_rss_wave2_review_only.sql",import.meta.url),"utf8");
+const id="11111111-1111-1111-1111-111111111111",pid="22222222-2222-2222-2222-222222222222",j="33333333-3333-3333-3333-333333333333",j2="44444444-4444-4444-4444-444444444444",org="org-test123";
+const raw="Kiss Anna kutató az adott epizódban a kutatási eredményekről, a módszer előnyeiről és az új vizsgálati lehetőségekről beszél. A műsor bemutatja az eredmények korlátait és értelmezését.";
+const stub=`
+CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+CREATE TABLE episodes(id uuid PRIMARY KEY,podcast_id uuid,title text,description text,episode_url text,ai_summary text,ai_summary_source text,seo_title text,seo_description text,people text[],companies text[],topics text[],published_at timestamptz,is_prefetch_placeholder bool,audio_url text,youtube_url text,spotify_url text,apple_url text,entity_extraction_evidence jsonb);
+CREATE TABLE podcasts(id uuid PRIMARY KEY,title text,description text,rss_url text,language_decision text,rss_status text,category text,ai_category_needs_review bool,ai_category_at timestamptz,ai_category_model text);
+CREATE TABLE episode_clean_text(episode_id uuid PRIMARY KEY,cleaned_text text,source_hash text,source_type text,quality_status text,cleaner_method text,quality_version text);
+CREATE TABLE legacy_editorial_review_items(episode_id uuid); CREATE TABLE promo_editorial_review_items(episode_id uuid);
+CREATE TABLE legacy_editorial_review_apply_log(episode_id uuid); CREATE TABLE ai_enrichment_jobs(target_type text,target_id uuid,status text);
+CREATE TABLE episode_derivation_state(episode_id uuid,seo_status text);
+CREATE TABLE app_settings(key text PRIMARY KEY,value jsonb);
+CREATE TABLE external_ai_budget_grants(id text PRIMARY KEY,total_cap_usd numeric,legacy_cap_usd numeric,account_ceiling_usd numeric,daily_cap_usd numeric,status text,starts_at timestamptz,expires_at timestamptz);
+CREATE TABLE external_ai_budget_ledger(ref text PRIMARY KEY,grant_id text,lane text,reserved_usd numeric,actual_usd numeric,status text,updated_at timestamptz DEFAULT now());
+CREATE TABLE promo_editorial_review_jobs(last_error text); CREATE TABLE legacy_editorial_review_jobs(actual_cost_usd numeric,reserved_cost_usd numeric);
+CREATE FUNCTION promo_unified_account_ok_v1() RETURNS bool LANGUAGE SQL AS $$ SELECT true $$;
+CREATE FUNCTION promo_editorial_expiry_v1() RETURNS timestamptz LANGUAGE SQL AS $$ SELECT expires_at FROM external_ai_budget_grants WHERE id='openai_promo_editorial_review_2026_12_27' $$;
+CREATE FUNCTION episode_ingest_excluded_v1(jsonb) RETURNS bool LANGUAGE SQL AS $$ SELECT false $$;
+INSERT INTO external_ai_budget_grants VALUES('openai_promo_editorial_review_2026_12_27',185,185,185,185,'active',now()-interval '1h',now()+interval '38h');
+INSERT INTO app_settings VALUES('background_jobs','{"enabled":true}'),('promo_editorial_review_controls','{"organization_verified":true,"organization_verification_ref":"test","verified_organization_id":"org-test123","scope":"dec27_promo_review_v1"}');
+INSERT INTO app_settings VALUES('rss_wave2_review_controls',jsonb_build_object('enabled',true,'organization_id','org-test123','scope','dec28_rss_review_only_v1','authorization_ref','test-only','balance_ref','test','rate_ref','test','model','gpt-6.2-sol','batch_input_usd_per_m',1,'batch_output_usd_per_m',5,'verified_balance_at',now(),'available_promo_credit_usd',199.98,'authorized_cap_usd',120,'model_queue_verified_at',now(),'available_batch_input_tokens',1000000));
+INSERT INTO podcasts VALUES('${pid}','Tudomány','${raw}','https://example.test/rss','accept_hungarian','active','Music',true,now(),'old-test');
+INSERT INTO episodes VALUES('${id}','${pid}','Kiss Anna kutató','${raw}','https://example.test/article','Kiss Anna énekes.','description',NULL,NULL,ARRAY['Kiss Anna'],ARRAY[]::text[],ARRAY[]::text[],now(),false,'https://example.test/audio.mp3',NULL,NULL,NULL,'{}');
+INSERT INTO episode_clean_text VALUES('${id}','${raw}',encode(sha256(convert_to('deterministic_v4::'||'${raw}','UTF8')),'hex'),'rss','valid','deterministic_v4','v1');
+INSERT INTO episodes SELECT '55555555-5555-5555-5555-555555555555',podcast_id,'Második kutatási eredmény',description||' Második forrás.',episode_url,ai_summary,ai_summary_source,seo_title,seo_description,people,companies,topics,published_at-interval '1 day',false,audio_url,NULL,NULL,NULL,'{}' FROM episodes WHERE id='${id}';
+INSERT INTO episodes SELECT '66666666-6666-6666-6666-666666666666',podcast_id,'Harmadik kutatási eredmény',description||' Harmadik forrás.',episode_url,ai_summary,ai_summary_source,seo_title,seo_description,people,companies,topics,published_at-interval '2 days',false,audio_url,NULL,NULL,NULL,'{}' FROM episodes WHERE id='${id}';
+INSERT INTO episode_clean_text SELECT id,description,encode(sha256(convert_to('deterministic_v4::'||description,'UTF8')),'hex'),'rss','valid','deterministic_v4','v1' FROM episodes WHERE id<>'${id}';
+
+`;
+const q=async(db,s,params=[])=> (await db.query(s,params)).rows;
+test("real PL/pgSQL reserve, CAS, no duplicate, shared ledger, stale evidence, settlement",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL);
+ const [x]=await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS snapshot",[id]);
+ assert(x.snapshot);assert(!JSON.stringify(x.snapshot).includes("transcript"));
+ const line=buildLine(x.snapshot), args=[j,"episode",org,JSON.stringify([line])];
+ const bad=structuredClone(line);bad.body.input=JSON.stringify({...x.snapshot,fingerprint:"0".repeat(64)});
+ await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",[j,"episode",org,JSON.stringify([bad])]));
+ let [a]=await q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4) AS amount",args);
+ assert(Number(a.amount)>=conservativeCost(line));
+ assert.equal((await q(db,"SELECT grant_id,status FROM external_ai_budget_ledger"))[0].grant_id,"openai_promo_editorial_review_2026_12_27");
+ await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",[j2,...args.slice(1)]));
+ assert.equal((await q(db,"SELECT rss_wave2_transition_v1($1,$2,'reserved','uploading') AS ok",[j,org]))[0].ok,true);
+ assert.equal((await q(db,"SELECT rss_wave2_transition_v1($1,$2,'reserved','uploading') AS ok",[j,org]))[0].ok,false);
+ assert.equal((await q(db,"SELECT rss_wave2_transition_v1($1,$2,'uploading','submitting','file-123',NULL) AS ok",[j,org]))[0].ok,true);
+ assert.equal((await q(db,"SELECT rss_wave2_transition_v1($1,$2,'submitting','submitted',NULL,'batch_123') AS ok",[j,org]))[0].ok,true);
+ await db.exec("UPDATE episodes SET seo_title='later approved edit' WHERE id='11111111-1111-1111-1111-111111111111'");
+ const proposal={decision:"review_needed",corrections:[{field:"seo_title",action:"replace",old_value:"",replacement:"Kiss Anna kutató",evidence_field:"title",evidence:"Kiss Anna kutató",reason:"Forrás"}]};
+ assert(validProposal(x.snapshot,proposal));
+ let p=[j,line.custom_id,JSON.stringify(proposal),"proposed",0.0007];
+ assert.equal((await q(db,"SELECT rss_wave2_import_v1($1,$2,$3,$4,$5) AS ok",p))[0].ok,true);
+ assert.equal((await q(db,"SELECT rss_wave2_import_v1($1,$2,$3,$4,$5) AS ok",p))[0].ok,true);
+ assert.deepEqual((await q(db,"SELECT status,result FROM rss_wave2_items"))[0],{status:"stale",result:null});
+ assert.equal(Number((await q(db,"SELECT rss_wave2_settle_v1($1) AS amount",[j]))[0].amount),0.0007);
+ assert.equal(Number((await q(db,"SELECT rss_wave2_settle_v1($1) AS amount",[j]))[0].amount),0.0007);
+ assert.equal((await q(db,"SELECT seo_title FROM episodes WHERE id=$1",[id]))[0].seo_title,"later approved edit");
+ const status=(await q(db,"SELECT rss_wave2_status_v1() AS status"))[0].status;assert.equal(status.applied,0);assert.equal(status.independently_validated,0);assert.deepEqual(status.item_counts,[{n:1,lane:"episode",status:"stale"}]);
+ await db.close();
+});
+test("actual SQL deadline, budget, token queue, media, transcript, duplicate and show guard",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL);
+ let [x]=await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[id]);assert(x.s);
+ await db.exec("UPDATE episodes SET audio_url=NULL WHERE id='11111111-1111-1111-1111-111111111111'");assert.equal((await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[id]))[0].s,null);
+ await db.exec("UPDATE episodes SET audio_url='https://example.test/audio.mp3',ai_summary_source='transcript' WHERE id='11111111-1111-1111-1111-111111111111'");assert.equal((await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[id]))[0].s,null);
+ await db.exec("UPDATE episodes SET ai_summary_source='description' WHERE id='11111111-1111-1111-1111-111111111111'; INSERT INTO promo_editorial_review_items VALUES ('"+id+"')");assert.equal((await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[id]))[0].s,null);
+ const [show]=await q(db,"SELECT rss_wave2_input_v1('show',$1) AS s",[pid]);assert(show.s);assert(!show.s.current.ai_summary);assert(show.s.source.description.includes("Második kutatási eredmény"));assert(show.s.source.description.includes("Harmadik kutatási eredmény"));
+ const category={decision:"review_needed",corrections:[{field:"category",action:"replace",old_value:"Music",replacement:"Science & Ideas",evidence_field:"description",evidence:"Kiss Anna kutató",evidence_2:"Második kutatási eredmény",evidence_3:"Harmadik kutatási eredmény",reason:"Három kutatási téma."}]};
+ // The first quote also appears in all shared descriptions: prove it must be unique to its own sample.
+ assert(!validProposal(show.s,category));category.corrections[0].evidence="Kiss Anna kutató\nKiss Anna kutató";assert(validProposal(show.s,category));
+ const line=buildLine(show.s);const args=[j,"show",org,JSON.stringify([line])];
+ await db.exec("INSERT INTO external_ai_budget_ledger(ref,grant_id,lane,reserved_usd,status) VALUES('earlier','openai_promo_editorial_review_2026_12_27','legacy',185,'reserved')");
+ await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",args),/wave_budget_cap/);
+ await db.exec("DELETE FROM external_ai_budget_ledger; UPDATE external_ai_budget_grants SET expires_at=now()+interval '24h'");
+ await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",args),/wave_gate/);
+ await db.exec("UPDATE external_ai_budget_grants SET expires_at=now()+interval '38h'; UPDATE app_settings SET value=value||'{\"available_batch_input_tokens\":10000}' WHERE key='rss_wave2_review_controls'");
+ // Existing exact model wave jobs reserve byte-bound queued tokens too; refusal via fixture.
+ await db.exec("UPDATE app_settings SET value=value||'{\"available_promo_credit_usd\":0.001}' WHERE key='rss_wave2_review_controls'");
+ await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",args),/wave_budget_cap/);
+ await db.close();
+});
+test("provider guard and actual request/response evidence",async()=>{
+ const snapshot={lane:"episode",id,fingerprint:"a".repeat(64),source:{title:"Kiss Anna kutató",description:raw},current:{ai_summary:"Kiss Anna énekes.",seo_title:null,seo_description:null,people:["Kiss Anna"],companies:[],topics:[]}};
+ const line=buildLine(snapshot);
+ assert.equal(line.body.model,MODEL);assert.equal(line.body.max_output_tokens,800);
+ const calls=[];const db={rpc:async(n,a)=>{calls.push(n);return{data:n==="rss_wave2_allowed_v1"?true:n==="rss_wave2_inputs_v1"?[snapshot]:n==="rss_wave2_reserve_v1"?0.04:true}}};
+ let posts=0;let files=0;
+ const provider=async(path,init)=>{if(path==="/models")return{ok:true,organization:org,data:{data:[{id:MODEL}]}};if(path==="/files"){files++;return{ok:true,data:{id:"file-123"}}}if(path==="/batches"){posts++;return{ok:true,data:{id:"batch_123"}}}throw Error(path)};
+ const no=await wave2Submit(db,async()=>({ok:true,organization:"org-other",data:{data:[{id:MODEL}]}}),org,"episode",[id]);assert(no.blocked);assert.equal(posts,0);
+ const yes=await wave2Submit(db,provider,org,"episode",[id]);assert.equal(yes.submitted,1);assert.equal(files,1);assert.equal(posts,1);
+ assert(calls.indexOf("rss_wave2_reserve_v1")<calls.indexOf("rss_wave2_transition_v1"));
+ const good={decision:"review_needed",corrections:[{field:"ai_summary",action:"replace",old_value:"Kiss Anna énekes.",replacement:"Kiss Anna kutató a kutatási eredményekről beszél.",evidence_field:"description",evidence:"Kiss Anna kutató az adott epizódban",reason:"A forrás megnevezi a szerepet."}]};
+ assert(validProposal(snapshot,good));assert(!validProposal(snapshot,{...good,corrections:[{...good.corrections[0],evidence:"Nincs ilyen"}]}));
+ const body={status:"completed",output:[{type:"message",content:[{type:"output_text",text:JSON.stringify(good)}]}]};
+ assert.deepEqual(parseOutput(snapshot,body),good);
+});
+
+test("terminal import joins output + error by exact ID, skips stale/replayed, reserves missing or unknown-model usage",async()=>{
+ const snapshot={lane:"episode",id,fingerprint:"a".repeat(64),source:{title:"Kiss Anna kutató",description:raw},current:{ai_summary:"Kiss Anna énekes.",seo_title:null,seo_description:null,people:["Kiss Anna"],companies:[],topics:[]}};
+ const good={decision:"review_needed",corrections:[{field:"ai_summary",action:"replace",old_value:"Kiss Anna énekes.",replacement:"Kiss Anna kutató.",evidence_field:"title",evidence:"Kiss Anna kutató",reason:"Forrás."}]};
+ const rows=["first","second","missing","wrongmodel","already"].map(custom_id=>({custom_id,snapshot,status:custom_id==="already"?"proposed":"pending"}));
+ const job={id:j,status:"submitted",organization_id:org,input_file:"file-1",batch_id:"batch_1"};
+ const payload={status:"completed",model:MODEL,usage:{input_tokens:100,output_tokens:20},output:[{type:"message",content:[{type:"output_text",text:JSON.stringify(good)}]}]};
+ const out=(key,body)=>JSON.stringify({custom_id:key,response:{status_code:200,body}});
+ const lines={"/files/file-output/content":[out("wrongmodel",{...payload,model:"different"}),out("first",payload),out("already",payload)].join("\n"),
+ "/files/file-error/content":JSON.stringify({custom_id:"second",error:{code:"batch_expired"}})};
+ const imported=[];
+ const db={from:table=>({select(){return this},eq(){return this},maybeSingle:async()=>({data:job}),limit:async()=>({data:rows})}),
+ rpc:async(n,a)=>{if(n==="rss_wave2_import_v1"){imported.push(a);return{data:true}}return{data:0.1}}};
+ const tr=async(path)=>path==="/batches/batch_1"?{ok:true,data:{id:"batch_1",status:"completed",input_file_id:"file-1",endpoint:"/v1/responses",metadata:{rss_wave2_job_id:j,policy:"dec28_rss_review_only_v1"},output_file_id:"file-output",error_file_id:"file-error"}}:{ok:true,res:new Response(lines[path])};
+ const result=await wave2Poll(db,tr,org,j);assert.equal(result.ingested,true);assert.equal(imported.length,4);
+ const byId=Object.fromEntries(imported.map(x=>[x.p_custom,x]));
+ assert.equal(byId.first.p_status,"proposed");assert.equal(byId.first.p_cost,0.0002);
+ assert.equal(byId.second.p_status,"provider_error");assert.equal(byId.second.p_cost,null);
+ assert.equal(byId.missing.p_status,"missing_output");assert.equal(byId.missing.p_cost,null);
+ assert.equal(byId.wrongmodel.p_status,"invalid");assert.equal(byId.wrongmodel.p_cost,null);
+ // A duplicate or unsolicited output line aborts the import and must not settle.
+ lines["/files/file-error/content"]=JSON.stringify({custom_id:"first"});
+ imported.length=0;assert.equal((await wave2Poll(db,tr,org,j)).blocked,"duplicate_or_unknown_output");assert.equal(imported.length,0);
+ const nonId=await wave2Preflight(async()=>({ok:true,status:200,organization:"Personal",data:{data:[{id:MODEL}]}}),org);
+ assert(nonId.ok);assert.equal(nonId.organization_id_match,null);
+});
