@@ -410,3 +410,50 @@ test("exact owner-approved quarantine proof for three valid and two quarantined 
  assert.equal((await q(db,"SELECT has_function_privilege('anon','rss_wave2_canary_gate_v2(uuid,text)','EXECUTE') AS ok"))[0].ok,false);assert.equal((await q(db,"SELECT has_function_privilege('service_role','rss_wave2_canary_gate_v2(uuid,text)','EXECUTE') AS ok"))[0].ok,true);
  await db.close();
 });
+
+const EXTENSION_SQL=readFileSync(new URL("../supabase/migrations/20261228230500_rss_wave2_24h15_credit_deadline.sql",import.meta.url),"utf8");
+test("explicit same-grant 24h15 extension preserves default deadline, every existing gate and strict cutoff",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL+CONTRACT_SQL+CAP_SQL+QUARANTINE_SQL);
+ const allowed=async orgId=>(await q(db,"SELECT rss_wave2_allowed_v1($1) AS ok",[orgId??org]))[0].ok;
+ const expiry=async interval=>{await q(db,"UPDATE external_ai_budget_grants SET expires_at=now()+$1::interval WHERE id='openai_promo_editorial_review_2026_12_27'",[interval]);return (await q(db,`SELECT to_char(promo_editorial_expiry_v1() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS expiry`))[0].expiry};
+ const update=async p=>q(db,"UPDATE app_settings SET value=value||$1::jsonb WHERE key='rss_wave2_review_controls'",[JSON.stringify(p)]);
+ const setProof=async (p)=>update({deadline_extension_proof:p});
+ const priorAcl=await q(db,"SELECT proacl::text,prosecdef,provolatile,proconfig FROM pg_proc WHERE proname='rss_wave2_allowed_v1'");
+ const priorFns=await q(db,"SELECT proname,prosrc FROM pg_proc WHERE proname LIKE 'rss_wave2_%' AND proname<>'rss_wave2_allowed_v1' ORDER BY proname");
+ assert.equal(await allowed(),true);const until=await expiry('24 hours 40 minutes');assert.equal(await allowed(),false);
+ const priorGrant=await q(db,"SELECT * FROM external_ai_budget_grants");const priorControls=await q(db,"SELECT * FROM app_settings");
+ await db.exec(EXTENSION_SQL);
+ assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_grants"),priorGrant);assert.deepEqual(await q(db,"SELECT * FROM app_settings"),priorControls);assert.deepEqual(await q(db,"SELECT proacl::text,prosecdef,provolatile,proconfig FROM pg_proc WHERE proname='rss_wave2_allowed_v1'"),priorAcl);assert.deepEqual(await q(db,"SELECT proname,prosrc FROM pg_proc WHERE proname LIKE 'rss_wave2_%' AND proname<>'rss_wave2_allowed_v1' ORDER BY proname"),priorFns);
+ assert.equal(await allowed(),false);
+ const p={scope:'dec28_wave2_24h15_credit_only',grant_id:'openai_promo_editorial_review_2026_12_27',organization_id:org,expires_at_utc:until,completion_window_hours:24,buffer_minutes:15,authorization_ref:'synthetic-explicit-owner-new-approval'};
+ for(const [k,v] of Object.entries({scope:'else',grant_id:'other',organization_id:'org-other',expires_at_utc:'2099-12-30T00:00:00Z',completion_window_hours:23,buffer_minutes:0,authorization_ref:''})){await setProof({...p,[k]:v});assert.equal(await allowed(),false,k);}
+ await setProof(p);assert.equal(await allowed(),true);assert.equal(await allowed('org-other'),false);
+ await update({enabled:false});assert.equal(await allowed(),false);await update({enabled:true});
+ await update({available_promo_credit_usd:'NaN'});assert.equal(await allowed(),false);await update({available_promo_credit_usd:199.98});
+ await update({authorized_cap_usd:121});assert.equal(await allowed(),false);await update({authorized_cap_usd:120});
+ await update({available_batch_input_tokens:9999});assert.equal(await allowed(),false);await update({available_batch_input_tokens:1000000});
+ await update({batch_output_usd_per_m:4});assert.equal(await allowed(),false);await update({batch_output_usd_per_m:5});
+ await update({verified_balance_at:new Date(Date.now()-3*3600000).toISOString()});assert.equal(await allowed(),false);await update({verified_balance_at:new Date(Date.now()-1000).toISOString()});
+ await update({model_queue_verified_at:new Date(Date.now()-3*3600000).toISOString()});assert.equal(await allowed(),false);await update({model_queue_verified_at:new Date(Date.now()-1000).toISOString()});
+ await db.exec("UPDATE app_settings SET value=value||'{\"incident_mode\":true}' WHERE key='background_jobs'");assert.equal(await allowed(),false);await db.exec("UPDATE app_settings SET value=value||'{\"incident_mode\":false}' WHERE key='background_jobs'");
+ await db.exec("INSERT INTO external_ai_budget_ledger(ref,grant_id,lane,reserved_usd,status) VALUES('rss_wave2:old','openai_promo_editorial_review_2026_12_27','legacy',121,'reserved')");assert.equal(await allowed(),false);await db.exec("DELETE FROM external_ai_budget_ledger");
+ assert.equal(await allowed(),true);
+ // At the exact new boundary, even otherwise valid bound proof cannot permit admission. The old branch remains unchanged above 25h.
+ for(const interval of ['24 hours 15 minutes','24 hours 14 minutes','24 hours']){await setProof({...p,expires_at_utc:await expiry(interval)});assert.equal(await allowed(),false,interval);}
+ await setProof({...p,expires_at_utc:await expiry('24 hours 16 minutes')});assert.equal(await allowed(),true);
+ await setProof(null);assert.equal(await allowed(),false);
+ await expiry('25 hours 10 minutes');assert.equal(await allowed(),true);
+ // Unknown grant expiry remains fail-closed in both branches.
+ await db.exec("CREATE OR REPLACE FUNCTION promo_editorial_expiry_v1() RETURNS timestamptz LANGUAGE SQL AS $$ SELECT NULL::timestamptz $$");await setProof(p);assert.equal(await allowed(),false);
+ assert.equal((await q(db,"SELECT has_function_privilege('anon','rss_wave2_allowed_v1(text)','EXECUTE') AS ok"))[0].ok,false);
+ assert.equal((await q(db,"SELECT count(*)::int AS n FROM rss_wave2_jobs"))[0].n,0);assert.equal((await q(db,"SELECT count(*)::int AS n FROM external_ai_budget_ledger"))[0].n,0);
+ await db.close();
+});
+test("managed 24h15 rehearsal is executable, deliberate rollback leaves prior settings, expiry and SQL unchanged",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL+CONTRACT_SQL+CAP_SQL+QUARANTINE_SQL);
+ await db.exec("UPDATE external_ai_budget_grants SET expires_at=now()+interval '24 hours 40 minutes'; UPDATE app_settings SET value=value||'{\"enabled\":false}' WHERE key='rss_wave2_review_controls'");
+ const prior=await q(db,"SELECT * FROM app_settings");const grants=await q(db,"SELECT * FROM external_ai_budget_grants");const fn=await q(db,"SELECT prosrc FROM pg_proc WHERE proname='rss_wave2_allowed_v1'");
+ const script=readFileSync(new URL('../supabase/ops/rss_wave2_24h15_rollback_rehearsal.sql',import.meta.url),'utf8');
+ await db.exec('BEGIN');await assert.rejects(db.exec(EXTENSION_SQL+'\n'+script),/WAVE24H15_REHEARSAL_PASSED_ROLLBACK_REQUIRED/);await db.exec('ROLLBACK');
+ assert.deepEqual(await q(db,"SELECT * FROM app_settings"),prior);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_grants"),grants);assert.deepEqual(await q(db,"SELECT prosrc FROM pg_proc WHERE proname='rss_wave2_allowed_v1'"),fn);await db.close();
+});
