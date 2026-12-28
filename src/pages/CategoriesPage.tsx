@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import ListLoadError from "@/components/ListLoadError";
+import { useCatalogRequest } from "@/hooks/useCatalogRequest";
+import { useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -8,7 +10,12 @@ import { categoryIntro } from "@/lib/categoryCopy";
 import { sanitizeHungarianPublicText } from "@/lib/publicTextLanguage";
 
 export default function CategoriesPage() {
-  const [cats, setCats] = useState<any[]>([]);
+  const request = useCatalogRequest(useCallback(async () => {
+    const { data, error } = await supabase.from("categories").select("*").eq("active", true).order("sort_order");
+    if (error) throw error;
+    return data || [];
+  }, []));
+  const cats = request.data ?? [];
   useEffect(() => {
     setSeo({
       title: "Podcast kategóriák — Podiverzum",
@@ -19,7 +26,6 @@ export default function CategoriesPage() {
       ]),
       description: "Böngészd a magyar podcastokat nagy műfaji és tartalmi területek szerint: hírek, üzlet, tech, tudomány, sport, kultúra és sok más.",
     });
-    supabase.from("categories").select("*").eq("active", true).order("sort_order").then(({ data }) => setCats(data || []));
   }, []);
   return (
     <Layout>
@@ -38,6 +44,8 @@ export default function CategoriesPage() {
       </section>
 
       <div className="container mx-auto py-10 max-w-5xl px-4">
+        {request.loading && <p role="status">Betöltés…</p>}
+        {request.failed && <ListLoadError message="A kategóriákat most nem sikerült betölteni." onRetry={request.retry} />}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {cats.map((c) => {
             const description = categoryIntro({ name: c.name, slug: c.slug, description: sanitizeHungarianPublicText(c.description) });

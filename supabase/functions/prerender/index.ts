@@ -21,6 +21,7 @@ import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.
 import { formatEpisodeSearchIntentSeo } from "../_shared/episode-search-intent-seo.ts";
 import { getReviewedPersonProfile } from "../_shared/reviewed-person-profiles.ts";
 import { formatPersonPage, personEpisodeRoleLabel, personRelatedListHeading } from "../_shared/person-page-copy.ts";
+import { categoryLabel } from "../_shared/category-labels.ts";
 import { categoryHeading, categoryIntro, categoryMetaDescription, categoryTitle } from "../_shared/category-copy.ts";
 import { CATEGORY_HUB_INTRO, DISCOVERY_LINKS, HOME_DESCRIPTION, HOME_INTRO, discoveryCategories } from "../_shared/discovery-navigation.ts";
 import { hetiLookupWindow, hetiSlug, isLiveHetiPost, isoWeek, parseHetiSlug, resolveHetiSlug } from "../_shared/heti-editorial.ts";
@@ -560,8 +561,8 @@ async function buildSearch(supabase: ReturnType<typeof createClient>, rawQ: stri
   const body = shell({
     title: `„${q}” — magyar podcast epizódok | Podiverzum`,
     description: truncate(eps.length
-      ? `${eps.length} magyar podcast epizód a(z) „${q}” keresésre, műsorokkal és rövid leírásokkal.`
-      : `Nincs magyar podcast találat a(z) „${q}” keresésre.`, 160),
+      ? `„${q}” – ${eps.length} magyar podcastepizód műsorcímmel és rövid leírással.`
+      : `„${q}” – nem találtunk magyar podcastepizódot.`, 160),
     canonical,
     jsonLd: eps.length ? [itemList] : [],
     noindex: true,
@@ -962,7 +963,7 @@ async function buildPodcast(
       jsonLd: [series, itemList, breadcrumb],
       preserveTitle: Boolean(reviewedIntent || activeTrial),
       bodyHtml: `<article>
-<header><h1>${esc(pod.display_title || pod.title)}${alreadyHasPodcast ? "" : " podcast"}</h1>${pod.category ? `<p><em>${esc(pod.category)}</em></p>` : ""}${publisherOrg ? `<p>Kiadó: <a href="${SITE}/ceg/${esc(publisherOrg.slug)}">${esc(publisherOrg.name)}</a></p>` : ""}${sourceReviewedHeader}</header>
+<header><h1>${esc(pod.display_title || pod.title)}${alreadyHasPodcast ? "" : " podcast"}</h1>${pod.category ? `<p><em>${esc(categoryLabel(pod.category) ?? "")}</em></p>` : ""}${publisherOrg ? `<p>Kiadó: <a href="${SITE}/ceg/${esc(publisherOrg.slug)}">${esc(publisherOrg.name)}</a></p>` : ""}${sourceReviewedHeader}</header>
 ${latestHighlightHtml}
 ${longDesc ? `<section><h2>A műsorról</h2><p>${esc(longDesc)}</p></section>` : ""}
 <section><h2>Epizódok</h2><ul>${epHtml}</ul></section>
@@ -2291,7 +2292,7 @@ async function buildHub(supabase: ReturnType<typeof createClient>, kind: HubKind
     const listHtml = rows.map((p) => {
       const u = `${SITE}/podcast/${p.slug}`;
       const s = truncate(stripHtml(p.summary || p.description), 200);
-      return `<li><a href="${esc(u)}"><strong>${esc(p.display_title || p.title)}</strong></a>${p.category ? ` <em>· ${esc(p.category)}</em>` : ""}${s ? `<p>${esc(s)}</p>` : ""}</li>`;
+      return `<li><a href="${esc(u)}"><strong>${esc(p.display_title || p.title)}</strong></a>${p.category ? ` <em>· ${esc(categoryLabel(p.category) ?? "")}</em>` : ""}${s ? `<p>${esc(s)}</p>` : ""}</li>`;
     }).join("");
     const itemList = {
       "@context": "https://schema.org",
@@ -3167,7 +3168,7 @@ async function buildToplistaHub(supabase: ReturnType<typeof createClient>) {
       ? (p.sources as Array<{ source: string; rank: number }>)
           .map((s) => `${s.source} #${s.rank}`).join(", ")
       : "";
-    return `<li><a href="${esc(u)}"><strong>${i + 1}. ${esc(p.display_title || p.title)}</strong></a>${p.category ? ` <em>· ${esc(p.category)}</em>` : ""}${sources ? `<p>Platform-helyezések: ${esc(sources)}</p>` : ""}</li>`;
+    return `<li><a href="${esc(u)}"><strong>${i + 1}. ${esc(p.display_title || p.title)}</strong></a>${p.category ? ` <em>· ${esc(categoryLabel(p.category) ?? "")}</em>` : ""}${sources ? `<p>Platform-helyezések: ${esc(sources)}</p>` : ""}</li>`;
   }).join("");
 
   const itemList = {

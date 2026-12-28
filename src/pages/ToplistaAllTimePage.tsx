@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import ListLoadError from "@/components/ListLoadError";
+import { useCatalogRequest } from "@/hooks/useCatalogRequest";
+import { useCallback, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
@@ -55,9 +57,6 @@ function rowImageSrcSet(r: Row, size: "podium" | "list"): string | undefined {
 export default function ToplistaAllTimePage() {
   const [params, setParams] = useSearchParams();
   const mode: Mode = params.get("mode") === "per-podcast" ? "per-podcast" : "all";
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
-
   useEffect(() => {
     const canonical = "https://podiverzum.hu/toplista/all-time";
     setSeo({
@@ -83,25 +82,17 @@ export default function ToplistaAllTimePage() {
     });
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    (async () => {
-      const { data, error } = await supabase.rpc("top_episodes_all_time", {
-        p_limit: PAGE_SIZE,
-        p_offset: 0,
-        p_podcast_slug: null,
-        p_one_per_podcast: mode === "per-podcast",
-      });
-      if (cancelled) return;
-      if (error) console.error("top_episodes_all_time", error);
-      setRows(((data as any[]) || []) as Row[]);
-      setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [mode]);
+  const request = useCatalogRequest(useCallback(async () => {
+    const { data, error } = await supabase.rpc("top_episodes_all_time", {
+      p_limit: PAGE_SIZE,
+      p_offset: 0,
+      p_podcast_slug: null,
+      p_one_per_podcast: mode === "per-podcast",
+    });
+    if (error) throw error;
+    return (data || []) as Row[];
+  }, [mode]));
+  const rows = request.data ?? [];
 
   const setMode = (m: Mode) => {
     const next = new URLSearchParams(params);
@@ -151,12 +142,14 @@ export default function ToplistaAllTimePage() {
           </div>
         </header>
 
-        {loading ? (
+        {request.loading ? (
           <div className="space-y-2">
             {Array.from({ length: 10 }).map((_, i) => (
               <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />
             ))}
           </div>
+        ) : request.failed ? (
+          <ListLoadError message="A listát most nem sikerült betölteni." onRetry={request.retry} />
         ) : rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">Még nincs adat.</p>
         ) : (

@@ -77,8 +77,8 @@ describe("page consistency static guards", () => {
     const peopleHub = read("src/pages/PeopleHubPage.tsx");
 
     expect(peopleHub).toContain("function isSafePeopleHubPerson");
-    expect(peopleHub).toContain("setTop(rows.filter(isSafePeopleHubPerson))");
-    expect(peopleHub).toContain("setList(rows.filter(isSafePeopleHubPerson))");
+    expect(peopleHub).toContain("const top = (featured.data?.rows ?? []).filter(isSafePeopleHubPerson)");
+    expect(peopleHub).toContain("const list = (request.data?.rows ?? []).filter(isSafePeopleHubPerson)");
     expect(peopleHub).toContain("setTopicFigures(((data || []) as any[]).filter(isSafePeopleHubPerson))");
     expect(peopleHub).toContain(".eq(\"is_indexable\", true)");
     expect(peopleHub).toContain("p.identity_ambiguous && !p.manual_approved && !trustedWiki");
@@ -387,6 +387,8 @@ describe("page consistency static guards", () => {
   it("keeps category links on the Hungarian canonical route", () => {
     const app = read("src/App.tsx");
     const labels = read("src/lib/categoryLabels.ts");
+    const taxonomy = read("supabase/functions/_shared/category-labels.ts");
+    expect(labels).toContain("_shared/category-labels");
     const categories = read("src/pages/CategoriesPage.tsx");
     const search = read("src/pages/SearchPage.tsx");
     const home = read("src/pages/Index.tsx");
@@ -401,12 +403,12 @@ describe("page consistency static guards", () => {
       expect(source).toContain("/kategoria/");
       expect(source).not.toContain("/category/${");
     }
-    expect(labels).toContain("Hírek és politika");
-    expect(labels).toContain("Vallás és spiritualitás");
-    expect(labels).toContain("Kultúra és társadalom");
-    expect(labels).toContain("Bűnügyek és rejtélyek");
-    expect(labels).toContain("Technológia");
-    expect(labels).not.toContain('{ label: "Tech"');
+    expect(taxonomy).toContain("Hírek és politika");
+    expect(taxonomy).toContain("Vallás és spiritualitás");
+    expect(taxonomy).toContain("Kultúra és társadalom");
+    expect(taxonomy).toContain("Bűnügyek és rejtélyek");
+    expect(taxonomy).toContain("Technológia");
+    expect(taxonomy).not.toContain('{ label: "Tech"');
     expect(app).toContain('<Route path="/categories" element={<Navigate to="/kategoriak" replace />} />');
     expect(app).toContain('<Route path="/category/:slug" element={<RedirectWithSlug to="/kategoria" />} />');
     expect(app).not.toContain('<Route path="/category/:slug" element={<CategoryDetail />} />');

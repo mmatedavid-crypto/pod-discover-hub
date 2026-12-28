@@ -68,6 +68,7 @@ export function setSeo(opts: SeoOpts) {
     Object.entries(attrs).forEach(([k, v]) => el!.setAttribute(k, v));
   };
 
+  upsertMeta('meta[name="citation_title"]', { name: "citation_title", content: finalTitle });
   if (opts.description) {
     const desc = opts.description.slice(0, 160);
     upsertMeta('meta[name="description"]', { name: "description", content: desc });

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import ListLoadError from "@/components/ListLoadError";
+import { useCatalogRequest } from "@/hooks/useCatalogRequest";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { setSeo } from "@/lib/seo";
@@ -21,20 +23,14 @@ async function fetchParties(search: string | null, limit: number, offset: number
     .order("gated_episode_count", { ascending: false })
     .range(offset, offset + limit - 1);
   const { data, error, count } = await q;
-  if (error) {
-    console.error("parties fetch error", error);
-    return { rows: [] as OrgCardData[], total: 0 };
-  }
+  if (error) throw error;
   return { rows: (data || []) as any as OrgCardData[], total: count || 0 };
 }
 
 export default function PartiesHubPage() {
-  const [list, setList] = useState<OrgCardData[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setSeo({
@@ -51,16 +47,11 @@ export default function PartiesHubPage() {
 
   useEffect(() => setPage(0), [debouncedQ]);
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      const search = debouncedQ.length >= 2 ? debouncedQ : null;
-      const { rows, total } = await fetchParties(search, PAGE_SIZE, page * PAGE_SIZE);
-      setList(rows);
-      setTotal(total);
-      setLoading(false);
-    })();
-  }, [debouncedQ, page]);
+  const request = useCatalogRequest(useCallback(() => {
+    const search = debouncedQ.length >= 2 ? debouncedQ : null;
+    return fetchParties(search, PAGE_SIZE, page * PAGE_SIZE);
+  }, [debouncedQ, page]));
+  const { rows: list = [], total = 0 } = request.data ?? {};
 
   const totalPages = useMemo(() => Math.ceil(total / PAGE_SIZE), [total]);
   const isSearching = debouncedQ.length >= 2;
@@ -105,8 +96,10 @@ export default function PartiesHubPage() {
           </div>
         </div>
 
-        {loading ? (
+        {request.loading ? (
           <div className="text-muted-foreground text-sm">Betöltés…</div>
+        ) : request.failed ? (
+          <ListLoadError message="A listát most nem sikerült betölteni." onRetry={request.retry} />
         ) : list.length === 0 ? (
           isSearching ? (
             <div className="text-muted-foreground text-sm">Nincs találat.</div>

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import ListLoadError from "@/components/ListLoadError";
+import { useCatalogRequest } from "@/hooks/useCatalogRequest";
+import { useCallback, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,7 +39,7 @@ const META: Record<Kind, { title: string; h1: string; intro: string; basePath: s
 
 async function fetchAll(kind: Kind): Promise<Item[]> {
   if (kind === "szemelyek") {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("people")
       .select("slug, name, gated_episode_count")
       .eq("is_public", true)
@@ -45,36 +47,40 @@ async function fetchAll(kind: Kind): Promise<Item[]> {
       .gt("gated_episode_count", 0)
       .order("name", { ascending: true })
       .limit(5000);
+    if (error) throw error;
     return (data || []).map((d: any) => ({ slug: d.slug, name: d.name, count: d.gated_episode_count }));
   }
   if (kind === "cegek") {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("organizations")
       .select("slug, name, gated_episode_count")
       .eq("is_indexable", true)
       .gt("gated_episode_count", 0)
       .order("name", { ascending: true })
       .limit(5000);
+    if (error) throw error;
     return (data || []).map((d: any) => ({ slug: d.slug, name: d.name, count: d.gated_episode_count }));
   }
   if (kind === "temak") {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("topics")
       .select("slug, name, episode_count")
       .eq("is_public", true)
       .eq("is_indexable", true)
       .order("name", { ascending: true })
       .limit(2000);
+    if (error) throw error;
     return (data || []).map((d: any) => ({ slug: d.slug, name: d.name, count: d.episode_count }));
   }
   // podcastok
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("podcasts")
     .select("slug, title, display_title")
     .eq("language_decision", "accept_hungarian")
     .eq("rss_status", "active")
     .order("title", { ascending: true })
     .limit(3000);
+  if (error) throw error;
   return (data || []).map((d: any) => ({ slug: d.slug, name: d.display_title || d.title }));
 }
 
@@ -87,17 +93,12 @@ function firstLetter(name: string): string {
 
 export default function IndexAZPage({ kind }: { kind: Kind }) {
   const meta = META[kind];
-  const [items, setItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(true);
+  const request = useCatalogRequest(useCallback(() => fetchAll(kind), [kind]));
+  const items = request.data ?? [];
 
   useEffect(() => {
     setSeo({ title: meta.title, description: meta.intro });
-    setLoading(true);
-    fetchAll(kind).then((rows) => {
-      setItems(rows);
-      setLoading(false);
-    });
-  }, [kind]);
+  }, [meta]);
 
   const groups = useMemo(() => {
     const g: Record<string, Item[]> = {};
@@ -117,7 +118,7 @@ export default function IndexAZPage({ kind }: { kind: Kind }) {
           <div className="text-[10px] uppercase tracking-[0.22em] text-primary">A–Z</div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight mt-2">{meta.h1}</h1>
           <p className="text-foreground/80 mt-4 max-w-2xl">{meta.intro}</p>
-          {!loading && (
+          {request.data && (
             <div className="mt-6 flex flex-wrap gap-1.5 text-sm">
               {letters.map((l) => (
                 <a key={l} href={`#l-${l}`} className="px-2.5 py-1 rounded-md bg-secondary hover:bg-accent">{l}</a>
@@ -128,8 +129,10 @@ export default function IndexAZPage({ kind }: { kind: Kind }) {
       </section>
 
       <div className="container mx-auto py-10 max-w-5xl px-4 space-y-10">
-        {loading ? (
+        {request.loading ? (
           <div className="text-muted-foreground text-sm">Betöltés…</div>
+        ) : request.failed ? (
+          <ListLoadError message="A listát most nem sikerült betölteni." onRetry={request.retry} />
         ) : letters.length === 0 ? (
           <div className="text-muted-foreground text-sm">Nincs még tartalom.</div>
         ) : (

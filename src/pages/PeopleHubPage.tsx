@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import ListLoadError from "@/components/ListLoadError";
+import { useCatalogRequest } from "@/hooks/useCatalogRequest";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { setSeo } from "@/lib/seo";
@@ -38,10 +40,7 @@ async function fetchPeople(limit: number, offset: number, search: string | null)
     p_offset: offset,
     p_search: search,
   });
-  if (error) {
-    console.error("list_people_hub error", error);
-    return { rows: [] as PersonRow[], total: 0 };
-  }
+  if (error) throw error;
   const rows = (data || []) as unknown as PersonRow[];
   const total = rows[0]?.total_count ? Number(rows[0].total_count) : 0;
   return { rows, total };
@@ -68,25 +67,17 @@ async function fetchPeopleAlpha(letter: string | null, limit: number, offset: nu
     p_limit: limit,
     p_offset: offset,
   });
-  if (error) {
-    console.error("list_people_alpha error", error);
-    return { rows: [] as PersonRow[], total: 0 };
-  }
+  if (error) throw error;
   const rows = (data || []) as unknown as PersonRow[];
   const total = rows[0]?.total_count ? Number(rows[0].total_count) : 0;
   return { rows, total };
 }
 
 export default function PeopleHubPage() {
-  const [top, setTop] = useState<PersonRow[]>([]);
   const [topicFigures, setTopicFigures] = useState<any[]>([]);
-  const [list, setList] = useState<PersonRow[]>([]);
-  const [totalAll, setTotalAll] = useState(0);
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [loadingTop, setLoadingTop] = useState(true);
-  const [loadingList, setLoadingList] = useState(true);
   const [sortMode, setSortMode] = useState<SortMode>("relevance");
   const [letter, setLetter] = useState<string | null>(null);
   const [letterCounts, setLetterCounts] = useState<Record<string, number>>({});
@@ -97,27 +88,23 @@ export default function PeopleHubPage() {
     return () => clearTimeout(t);
   }, [q]);
 
-  // Top 60 — load once
+  const featured = useCatalogRequest(useCallback(() => fetchPeople(TOP_LIMIT, 0, null), []));
+  const top = (featured.data?.rows ?? []).filter(isSafePeopleHubPerson);
+
   useEffect(() => {
-    (async () => {
-      setLoadingTop(true);
-      const { rows } = await fetchPeople(TOP_LIMIT, 0, null);
-      setTop(rows.filter(isSafePeopleHubPerson));
-      setLoadingTop(false);
-      setSeo({
-        title: "Személyek magyar podcastokban — Podiverzum",
-        description:
-          "Politikusok, üzleti vezetők, alkotók és gondolkodók, akik magyar podcastokban szerepelnek vagy szóba kerülnek. Böngészd a top 60-at vagy az összes személyt.",
-        jsonLd: [
-          {
-            "@context": "https://schema.org",
-            "@type": "CollectionPage",
-            name: "Személyek magyar podcastokban",
-            url: typeof window !== "undefined" ? window.location.href.split("?")[0] : undefined,
-          },
-        ],
-      });
-    })();
+    setSeo({
+      title: "Személyek magyar podcastokban — Podiverzum",
+      description:
+        "Politikusok, üzleti vezetők, alkotók és gondolkodók, akik magyar podcastokban szerepelnek vagy szóba kerülnek. Böngészd a top 60-at vagy az összes személyt.",
+      jsonLd: [
+        {
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          name: "Személyek magyar podcastokban",
+          url: typeof window !== "undefined" ? window.location.href.split("?")[0] : undefined,
+        },
+      ],
+    });
   }, []);
 
   // International topic figures (Musk, Trump, …) — never participate, only discussed
@@ -155,27 +142,13 @@ export default function PeopleHubPage() {
     setPage(0);
   }, [debouncedQ, sortMode, letter]);
 
-  // Paginated/searchable "Összes" list
-  useEffect(() => {
-    (async () => {
-      setLoadingList(true);
-      const search = debouncedQ.length >= 2 ? debouncedQ : null;
-
-      if (sortMode === "alpha" && !search) {
-        const { rows, total } = await fetchPeopleAlpha(letter, PAGE_SIZE, page * PAGE_SIZE);
-        setList(rows.filter(isSafePeopleHubPerson));
-        setTotalAll(total);
-        setLoadingList(false);
-        return;
-      }
-
-      const offset = search ? page * PAGE_SIZE : page * PAGE_SIZE + (page === 0 ? TOP_LIMIT : TOP_LIMIT);
-      const { rows, total } = await fetchPeople(PAGE_SIZE, offset, search);
-      setList(rows.filter(isSafePeopleHubPerson));
-      setTotalAll(total);
-      setLoadingList(false);
-    })();
-  }, [page, debouncedQ, sortMode, letter]);
+  const request = useCatalogRequest(useCallback(() => {
+    const search = debouncedQ.length >= 2 ? debouncedQ : null;
+    if (sortMode === "alpha" && !search) return fetchPeopleAlpha(letter, PAGE_SIZE, page * PAGE_SIZE);
+    return fetchPeople(PAGE_SIZE, page * PAGE_SIZE + (search ? 0 : TOP_LIMIT), search);
+  }, [page, debouncedQ, sortMode, letter]));
+  const list = (request.data?.rows ?? []).filter(isSafePeopleHubPerson);
+  const totalAll = request.data?.total ?? 0;
 
   const isSearching = debouncedQ.length >= 2;
   const isAlpha = sortMode === "alpha" && !isSearching;
@@ -225,8 +198,10 @@ export default function PeopleHubPage() {
                 </div>
               )}
             </div>
-            {loadingTop ? (
+            {featured.loading ? (
               <div className="text-muted-foreground text-sm">Betöltés…</div>
+            ) : featured.failed ? (
+              <ListLoadError message="A személyeket most nem sikerült betölteni." onRetry={featured.retry} />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {top.map((p) => (
@@ -284,12 +259,12 @@ export default function PeopleHubPage() {
               <h2 className="text-xl sm:text-2xl font-semibold">
                 {isSearching ? "Találatok" : "Összes személy"}
               </h2>
-              {isSearching && (
+              {request.data && isSearching && (
                 <p className="text-xs text-muted-foreground mt-1">
                   „{debouncedQ}” keresésre {totalAll.toLocaleString("hu-HU")} találat.
                 </p>
               )}
-              {isAlpha && (
+              {request.data && isAlpha && (
                 <p className="text-xs text-muted-foreground mt-1">
                   {letter
                     ? `${totalAll.toLocaleString("hu-HU")} személy „${letter}” betűvel`
@@ -362,8 +337,10 @@ export default function PeopleHubPage() {
             </div>
           )}
 
-          {loadingList ? (
+          {request.loading ? (
             <div className="text-muted-foreground text-sm">Betöltés…</div>
+          ) : request.failed ? (
+            <ListLoadError message="A listát most nem sikerült betölteni." onRetry={request.retry} />
           ) : list.length === 0 ? (
             <div className="text-muted-foreground text-sm">
               {isSearching ? "Nincs találat." : isAlpha && letter ? `Nincs „${letter}” kezdőbetűs személy.` : "Nincs több személy."}

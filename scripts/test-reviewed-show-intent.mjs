@@ -203,10 +203,12 @@ const samples=[
   }
 ];
 const episodeRows=(slug)=>samples.filter(e=>e.slug===slug).map(e=>({...e,slug:e.episode_slug,people:[],companies:[],topics:[]}));
+const { categoryLabel } = mod("supabase/functions/_shared/category-labels.ts");
 const esc=s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 function actualEntry(name,next,env) {
  const begin=pre.indexOf("async function "+name+"("), end=pre.indexOf(next,begin);
  assert.ok(begin>=0&&end>begin);
+ env = { ...env, categoryLabel };
  const keys=Object.keys(env);
  return new Function(...keys,transpile(pre.slice(begin,end))+"\nreturn "+name)(...keys.map(k=>env[k]));
 }
@@ -240,7 +242,9 @@ test("actual crawler buildPodcast invokes same strict overlay and links source +
    shell:x=>JSON.stringify(x),baseHeaders:{}
  });
  for(const r of fixtures){
-   const data=await (await entry(mockDB(r,episodeRows(r.slug)),r.slug)).json();
+   const data=await (await entry(mockDB({...r,category:"Society & Culture"},episodeRows(r.slug)),r.slug)).json();
+   assert.match(data.bodyHtml,/Kultúra és társadalom/);
+   assert.doesNotMatch(data.bodyHtml,/Society &amp; Culture/);
    const v=show.reviewedShowIntent(r,episodeRows(r.slug),NOW);
    assert.equal(data.title,v.title);assert.equal(data.description,v.description);assert.equal(data.preserveTitle,true);
    assert.ok(data.bodyHtml.includes(esc(v.intro)));assert.ok(data.bodyHtml.includes(v.latest.href));assert.ok(data.bodyHtml.includes(v.sourceUrl));assert.equal(data.jsonLd[0].description,v.description);
@@ -249,10 +253,12 @@ test("actual crawler buildPodcast invokes same strict overlay and links source +
  }
 });
 test("actual crawler buildToplistaHub keeps ranked order and uses truthful shared data",async()=>{
- const rows=[{slug:"one",title:"One",snapshot_at:"2026-12-26T05:00:00Z",sources:[{source:"apple",rank:2}]},{slug:"two",title:"Two",snapshot_at:"2026-12-27T05:00:07Z",sources:[{source:"spotify",rank:1}]}];
+ const rows=[{slug:"one",title:"One",category:"News & Politics",snapshot_at:"2026-12-26T05:00:00Z",sources:[{source:"apple",rank:2}]},{slug:"two",title:"Two",snapshot_at:"2026-12-27T05:00:07Z",sources:[{source:"spotify",rank:1}]}];
  const entry=actualEntry("buildToplistaHub","// ---------- router ----------",{...top,SITE:"https://podiverzum.hu",esc,shell:x=>JSON.stringify(x),baseHeaders:{}});
  let args;
  const data=await (await entry({rpc:async(...a)=>{args=a;return {data:rows}}})).json();
+ assert.match(data.bodyHtml,/Hírek és politika/);
+ assert.doesNotMatch(data.bodyHtml,/News &amp; Politics/);
  assert.deepEqual(args,["get_trending_podcasts",{p_limit:50}]);assert.equal(data.title,top.TOPLISTA_TITLE);assert.equal(data.description,top.TOPLISTA_DESCRIPTION);
  assert.match(data.bodyHtml,/Spotify és a YouTube adatai nem hivatalos/); assert.match(data.bodyHtml,/Legutóbbi bevont mérés/);assert.match(data.bodyHtml,/2026-12-27T05:00:07.000Z/);
  assert.ok(data.bodyHtml.indexOf("1. One")<data.bodyHtml.indexOf("2. Two"));

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCatalogRequest } from "@/hooks/useCatalogRequest";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import ListLoadError from "@/components/ListLoadError";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { PodcastCover } from "@/components/PodcastCover";
@@ -20,13 +22,17 @@ type Row = {
   snapshot_at: string;
 };
 
+function chartSources(input: unknown): Row["sources"] {
+  if (!Array.isArray(input)) return [];
+  return input.filter((value) => value && ["apple", "spotify", "youtube"].includes(value.source)
+    && Number.isFinite(value.rank));
+}
+
 const ICON: Record<string, any> = { apple: Apple, spotify: Music, youtube: Youtube };
 const LABEL: Record<string, string> = { apple: "Apple", spotify: "Spotify", youtube: "YouTube" };
 type Filter = "all" | "all3" | "apple" | "spotify" | "youtube";
 
 export default function ToplistaPage() {
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>("all");
 
   useEffect(() => {
@@ -54,13 +60,12 @@ export default function ToplistaPage() {
     });
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.rpc("get_trending_podcasts", { p_limit: 50 });
-      setRows(((data as any[]) || []) as Row[]);
-      setLoading(false);
-    })();
-  }, []);
+  const request = useCatalogRequest(useCallback(async () => {
+    const { data, error } = await supabase.rpc("get_trending_podcasts", { p_limit: 50 });
+    if (error) throw error;
+    return (data || []).map((row): Row => ({ ...row, sources: chartSources(row.sources) }));
+  }, []));
+  const rows = request.data ?? [];
 
   const filtered = useMemo(() => {
     if (filter === "all") return rows;
@@ -123,8 +128,10 @@ export default function ToplistaPage() {
           ))}
         </div>
 
-        {loading ? (
+        {request.loading ? (
           <div className="text-muted-foreground text-sm">Töltés…</div>
+        ) : request.failed ? (
+          <ListLoadError message="A toplistát most nem sikerült betölteni." onRetry={request.retry} />
         ) : filtered.length === 0 ? (
           <div className="text-muted-foreground text-sm">Nincs találat ehhez a szűrőhöz.</div>
         ) : (

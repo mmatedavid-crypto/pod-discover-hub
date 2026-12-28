@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import ListLoadError from "@/components/ListLoadError";
+import { useCatalogRequest } from "@/hooks/useCatalogRequest";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { setSeo } from "@/lib/seo";
@@ -29,23 +31,15 @@ async function fetchOrgs(types: string[], search: string | null, limit: number, 
   if (search && search.length >= 2) q = q.ilike("name", `%${search}%`);
   q = q.order("gated_episode_count", { ascending: false }).range(offset, offset + limit - 1);
   const { data, error, count } = await q;
-  if (error) {
-    console.error("organizations fetch error", error);
-    return { rows: [] as OrgCardData[], total: 0 };
-  }
+  if (error) throw error;
   return { rows: (data || []) as any as OrgCardData[], total: count || 0 };
 }
 
 export default function CompaniesHubPage() {
   const [tab, setTab] = useState<TabKey>("all");
-  const [top, setTop] = useState<OrgCardData[]>([]);
-  const [list, setList] = useState<OrgCardData[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [loadingTop, setLoadingTop] = useState(true);
-  const [loadingList, setLoadingList] = useState(true);
 
   useEffect(() => {
     setSeo({
@@ -66,28 +60,15 @@ export default function CompaniesHubPage() {
 
   const currentTypes = useMemo(() => TABS.find((t) => t.key === tab)!.types, [tab]);
 
-  // Top
-  useEffect(() => {
-    (async () => {
-      setLoadingTop(true);
-      const { rows } = await fetchOrgs(currentTypes, null, TOP_LIMIT, 0);
-      setTop(rows);
-      setLoadingTop(false);
-    })();
-  }, [currentTypes]);
-
-  // List
-  useEffect(() => {
-    (async () => {
-      setLoadingList(true);
-      const search = debouncedQ.length >= 2 ? debouncedQ : null;
-      const offset = search ? page * PAGE_SIZE : page * PAGE_SIZE + TOP_LIMIT;
-      const { rows, total } = await fetchOrgs(currentTypes, search, PAGE_SIZE, offset);
-      setList(rows);
-      setTotal(total);
-      setLoadingList(false);
-    })();
-  }, [currentTypes, debouncedQ, page]);
+  const featured = useCatalogRequest(useCallback(
+    () => fetchOrgs(currentTypes, null, TOP_LIMIT, 0), [currentTypes],
+  ));
+  const top = featured.data?.rows ?? [];
+  const request = useCatalogRequest(useCallback(() => {
+    const search = debouncedQ.length >= 2 ? debouncedQ : null;
+    return fetchOrgs(currentTypes, search, PAGE_SIZE, page * PAGE_SIZE + (search ? 0 : TOP_LIMIT));
+  }, [currentTypes, debouncedQ, page]));
+  const { rows: list = [], total = 0 } = request.data ?? {};
 
   const isSearching = debouncedQ.length >= 2;
   const totalPages = useMemo(() => {
@@ -154,8 +135,10 @@ export default function CompaniesHubPage() {
                 </div>
               )}
             </div>
-            {loadingTop ? (
+            {featured.loading ? (
               <div className="text-muted-foreground text-sm">Betöltés…</div>
+            ) : featured.failed ? (
+              <ListLoadError message="A listát most nem sikerült betölteni." onRetry={featured.retry} />
             ) : top.length === 0 ? (
               <EmptyState />
             ) : (
@@ -173,14 +156,16 @@ export default function CompaniesHubPage() {
             <h2 className="text-xl sm:text-2xl font-semibold">
               {isSearching ? "Találatok" : "Összes szervezet"}
             </h2>
-            {isSearching && (
+            {request.data && isSearching && (
               <p className="text-xs text-muted-foreground mt-1">
                 „{debouncedQ}” keresésre {total.toLocaleString("hu-HU")} találat.
               </p>
             )}
           </div>
-          {loadingList ? (
+          {request.loading ? (
             <div className="text-muted-foreground text-sm">Betöltés…</div>
+          ) : request.failed ? (
+            <ListLoadError message="A listát most nem sikerült betölteni." onRetry={request.retry} />
           ) : list.length === 0 ? (
             isSearching ? <div className="text-muted-foreground text-sm">Nincs találat.</div> : <EmptyState />
           ) : (

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { setSeo } from "@/lib/seo";
 import Layout from "@/components/Layout";
 import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
@@ -13,10 +14,7 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    document.title = "Belépés — Podiverzum";
-    let robots = document.head.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
-    if (!robots) { robots = document.createElement("meta"); robots.name = "robots"; document.head.appendChild(robots); }
-    robots.content = "noindex, nofollow";
+    setSeo({ title: "Belépés — Podiverzum", description: "Belépés a Podiverzumba.", noindex: true });
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
         let target = redirectTo;

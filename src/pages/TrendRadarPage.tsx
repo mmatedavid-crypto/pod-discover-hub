@@ -1,3 +1,4 @@
+import { categoryLabel } from "@/lib/categoryLabels";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -207,7 +208,7 @@ export default function TrendRadarPage() {
             {rows.map((r: any) => (
               <article key={r.youtube_video_id} className="grid gap-2 rounded-xl border border-border/70 bg-card p-4 sm:grid-cols-[1fr_auto] sm:items-center">
                 <div className="min-w-0">
-                  <div className="text-xs text-muted-foreground">{r.podcast_title}{r.category ? ` · ${r.category}` : ""} · {fmtDay(r.youtube_published_at)}</div>
+                  <div className="text-xs text-muted-foreground">{r.podcast_title}{r.category ? ` · ${categoryLabel(r.category)}` : ""} · {fmtDay(r.youtube_published_at)}</div>
                   <Link to={`/podcast/${r.podcast_slug}/${r.episode_slug}`} className="mt-0.5 block truncate font-medium hover:underline">{r.episode_title}</Link>
                   <a href={`https://www.youtube.com/watch?v=${r.youtube_video_id}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
                     YouTube-videó <ExternalLink className="h-3 w-3" />

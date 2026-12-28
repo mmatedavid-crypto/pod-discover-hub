@@ -29,14 +29,19 @@ import { mapEpisodeCardRow } from "@/lib/episodeCards";
 
 export default function CategoryDetail() {
   const { slug } = useParams();
+  return <CategoryContent key={slug} slug={slug} />;
+}
+
+function CategoryContent({ slug }: { slug?: string }) {
   const [params, setParams] = useSearchParams();
   const queryParam = params.get("q") || "";
-  const scopeParam = (params.get("scope") as SearchScope) || "category";
+  const scopeParam: SearchScope = params.get("scope") === "all" ? "all" : "category";
 
   const [cat, setCat] = useState<any>(null);
   const [podcasts, setPodcasts] = useState<PodcastLite[]>([]);
   const [episodes, setEpisodes] = useState<EpisodeLite[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [relatedCategories, setRelatedCategories] = useState<DiscoveryCategory[]>([]);
   // Load failures (e.g. DB statement timeout) must never be rendered as an empty catalog.
@@ -47,7 +52,11 @@ export default function CategoryDetail() {
 
   // Search state
   const [q, setQ] = useState(queryParam);
-  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchRetry, setSearchRetry] = useState(0);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const searchKey = JSON.stringify([slug, queryParam, scopeParam]);
+  const [finishedSearch, setFinishedSearch] = useState("");
+  const searchLoading = finishedSearch !== searchKey;
   const [inCat, setInCat] = useState<EpisodeLite[]>([]);
   const [outside, setOutside] = useState<EpisodeLite[]>([]);
   const [allResults, setAllResults] = useState<EpisodeLite[]>([]);
@@ -65,11 +74,17 @@ export default function CategoryDetail() {
 
   useEffect(() => {
     if (!slug || redirectTo) return;
+    let cancelled = false;
+    setLoadFailed(false);
+    setEpisodes([]);
+    setTopics([]);
+    setPodcasts([]);
     (async () => {
       setLoading(true);
-      const { data: c } = await supabase.from("categories").select("*").eq("slug", slug).eq("active", true).maybeSingle();
+      const { data: c, error } = await supabase.from("categories").select("*").eq("slug", slug).eq("active", true).maybeSingle();
+      if (cancelled) return;
+      if (error) throw error;
       setCat(c);
-      setLoading(false);
       if (!c) return;
       const seoTitle = sanitizeHungarianPublicText(c.seo_title);
       const seoDescription = sanitizeHungarianPublicText(c.seo_description);
@@ -100,7 +115,7 @@ export default function CategoryDetail() {
       const taxKeys: string[] = Array.isArray((c as any).taxonomy_keys) && (c as any).taxonomy_keys.length
         ? (c as any).taxonomy_keys
         : [c.name];
-      const { data: ps } = await supabase
+      const { data: ps, error: podcastError } = await supabase
         .from("podcasts")
         .select("id,title,display_title,slug,summary,description,image_url,category,apple_url,spotify_url,youtube_url,website_url,featured,rss_status,podiverzum_rank,rank_label,shadow_rank_components,language,language_decision")
         .in("category", taxKeys)
@@ -108,6 +123,7 @@ export default function CategoryDetail() {
         .order("featured", { ascending: false })
         .order("podiverzum_rank", { ascending: false })
         .limit(80);
+      if (cancelled) return;
       const goodHealth = (p: any) => {
         const hs = (p.shadow_rank_components as any)?.health_state;
         return !hs || hs === "healthy" || hs === "recovered_rss_url";
@@ -129,6 +145,7 @@ export default function CategoryDetail() {
       const mid = visible.filter((p: any) => !p.featured && p.rank_label === "B" && (epCountMap[p.id] || 0) > 0);
       const low = visible.filter((p: any) => !p.featured && !["S", "A", "B"].includes(p.rank_label) && (epCountMap[p.id] || 0) > 0);
       const promotedPodcasts = (high.length >= 6 ? high : [...high, ...mid, ...low]).slice(0, 12);
+      if (cancelled) return;
       setPodcasts(promotedPodcasts);
 
       // Episode discovery must not be gated by the promoted-podcast tier.
@@ -156,12 +173,13 @@ export default function CategoryDetail() {
         supabase.rpc("category_episodes", { _slug: slug, _limit: 120 } as any),
 
       ]);
+      if (cancelled) return;
       // Only a total failure (nothing loaded at all) counts as an error state.
-      if (epsError && classifiedError) {
+      if ((epsError || podcastError) && classifiedError) {
         setEpisodesError(true);
         return;
       }
-      setEpisodesError(false);
+
       const rejected = new Set((overrides || []).filter((o: any) => o.status === "rejected").map((o: any) => o.episode_id));
       // Merge: prefer episode-level AI classification rows (precision-first),
       // then fall back to podcast-level category episodes for shows without
@@ -193,34 +211,48 @@ export default function CategoryDetail() {
         return out;
       };
       const sorted = capPerPodcast(byDate, 2, 25);
+      setEpisodesError(!sorted.length && Boolean(epsError || podcastError || classifiedError));
       setEpisodes(sorted as any);
       const t = new Map<string, number>();
       (sorted || []).forEach((e: any) => (e.topics || []).forEach((x: string) => t.set(x, (t.get(x) || 0) + 1)));
       setTopics([...t.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k]) => k));
-    })();
-  }, [slug, reloadKey]);
+    })().catch(() => {
+      if (!cancelled) setLoadFailed(true);
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [slug, reloadKey, redirectTo]);
 
   // Run query-time search when there is a query.
   useEffect(() => {
-    if (!cat || !queryParam) {
+    if (!cat || cat.slug !== slug || !queryParam) {
+      setFinishedSearch("");
       setInCat([]); setOutside([]); setAllResults([]); setSemanticUsed(false); setSuggestion(null);
       return;
     }
-    setSearchLoading(true);
+    let cancelled = false;
+    setSearchFailed(false);
+    setFinishedSearch("");
     (async () => {
       const categoryKeys: string[] = Array.isArray(cat.taxonomy_keys) && cat.taxonomy_keys.length
         ? cat.taxonomy_keys
         : [cat.name];
       const r = await searchEpisodes({ rawQuery: queryParam, scope: scopeParam, categoryName: cat.name, categoryKeys, limit: 60 });
+      if (cancelled) return;
       setSemanticUsed(r.semanticUsed);
       setSuggestion(r.suggestion);
       const decorate = (arr: any[]) => arr.map((x) => ({ ...x.e, matchBadge: MATCH_LABEL[x.matchType] || "találat" })) as EpisodeLite[];
       setInCat(decorate(r.inCategory));
       setOutside(decorate(r.outsideCategory));
       setAllResults(decorate(r.all));
-      setSearchLoading(false);
-    })();
-  }, [cat, queryParam, scopeParam]);
+    })().catch(() => {
+      if (!cancelled) setSearchFailed(true);
+    }).finally(() => {
+      if (!cancelled) setFinishedSearch(searchKey);
+    });
+    return () => { cancelled = true; };
+  }, [cat, slug, queryParam, scopeParam, searchKey, searchRetry]);
 
   const flatTerms = useMemo(() => queryParam.trim().split(/\s+/).filter((t) => t.length >= 2), [queryParam]);
 
@@ -240,6 +272,7 @@ export default function CategoryDetail() {
 
   if (redirectTo) return <Navigate to={`/kategoria/${redirectTo}`} replace />;
   if (loading) return <Layout><div className="container mx-auto py-20 text-muted-foreground">Betöltés…</div></Layout>;
+  if (loadFailed) return <Layout><ListLoadError message="A kategóriát most nem sikerült betölteni." onRetry={() => setReloadKey((k) => k + 1)} /></Layout>;
   if (!cat) return <NotFoundState title="Nincs ilyen kategória" message="Ez a kategória nem létezik vagy eltávolították." />;
 
   return (
@@ -289,9 +322,9 @@ export default function CategoryDetail() {
 
         {queryParam ? (
           <div className="mt-8 space-y-10">
-            {searchLoading && <div className="text-sm text-muted-foreground">Keresés…</div>}
-
-            {scopeParam === "category" && (
+            {searchLoading ? <div role="status" className="text-sm text-muted-foreground">Keresés…</div>
+              : searchFailed ? <ListLoadError message="A keresés most nem sikerült." onRetry={() => setSearchRetry((k) => k + 1)} />
+              : scopeParam === "category" ? (
               <>
                 <section>
                   <h2 className="font-semibold mb-3 flex items-center gap-2 flex-wrap">
@@ -327,9 +360,7 @@ export default function CategoryDetail() {
                   </section>
                 )}
               </>
-            )}
-
-            {scopeParam === "all" && (
+            ) : (
               <section>
                 <h2 className="font-semibold mb-3 flex items-center gap-2 flex-wrap">
                   Találatok ({allResults.length})

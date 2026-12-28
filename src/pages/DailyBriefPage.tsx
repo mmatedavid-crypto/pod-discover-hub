@@ -1,3 +1,4 @@
+import { categoryLabel } from "@/lib/categoryLabels";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -284,7 +285,7 @@ export default function DailyBriefPage() {
           <section key={cat} className={idx % 2 === 1 ? "rounded-2xl bg-card/40 border border-border/60 p-5 sm:p-6" : ""}>
             <div className="flex items-end justify-between mb-3">
               <h2 className="text-xl font-semibold inline-flex items-center gap-2">
-                <Clock className="h-4 w-4 text-muted-foreground" /> {cat}
+                <Clock className="h-4 w-4 text-muted-foreground" /> {categoryLabel(cat)}
               </h2>
               <span className="text-xs text-muted-foreground">{list.length} epizód</span>
             </div>

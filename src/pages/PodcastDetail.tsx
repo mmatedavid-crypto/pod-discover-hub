@@ -174,6 +174,11 @@ async function fetchHosts(podcastId: string, manualNames: string[]): Promise<Hos
 
 export default function PodcastDetail() {
   const { podcastSlug } = useParams();
+  return <PodcastChannel key={podcastSlug} podcastSlug={podcastSlug} />;
+}
+
+function PodcastChannel({ podcastSlug }: { podcastSlug?: string }) {
+  const [loadFailed, setLoadFailed] = useState(false);
   const [aliasRedirectTo, setAliasRedirectTo] = useState<string | null>(null);
   const [p, setP] = useState<any>(null);
   const [eps, setEps] = useState<any[]>([]);
@@ -186,11 +191,12 @@ export default function PodcastDetail() {
   const [reloadKey, setReloadKey] = useState(0);
   // Channel-scoped episode search, shown right under the podcast header.
   const [episodeQuery, setEpisodeQuery] = useState("");
-  useEffect(() => { setEpisodeQuery(""); }, [podcastSlug]);
   const { play, toggle, currentEpisode, isPlaying } = useSmartPlayer();
 
   useEffect(() => {
     if (!podcastSlug) return;
+    let cancelled = false;
+    setLoadFailed(false);
     (async () => {
       setLoading(true);
       setAliasRedirectTo(null);
@@ -200,15 +206,18 @@ export default function PodcastDetail() {
         p_year: null,
         p_page: null,
       });
+      if (cancelled) return;
       const redir = Array.isArray(redirRows) ? redirRows[0] : redirRows;
       if (typeof redir?.redirect_path === "string" && redir.redirect_path && redir.redirect_path !== `/podcast/${podcastSlug}`) {
         setAliasRedirectTo(redir.redirect_path);
         setLoading(false);
         return;
       }
-      const { data } = await supabase.from("podcasts").select("*").eq("slug", podcastSlug).maybeSingle();
+      const { data, error } = await supabase.from("podcasts").select("*").eq("slug", podcastSlug).maybeSingle();
+      if (cancelled) return;
+      if (error) throw error;
       const isForeignRejected = (podcast: any) => ["reject_foreign", "confirmed_foreign", "reject_non_hungarian"].includes(String(podcast?.language_decision || ""));
-      if (data && isForeignRejected(data)) {
+      if (!data || isForeignRejected(data)) {
         setP(null);
         setEps([]);
         setArchiveYears([]);
@@ -216,9 +225,6 @@ export default function PodcastDetail() {
         setLoading(false);
         return;
       }
-      setP(data);
-      setPublisher(null);
-      setLoading(false);
       if (data) {
         const manualHostNames = (data.hosts || []) as string[];
         const [resolvedHosts, episodeResult, pub, archiveYearsRes] = await Promise.all([
@@ -230,6 +236,9 @@ export default function PodcastDetail() {
             p_min_episodes: ANNUAL_ARCHIVE_MIN_EPISODES,
           }),
         ]);
+        if (cancelled) return;
+        // Publish a single snapshot, never an active show with a provisional zero count.
+        setP(data);
         const allEps = episodeResult.rows;
         setHosts(resolvedHosts);
         setPublisher(pub);
@@ -317,12 +326,18 @@ export default function PodcastDetail() {
           ],
         });
       }
-    })();
+    })().catch(() => {
+      if (!cancelled) setLoadFailed(true);
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
   }, [podcastSlug, reloadKey]);
 
 
   if (aliasRedirectTo) return <Navigate to={aliasRedirectTo} replace />;
   if (loading) return <Layout><PodcastDetailSkeleton /></Layout>;
+  if (loadFailed) return <Layout><ListLoadError message="A műsort most nem sikerült betölteni." onRetry={() => setReloadKey((k) => k + 1)} /></Layout>;
   if (!p) return <NotFoundState title="Nincs ilyen podcast" message="A keresett podcast nem létezik, vagy már nem elérhető." />;
 
   const healthState = (p.shadow_rank_components as any)?.health_state;
@@ -410,7 +425,7 @@ export default function PodcastDetail() {
                     {displayCategory}
                   </Link>
                 )}
-                {reviewedIntent?.olderCollection ? (
+                {epsError ? null : reviewedIntent?.olderCollection ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-3 py-1 text-[11px] font-medium text-muted-foreground">Korábbi adások</span>
                 ) : isHealthy ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-green-500/25 bg-green-500/10 px-2.5 py-1 text-[11px] font-medium text-green-500">
@@ -459,11 +474,11 @@ export default function PodcastDetail() {
                 </div>
               )}
 
-              <div className="mt-5 grid grid-cols-3 gap-2 text-left sm:max-w-xl">
+              {!epsError && <div className="mt-5 grid grid-cols-3 gap-2 text-left sm:max-w-xl">
                 <PodcastStat icon={<Library className="h-4 w-4" />} label="epizód" value={eps.length.toLocaleString("hu-HU")} />
                 <PodcastStat icon={<CalendarDays className="h-4 w-4" />} label="legfrissebb" value={latestPublished || "nincs adat"} />
                 <PodcastStat icon={<Headphones className="h-4 w-4" />} label="állapot" value={reviewedIntent?.olderCollection ? "archívum" : isHealthy ? "aktív" : "ellenőrzés"} />
-              </div>
+              </div>}
 
               {hosts.length > 0 && (
                 <div className="mt-5 max-w-2xl">
@@ -540,7 +555,7 @@ export default function PodcastDetail() {
           </div>
           {lastFresh && (
             <p className="mt-4 text-center text-xs text-muted-foreground sm:pl-[204px] sm:text-left lg:pl-[234px]" title={new Date(p.last_fetched_at).toLocaleString()}>
-              Utolsó frissítés: {lastFresh}
+              A forrás legutóbbi ellenőrzése: {lastFresh}
             </p>
           )}
         </section>
@@ -731,8 +746,8 @@ function EpisodeListWithSearch({ eps, podcast, q, archiveYears }: { eps: any[]; 
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           {needle
-            ? `Csak a „${podcastTitle}” epizódjai között.`
-            : "Böngészd a műsor friss és régebbi adásait, vagy keress fent kifejezetten ebben a csatornában."}
+            ? <>Csak a „{podcastTitle}” epizódjai között keres.</>
+            : "Böngészd a műsor friss és régebbi adásait, vagy keress kifejezetten ebben a csatornában."}
         </p>
       </div>
 
