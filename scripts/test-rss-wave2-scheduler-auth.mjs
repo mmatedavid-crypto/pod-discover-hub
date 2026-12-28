@@ -8,7 +8,7 @@ const handlerStart=file.indexOf("async function handleWave2Action(",listStart);
 const serveStart=file.indexOf("Deno.serve(async (req) => {",handlerStart);
 assert(listStart>=0&&handlerStart>listStart&&serveStart>handlerStart);
 const json=(value,status=200)=>Response.json(value,{status});
-const actionNames=["rss_wave2_status","rss_wave2_provider_preflight","rss_wave2_submit","rss_wave2_poll"];
+const actionNames=["rss_wave2_status","rss_wave2_provider_preflight","rss_wave2_submit","rss_wave2_poll","rss_wave2_error_diagnostics"];
 test("actual request-entry route requires verified scheduler provenance, explicit POST trigger and exact action",async()=>{
  const end=file.indexOf("    const controls = await loadControls(db);",serveStart);
  assert(end>serveStart);
@@ -50,7 +50,7 @@ test("actual request-entry route requires verified scheduler provenance, explici
  for(const action of actionNames)assert(sw.includes('case "'+action+'"'));
  assert(sw.includes("return await handleWave2Action(db,body)"));
 });
-test("actual shared action handler has four-case allowlist and one exact organization transport, no bypass of worker",async()=>{
+test("actual shared action handler has five-case allowlist and one exact organization transport, no bypass of worker",async()=>{
  const code=stripTypeScriptTypes(file.slice(listStart,serveStart));
  let settingsReads=0;let workerCalls=[];let provider=[];
  const expected="org-test123";let cfg={scope:"dec27_promo_review_v1",organization_verified:true,verified_organization_id:expected};
@@ -61,11 +61,12 @@ test("actual shared action handler has four-case allowlist and one exact organiz
  const preflight=async(transport,org)=>{workerCalls.push(["preflight",org]);return transport("/models")};
  const submit=async(db,transport,org,lane,ids)=>{workerCalls.push(["submit",org,lane,ids]);return transport("/mock-submit")};
  const poll=async(db,transport,org,id)=>{workerCalls.push(["poll",org,id]);return transport("/mock-poll")};
- const handle=new Function("json","promoScopedOrganization","openai","explicitOrganizationHeaders","wave2Status","wave2Preflight","wave2Submit","wave2Poll",code+";return handleWave2Action;")(
-   json,c=>c?.organization_verified?c.verified_organization_id:null,api,exactHeaders,status,preflight,submit,poll);
+ const diag=async(db,transport,org,id)=>{workerCalls.push(["diagnostics",org,id]);return transport("/mock-diagnostics")};
+ const handle=new Function("json","promoScopedOrganization","openai","explicitOrganizationHeaders","wave2Status","wave2Preflight","wave2Submit","wave2Poll","wave2ErrorDiagnostics",code+";return handleWave2Action;")(
+   json,c=>c?.organization_verified?c.verified_organization_id:null,api,exactHeaders,status,preflight,submit,poll,diag);
  assert.equal((await handle(db,{action:"promo_editorial_apply"})).status,403);assert.equal(settingsReads,0);
  assert.equal((await handle(db,{action:"rss_wave2_status"})).status,200);assert.equal(settingsReads,0);
  for(const action of actionNames.slice(1))assert.equal((await handle(db,{action,lane:"episode",ids:["abc"],job_id:"id",organization_id:"org-attacker"})).status,200);
- assert.equal(settingsReads,3);assert.deepEqual(workerCalls,[["preflight",expected],["submit",expected,"episode",["abc"]],["poll",expected,"id"]]);assert(provider.every(x=>x.org===expected));
- cfg={...cfg,organization_verified:false};assert.equal((await handle(db,{action:"rss_wave2_submit"})).status,409);assert.equal(provider.length,3);
+ assert.equal(settingsReads,4);assert.deepEqual(workerCalls,[["preflight",expected],["submit",expected,"episode",["abc"]],["poll",expected,"id"],["diagnostics",expected,"id"]]);assert(provider.every(x=>x.org===expected));
+ cfg={...cfg,organization_verified:false};assert.equal((await handle(db,{action:"rss_wave2_submit"})).status,409);assert.equal(provider.length,4);
 });
