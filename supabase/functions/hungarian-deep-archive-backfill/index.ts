@@ -13,7 +13,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { fetchOne } from "../_shared/fetch-one.ts";
-import { isInfostartNewsSource } from "../_shared/infostart-news-media-admission.ts";
+import { INFOSTART_NEWS_ID, isInfostartNewsSource } from "../_shared/infostart-news-media-admission.ts";
 import { slugify as slugifyShared } from "../_shared/slug.ts";
 
 const corsHeaders = {
@@ -270,7 +270,7 @@ Deno.serve(async (req) => {
     const { data: pool, error: poolErr } = await q;
     if (poolErr) throw poolErr;
 
-    const candidates = (pool || []).slice(0, maxPods);
+    const candidates = (pool || []).filter(p => !isInfostartNewsSource(p.id,p.rss_url) || forceRefresh || p.full_backfill_completed_at === null).slice(0, maxPods);
     const results: any[] = [];
     let totalNewEps = 0, totalDup = 0, processedCount = 0, failed = 0, throttled = false;
     const lastHostHit: Record<string, number> = {};
@@ -337,7 +337,7 @@ Deno.serve(async (req) => {
         .eq("rss_status", "active").is("full_backfill_completed_at", null),
       admin.from("podcasts").select("id", { count: "exact", head: true })
         .eq("language_decision", "accept_hungarian")
-        .eq("rss_status", "active").is("pi_backfill_completed_at", null),
+        .eq("rss_status", "active").neq("id",INFOSTART_NEWS_ID).is("pi_backfill_completed_at", null),
     ]);
 
     const aiAfter = await aiBacklogCount(admin);
