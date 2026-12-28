@@ -76,7 +76,7 @@ BEGIN
  SET LOCAL ROLE anon;
  SELECT count(*) INTO n FROM public.podcasts; SELECT count(*) INTO n2 FROM public.episodes; SELECT count(*) INTO n3 FROM public.episode_cards;
  res := res || jsonb_build_object('anon_counts',jsonb_build_array(n,n2,n3));
- IF n<>pa OR n2<>ea OR n3<>ca THEN fails := fails || 'anon totals differ from accepted totals'; END IF;
+ IF n<>pa OR n2<>ea OR n3<>ca THEN fails := fails || 'anon totals differ from accepted totals'::text; END IF;
  SELECT (SELECT count(*) FROM public.podcasts WHERE id IN (fp,up)) + (SELECT count(*) FROM public.episodes WHERE id IN (fe,ue)) + (SELECT count(*) FROM public.episode_cards WHERE episode_id IN (fe,ue)) + (SELECT count(*) FROM public.episodes WHERE podcast_id IN (fp,up)) + (SELECT count(*) FROM public.episode_cards WHERE podcast_id IN (fp,up)) INTO n;
  IF n<>0 THEN fails := fails || ('anon sees foreign/uncertain rows: '||n); END IF;
  SELECT count(*) INTO n FROM public.podcasts WHERE id=acc; SELECT count(*) INTO n2 FROM public.episodes WHERE podcast_id=acc; SELECT count(*) INTO n3 FROM public.episode_cards WHERE podcast_id=acc;
@@ -96,15 +96,15 @@ BEGIN
  SELECT count(*) INTO n FROM public.podcasts; SELECT count(*) INTO n2 FROM public.episodes WHERE id IN (fe,ue); SELECT count(*) INTO n3 FROM public.episode_cards WHERE episode_id IN (fe,ue);
  RESET ROLE; PERFORM set_config('request.jwt.claims','',true);
  res := res || jsonb_build_object('admin',jsonb_build_array(n,n2,n3));
- IF n<>pt OR n2<>2 OR n3<>2 THEN fails := fails || 'admin visibility reduced'; END IF;
+ IF n<>pt OR n2<>2 OR n3<>2 THEN fails := fails || 'admin visibility reduced'::text; END IF;
 
  SET LOCAL ROLE service_role; SELECT count(*) INTO n FROM public.podcasts; RESET ROLE;
- IF n<>pt THEN fails := fails || 'service_role visibility reduced'; END IF;
+ IF n<>pt THEN fails := fails || 'service_role visibility reduced'::text; END IF;
  SET LOCAL ROLE readonly_codex; SELECT count(*) INTO n FROM public.podcasts; RESET ROLE;
  res := res || jsonb_build_object('readonly_codex_podcasts',n);
 
  v0 := (SELECT v FROM rh14 WHERE k='view'); v1 := pg_temp.rh_view();
- IF v0 IS DISTINCT FROM v1 THEN fails := fails || 'answers view shape/grants/rows changed'; END IF;
+ IF v0 IS DISTINCT FROM v1 THEN fails := fails || 'answers view shape/grants/rows changed'::text; END IF;
  res := res || jsonb_build_object('view',v1,'t_before',(SELECT v FROM rh14 WHERE k='t_before'),'t_after',pg_temp.rh_time(false));
  RAISE EXCEPTION 'ROLLED_BACK_REHEARSAL_R2 fails=% ms=% res=%', to_jsonb(fails), round(extract(epoch from clock_timestamp()-t0)*1000), res;
 END $post$;

@@ -189,7 +189,7 @@ CREATE TABLE IF NOT EXISTS public.foreign_show_identity_blocks_v1 (
   PRIMARY KEY(identity_kind,identity_key)
 );
 ALTER TABLE public.foreign_show_identity_blocks_v1 ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.foreign_show_identity_blocks_v1 FROM PUBLIC, anon, authenticated, readonly_codex;
+REVOKE ALL ON public.foreign_show_identity_blocks_v1 FROM PUBLIC, anon, authenticated, readonly_codex, service_role;
 GRANT SELECT, INSERT, DELETE ON public.foreign_show_identity_blocks_v1 TO service_role;
 
 CREATE OR REPLACE FUNCTION public.skip_blocked_podcast_feed_v1()
@@ -293,34 +293,34 @@ BEGIN
    'triggers',(SELECT jsonb_agg(pg_get_triggerdef(t.oid) ORDER BY t.tgname) FROM pg_trigger t WHERE t.tgname IN ('trg_skip_blocked_podcast_feed','a_skip_foreign_episode_ingest','a_guard_new_hungarian_accept')),
    'before_update_chain_podcasts',(SELECT string_agg(t.tgname,',' ORDER BY t.tgname) FROM pg_trigger t WHERE t.tgrelid='public.podcasts'::regclass AND NOT t.tgisinternal),
    'before_chain_episodes',(SELECT string_agg(t.tgname,',' ORDER BY t.tgname) FROM pg_trigger t WHERE t.tgrelid='public.episodes'::regclass AND NOT t.tgisinternal));
- IF res->'tbl_priv'->>'anon'<>'' OR res->'tbl_priv'->>'authenticated'<>'' OR res->'tbl_priv'->>'readonly_codex'<>'' OR res->'tbl_priv'->>'service_role'<>'SELECT,INSERT,DELETE' THEN fails := fails || 'table privileges'; END IF;
- IF (res->'rss_after'->>'nonacc')::int<>0 OR res->'rss_after'->'acc500' IS DISTINCT FROM res->'rss_before'->'acc500' THEN fails := fails || 'rss candidate guard'; END IF;
+ IF res->'tbl_priv'->>'anon'<>'' OR res->'tbl_priv'->>'authenticated'<>'' OR res->'tbl_priv'->>'readonly_codex'<>'' OR res->'tbl_priv'->>'service_role'<>'SELECT,INSERT,DELETE' THEN fails := fails || 'table privileges'::text; END IF;
+ IF (res->'rss_after'->>'nonacc')::int<>0 OR res->'rss_after'->'acc500' IS DISTINCT FROM res->'rss_before'->'acc500' THEN fails := fails || 'rss candidate guard'::text; END IF;
 
  -- a) accepted show with a non-HU feed label stays accepted under automatic writes
  SELECT id INTO acc FROM public.podcasts p WHERE language_decision='accept_hungarian' AND coalesce(language,'') NOT ILIKE 'hu%' AND NOT coalesce(language_evidence ? 'manual_correction',false) AND EXISTS(SELECT 1 FROM public.episodes e WHERE e.podcast_id=p.id) ORDER BY id LIMIT 1;
  UPDATE public.podcasts SET language_decision='reject_foreign', is_hungarian=false WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
  SELECT language_decision,is_hungarian INTO d,h FROM public.podcasts WHERE id=acc;
- IF n<>0 OR d<>'accept_hungarian' OR NOT h THEN fails := fails || 'a1 auto reject not blocked'; ELSE ok:=ok+1; END IF;
+ IF n<>0 OR d<>'accept_hungarian' OR NOT h THEN fails := fails || 'a1 auto reject not blocked'::text; ELSE ok:=ok+1; END IF;
  UPDATE public.podcasts SET language_decision='review_uncertain' WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
- IF n<>0 THEN fails := fails || 'a2 auto uncertain not blocked'; ELSE ok:=ok+1; END IF;
+ IF n<>0 THEN fails := fails || 'a2 auto uncertain not blocked'::text; ELSE ok:=ok+1; END IF;
  UPDATE public.podcasts SET language_decision=NULL WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
- IF n<>0 THEN fails := fails || 'a2b auto null not blocked'; ELSE ok:=ok+1; END IF;
+ IF n<>0 THEN fails := fails || 'a2b auto null not blocked'::text; ELSE ok:=ok+1; END IF;
  UPDATE public.podcasts SET is_hungarian=false WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
  SELECT language_decision,is_hungarian INTO d,h FROM public.podcasts WHERE id=acc;
- IF d<>'accept_hungarian' OR NOT h THEN fails := fails || 'a3 flag flip'; ELSE ok:=ok+1; END IF;
+ IF d<>'accept_hungarian' OR NOT h THEN fails := fails || 'a3 flag flip'::text; ELSE ok:=ok+1; END IF;
  UPDATE public.podcasts SET language='en-US', last_fetched_at=now() WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
  SELECT language_decision,is_hungarian INTO d,h FROM public.podcasts WHERE id=acc;
- IF n<>1 OR d<>'accept_hungarian' OR NOT h THEN fails := fails || 'a4 label write'; ELSE ok:=ok+1; END IF;
+ IF n<>1 OR d<>'accept_hungarian' OR NOT h THEN fails := fails || 'a4 label write'::text; ELSE ok:=ok+1; END IF;
  -- spoofed marker (verified_decision does not match) is refused
  UPDATE public.podcasts SET language_decision='reject_foreign', language_evidence=coalesce(language_evidence,'{}')||'{"manual_correction":{"preserve_manual_decision":true,"verified_decision":"accept_hungarian"}}' WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
- IF n<>0 THEN fails := fails || 'a5 mismatched marker accepted'; ELSE ok:=ok+1; END IF;
+ IF n<>0 THEN fails := fails || 'a5 mismatched marker accepted'::text; ELSE ok:=ok+1; END IF;
  -- b) explicit manual decision
  UPDATE public.podcasts SET language_decision='reject_foreign', language_evidence=coalesce(language_evidence,'{}')||'{"manual_correction":{"preserve_manual_decision":true,"verified_decision":"reject_foreign"}}' WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
  SELECT language_decision,is_hungarian INTO d,h FROM public.podcasts WHERE id=acc;
- IF n<>1 OR d<>'reject_foreign' OR h THEN fails := fails || 'b1 manual reject'; ELSE ok:=ok+1; END IF;
+ IF n<>1 OR d<>'reject_foreign' OR h THEN fails := fails || 'b1 manual reject'::text; ELSE ok:=ok+1; END IF;
  UPDATE public.podcasts SET language_decision='accept_hungarian', is_hungarian=false, language_evidence=coalesce(language_evidence,'{}')||'{"manual_correction":{"preserve_manual_decision":true,"verified_decision":"accept_hungarian"}}' WHERE id=acc; GET DIAGNOSTICS n=ROW_COUNT;
  SELECT language_decision,is_hungarian INTO d,h FROM public.podcasts WHERE id=acc;
- IF n<>1 OR d<>'accept_hungarian' OR NOT h THEN fails := fails || 'b2 manual accept false->true'; ELSE ok:=ok+1; END IF;
+ IF n<>1 OR d<>'accept_hungarian' OR NOT h THEN fails := fails || 'b2 manual accept false->true'::text; ELSE ok:=ok+1; END IF;
 
  -- c) uncertain show: metadata never accepts, content does
  SELECT id INTO unc FROM public.podcasts p WHERE language_decision='review_uncertain' AND EXISTS(SELECT 1 FROM public.episodes e WHERE e.podcast_id=p.id) ORDER BY id LIMIT 1;
@@ -329,7 +329,7 @@ BEGIN
    UPDATE public.podcasts SET language_decision='accept_hungarian', is_hungarian=true, language_evidence=r.ev WHERE id=unc;
    SELECT language_decision,is_hungarian,language_rejection_reason INTO d,h,rr FROM public.podcasts WHERE id=unc;
    IF (d='accept_hungarian' AND h) IS DISTINCT FROM r.want OR (NOT r.want AND (d<>'review_uncertain' OR rr<>'insufficient_hungarian_content')) THEN fails := fails || (r.tag||' got '||d||'/'||h); ELSE ok:=ok+1; END IF;
-   IF r.want THEN UPDATE public.podcasts SET language_decision='review_uncertain' WHERE id=unc; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN fails := fails || 'c6 new accept not durable'; ELSE ok:=ok+1; END IF; END IF;
+   IF r.want THEN UPDATE public.podcasts SET language_decision='review_uncertain' WHERE id=unc; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN fails := fails || 'c6 new accept not durable'::text; ELSE ok:=ok+1; END IF; END IF;
  END LOOP;
 
  -- d) new rows
@@ -356,10 +356,10 @@ BEGIN
      IF n<>r.want THEN fails := fails || (r.tag||' n='||n); ELSE ok:=ok+1; END IF;
    EXCEPTION WHEN OTHERS THEN fails := fails || (r.tag||' '||SQLSTATE||' '||SQLERRM); END;
  END LOOP;
- BEGIN n := pg_temp.rh_new('episodes',ep_r1,'{}'); IF n<>0 THEN fails := fails || 'e7 upsert n'; ELSE ok:=ok+1; END IF;
+ BEGIN n := pg_temp.rh_new('episodes',ep_r1,'{}'); IF n<>0 THEN fails := fails || 'e7 upsert n'::text; ELSE ok:=ok+1; END IF;
  EXCEPTION WHEN OTHERS THEN fails := fails || ('e7 '||SQLSTATE||' '||SQLERRM); END;
  UPDATE public.episodes SET podcast_id=rej1 WHERE id=ep_new; GET DIAGNOSTICS n=ROW_COUNT;
- IF n<>0 THEN fails := fails || 'e8 move into rejected show'; ELSE ok:=ok+1; END IF;
+ IF n<>0 THEN fails := fails || 'e8 move into rejected show'::text; ELSE ok:=ok+1; END IF;
  UPDATE public.episodes SET updated_at=updated_at WHERE id=ep_r1; GET DIAGNOSTICS n=ROW_COUNT;
  res := res || jsonb_build_object('e9_plain_update_of_existing_rejected_episode_rows',n,'epn_nonacc_now',(SELECT count(*) FROM public.episodes e WHERE e.podcast_id IN (SELECT id FROM public.podcasts WHERE language_decision IN ('reject_foreign','confirmed_foreign','reject_non_hungarian'))));
 
@@ -373,7 +373,7 @@ BEGIN
  IF got IS DISTINCT FROM exp THEN fails := fails || ('f1 by_kind claimed '||coalesce(array_length(got,1),0)); ELSE ok:=ok+1; END IF;
  SELECT count(*) FILTER (WHERE j.kind='rh14_probe2'), count(*) INTO n, d FROM public.claim_ai_jobs(5,60) j;
  IF n<>5 OR d<>'5' THEN fails := fails || ('f2 generic claimed '||n||'/'||d); ELSE ok:=ok+1; END IF;
- IF EXISTS(SELECT 1 FROM public.ai_enrichment_jobs WHERE kind LIKE 'rh14_probe%' AND status='processing' AND target_id IN (ep_r1,ep_r2,ep_r3,rej1,rej2,rej3)) THEN fails := fails || 'f3 rejected parent claimed'; ELSE ok:=ok+1; END IF;
+ IF EXISTS(SELECT 1 FROM public.ai_enrichment_jobs WHERE kind LIKE 'rh14_probe%' AND status='processing' AND target_id IN (ep_r1,ep_r2,ep_r3,rej1,rej2,rej3)) THEN fails := fails || 'f3 rejected parent claimed'::text; ELSE ok:=ok+1; END IF;
 
  -- g) blocked identities
  SELECT rss_url INTO bl FROM public.podcast_feed_blocklist b WHERE public.feed_url_key_v1(b.rss_url)=b.rss_url_key AND rss_url ~ '^https?://[^/]+/.+' AND NOT EXISTS(SELECT 1 FROM public.podcasts p WHERE p.rss_url=b.rss_url) ORDER BY rss_url_key LIMIT 1;
@@ -390,9 +390,9 @@ BEGIN
    EXCEPTION WHEN OTHERS THEN fails := fails || (r.tag||' '||SQLSTATE||' '||SQLERRM); END;
  END LOOP;
  SELECT language_decision INTO d FROM public.podcasts WHERE id=sib;
- IF d IS DISTINCT FROM 'accept_hungarian' THEN fails := fails || 'g8 sibling not accepted'; END IF;
- UPDATE public.podcasts SET spotify_id='rh14spotX' WHERE id=sib; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN fails := fails || 'g9 update to blocked spotify'; ELSE ok:=ok+1; END IF;
- UPDATE public.podcasts SET rss_url=bl WHERE id=sib; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN fails := fails || 'g10 update to blocked feed'; ELSE ok:=ok+1; END IF;
+ IF d IS DISTINCT FROM 'accept_hungarian' THEN fails := fails || 'g8 sibling not accepted'::text; END IF;
+ UPDATE public.podcasts SET spotify_id='rh14spotX' WHERE id=sib; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN fails := fails || 'g9 update to blocked spotify'::text; ELSE ok:=ok+1; END IF;
+ UPDATE public.podcasts SET rss_url=bl WHERE id=sib; GET DIAGNOSTICS n=ROW_COUNT; IF n<>0 THEN fails := fails || 'g10 update to blocked feed'::text; ELSE ok:=ok+1; END IF;
  res := res || jsonb_build_object('existing_shows_on_blocked_feed',(SELECT count(*) FROM public.podcasts p WHERE EXISTS(SELECT 1 FROM public.podcast_feed_blocklist b WHERE b.rss_url_key=public.feed_url_key_v1(p.rss_url))),
    'existing_accepted_on_blocked_feed',(SELECT count(*) FROM public.podcasts p WHERE p.language_decision='accept_hungarian' AND EXISTS(SELECT 1 FROM public.podcast_feed_blocklist b WHERE b.rss_url_key IN (public.feed_url_key_v1(p.rss_url),public.feed_url_key_v1(p.publisher_feed_url)))));
 
@@ -417,7 +417,7 @@ BEGIN
    RESET ROLE; ok:=ok+1;
  EXCEPTION WHEN OTHERS THEN RESET ROLE; fails := fails || ('h service '||SQLSTATE||' '||SQLERRM); END;
  BEGIN
-   SET LOCAL ROLE service_role; UPDATE public.foreign_show_identity_blocks_v1 SET blocked_at=now(); RESET ROLE; fails := fails || 'h service update allowed';
+   SET LOCAL ROLE service_role; UPDATE public.foreign_show_identity_blocks_v1 SET blocked_at=now(); RESET ROLE; fails := fails || 'h service update allowed'::text;
  EXCEPTION WHEN insufficient_privilege THEN RESET ROLE; ok:=ok+1; END;
 
  RAISE EXCEPTION 'ROLLED_BACK_REHEARSAL_R1 fails=% ok=% ms=% res=%', to_jsonb(fails), ok, round(extract(epoch from clock_timestamp()-t0)*1000), res;
