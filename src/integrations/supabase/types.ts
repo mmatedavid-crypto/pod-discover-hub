@@ -14575,6 +14575,97 @@ export type Database = {
         }
         Relationships: []
       }
+      rss_wave2_items: {
+        Row: {
+          actual_usd: number | null
+          custom_id: string
+          fingerprint: string
+          job_id: string
+          lane: string
+          request_line: NonNullable<Json>
+          result: Json | null
+          snapshot: NonNullable<Json>
+          status: string
+          target_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_usd?: number | null
+          custom_id: string
+          fingerprint: string
+          job_id: string
+          lane: string
+          request_line: NonNullable<Json>
+          result?: Json | null
+          snapshot: NonNullable<Json>
+          status?: string
+          target_id: string
+        }
+        Update: {
+          actual_usd?: number | null
+          custom_id?: string
+          fingerprint?: string
+          job_id?: string
+          lane?: string
+          request_line?: NonNullable<Json>
+          result?: Json | null
+          snapshot?: NonNullable<Json>
+          status?: string
+          target_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rss_wave2_items_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "rss_wave2_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rss_wave2_jobs: {
+        Row: {
+          actual_usd: number | null
+          batch_id: string | null
+          created_at: string
+          id: string
+          input_file: string | null
+          lane: string
+          model: string
+          organization_id: string
+          reserved_usd: number
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_usd?: number | null
+          batch_id?: string | null
+          created_at?: string
+          id: string
+          input_file?: string | null
+          lane: string
+          model: string
+          organization_id: string
+          reserved_usd: number
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          actual_usd?: number | null
+          batch_id?: string | null
+          created_at?: string
+          id?: string
+          input_file?: string | null
+          lane?: string
+          model?: string
+          organization_id?: string
+          reserved_usd?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       search_benchmark_competitors: {
         Row: {
           collected_at: string
@@ -21285,6 +21376,42 @@ export type Database = {
       rollback_promo_editorial_review_v1: {
         Args: { p_episode: string }
         Returns: string
+      }
+      rss_wave2_allowed_v1: { Args: { p_org: string }; Returns: boolean }
+      rss_wave2_import_v1: {
+        Args: {
+          p_cost: number
+          p_custom: string
+          p_job: string
+          p_result: Json
+          p_status: string
+        }
+        Returns: boolean
+      }
+      rss_wave2_input_v1: {
+        Args: { p_id: string; p_lane: string }
+        Returns: Json
+      }
+      rss_wave2_inputs_v1: {
+        Args: { p_ids: string[]; p_lane: string }
+        Returns: Json[]
+      }
+      rss_wave2_reserve_v1: {
+        Args: { p_job: string; p_lane: string; p_lines: Json; p_org: string }
+        Returns: number
+      }
+      rss_wave2_settle_v1: { Args: { p_job: string }; Returns: number }
+      rss_wave2_status_v1: { Args: Record<PropertyKey, never>; Returns: Json }
+      rss_wave2_transition_v1: {
+        Args: {
+          p_batch?: string
+          p_file?: string
+          p_from: string
+          p_job: string
+          p_org: string
+          p_to: string
+        }
+        Returns: boolean
       }
       runner_pause_reason_v1: { Args: { p_runner: string }; Returns: string }
       sample_search_quality_rec_seeds_v1: {

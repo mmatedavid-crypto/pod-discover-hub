@@ -283,3 +283,11 @@
 - Applied 0240_award_csernus_identity_merge (byte-identical to 20261227220000, SHA-256 af01916e…194e): declarations only, no identity/link/cache write. Real-PG rollback rehearsal 88/88.
 - Open (root decision): Csernus canary. Notes for it: undo changes the old profile's updated_at, so a re-apply after undo is refused (exact_scope_changed) and would need a new scope hash; the tie winner did not flip in this rehearsal, so the flip path was verified by computation only.
 - Defect resolved: Release 10 "relationship changed beyond rekey: links" (tie on episode edf65f0d) — apply now passes on the real database.
+
+## Release 14 (2026-12-28, main 92f95443) — PAUSED by owner message, nothing applied or deployed
+- [ ] Access-right fix prepared in the repo (commit d3ad766c: durable-language migration no longer names the platform role and limits the service role to read/add/delete on the blocked-identity list). Rolled-back trial with the fix was not run; resume only on the owner's word.
+
+## RSS wave 2 review-only (2026-12-28, main 3732fc59, PR67) — applied + deployed, lane switched off
+- [x] 0241_rss_wave2_review_only applied (byte-identical to 20261228100500, SHA-256 2779a228…0a68); person-relevance-openai-batch deployed (submitted source SHA-256 4ede6ad7…9c99). Rolled-back real-DB trial: 0 failures / 59 checks. No controls row, no wave jobs, no ledger rows, no provider call.
+- [ ] Root: admin-only checks I could not run (no admin session in this sandbox): `rss_wave2_provider_preflight` (GET /models), `rss_wave2_status`, and the older status actions through the function.
+- [ ] Root decision before enabling: `rss_wave2_transition_v1` accepts a NULL file id (uploading→submitting) and a NULL batch id (submitting→submitted); the worker never sends NULL and the result holds the reserve without a provider call. Show lane input costs ~260 ms per show against the 8 s API statement limit (≈25 shows per call at most); episode lane ~18 ms per episode.
