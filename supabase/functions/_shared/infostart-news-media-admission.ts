@@ -79,10 +79,16 @@ function uniqueEvidence(candidates:Evidence[]):Evidence|null {
 }
 
 function mediaEvidence(raw: string): Evidence|null {
+  for(const block of raw.matchAll(/<!\[CDATA\[([^]*?)\]\]>/g)) {
+    if(block[1].includes("<![CDATA[")) return null;
+  }
   // Enclosure evidence must be literal structural markup, not a quoted/escaped
   // example in CDATA, comments or the article description.
   const structural=raw.replace(/<!--[^]*?-->/g,"").replace(/<!\[CDATA\[[^]*?\]\]>/g,"")
     .replace(/<(description|content:encoded|summary|content|itunes:summary)\b[^>]*>[^]*?<\/\1\s*>/gi,"");
+  // Malformed nested CDATA or an unterminated description can expose a fake
+  // enclosure outside its intended text context. Abstain rather than recover it.
+  if (/\]\]>|<!\[CDATA\[|<(description|content:encoded|summary|content|itunes:summary)\b/i.test(structural)) return null;
   const declared:Evidence[]=[];
   for(const tag of structural.matchAll(/<(enclosure|media:content|link)\b([^>]*)>/gi)){
     const a=attrs(tag[2]), k=tag[1].toLowerCase();
