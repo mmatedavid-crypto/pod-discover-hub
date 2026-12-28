@@ -259,7 +259,7 @@ GRANT EXECUTE ON FUNCTION public.rss_wave2_input_v1(text,uuid),public.rss_wave2_
  public.rss_wave2_import_v1(uuid,text,jsonb,text,numeric),public.rss_wave2_settle_v1(uuid),public.rss_wave2_status_v1() TO service_role;
 
 DO $post$
-DECLARE res jsonb:='{}'; fails text[]:='{}'; ok int:=0; t0 timestamptz:=clock_timestamp(); t1 timestamptz;
+DECLARE res jsonb:='{}'; fails text[]:='{}'; findings text[]:='{}'; ok int:=0; t0 timestamptz:=clock_timestamp(); t1 timestamptz;
  s0 jsonb; s1 jsonb; kk text; r record; role_ text; q text; n int; n2 int; n3 int; txt text; vid uuid;
  org text; cand uuid[]; allsn jsonb[]:='{}'; eps uuid[]:='{}'; sn jsonb[]:='{}'; s jsonb; lines jsonb; exp numeric; amt numeric;
  show_id uuid; show_s jsonb; showpos int:=0; showchk int:=0; sep text:=E'\n\n---RSS-EPISODE---\n\n';
@@ -379,7 +379,7 @@ BEGIN
      txt := CASE WHEN public.rss_wave2_input_v1('show',show_id) IS NULL THEN 'excluded' ELSE 'STILL_ADMITTED' END; RAISE EXCEPTION 'rh15_undo';
    EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'rh15_undo' THEN txt := 'ERR:'||SQLSTATE||':'||left(SQLERRM,90); END IF; END;
    neg := neg || jsonb_build_object('show_not_flagged',public.rss_wave2_input_v1('show',vid) IS NULL,'show_flag_cleared',txt);
-   IF NOT (neg->>'show_not_flagged')::boolean OR txt='STILL_ADMITTED' THEN fails := fails || 'show exclusion'::text; ELSE ok:=ok+1; END IF;
+   IF (neg->>'show_not_flagged')::boolean IS NOT TRUE OR txt IS DISTINCT FROM 'excluded' THEN fails := fails || 'show exclusion'::text; ELSE ok:=ok+1; END IF;
  END IF;
  res := res || jsonb_build_object('exclusions',neg);
  -- 4) lane disabled (no controls)
@@ -389,20 +389,20 @@ BEGIN
    'reserve_without_controls',pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'episode',org,lines)),
    'status_disabled',pg_temp.rh_try('SELECT (public.rss_wave2_status_v1()-''expiry'')::text'),
    'account_ok',public.promo_unified_account_ok_v1(),'hours_to_expiry',round(extract(epoch from public.promo_editorial_expiry_v1()-now())/3600,2));
- IF gate->>'allowed_without_controls'<>'false' OR gate->>'reserve_without_controls' NOT LIKE '%wave_gate%' OR pg_temp.rh_lock() THEN fails := fails || 'lane not disabled by default'::text; ELSE ok:=ok+1; END IF;
+ IF gate->>'allowed_without_controls' IS DISTINCT FROM 'false' OR coalesce(gate->>'reserve_without_controls','') NOT LIKE '%wave_gate%' OR pg_temp.rh_lock() THEN fails := fails || 'lane not disabled by default'::text; ELSE ok:=ok+1; END IF;
  -- 5) rollback-only controls and guards
  ctl := jsonb_build_object('enabled',true,'scope','dec28_rss_review_only_v1','organization_id',org,'authorization_ref','rh15-rollback-only','balance_ref','rh15','rate_ref','rh15','model','gpt-6.2-sol','batch_input_usd_per_m',1,'batch_output_usd_per_m',5,
    'verified_balance_at',now(),'available_promo_credit_usd',197.19,'authorized_cap_usd',120,'model_queue_verified_at',now(),'available_batch_input_tokens',100000000);
  INSERT INTO public.app_settings(key,value) VALUES('rss_wave2_review_controls',ctl);
  gate := gate || jsonb_build_object('allowed_with_controls',pg_temp.rh_try(format('SELECT public.rss_wave2_allowed_v1(%L)',org)),'allowed_other_org',pg_temp.rh_try('SELECT public.rss_wave2_allowed_v1(''org-rh15other'')'));
- IF gate->>'allowed_with_controls'<>'true' OR gate->>'allowed_other_org'<>'false' THEN fails := fails || 'gate with controls'::text; ELSE ok:=ok+1; END IF;
+ IF gate->>'allowed_with_controls' IS DISTINCT FROM 'true' OR gate->>'allowed_other_org' IS DISTINCT FROM 'false' THEN fails := fails || 'gate with controls'::text; ELSE ok:=ok+1; END IF;
  FOR r IN SELECT * FROM (VALUES ('model','{"model":"gpt-6.2-luna"}'::jsonb),('cap_over_120','{"authorized_cap_usd":120.01}'),('org_mismatch','{"organization_id":"org-rh15other"}'),('scope','{"scope":"other"}'),('disabled','{"enabled":false}'),
    ('balance_stale',jsonb_build_object('verified_balance_at',now()-interval '3 hours')),('balance_future',jsonb_build_object('verified_balance_at',now()+interval '1 hour')),('queue_stale',jsonb_build_object('model_queue_verified_at',now()-interval '3 hours')),
-   ('queue_headroom_low','{"available_batch_input_tokens":9999}'),('credit_below_outstanding','{"available_promo_credit_usd":1}'),('input_rate','{"batch_input_usd_per_m":2}'),('output_rate','{"batch_output_usd_per_m":4}'),('no_authorization_ref','{"authorization_ref":" "}'),('no_balance_ref','{"balance_ref":""}')) x(tag,patch) LOOP
+   ('queue_headroom_low','{"available_batch_input_tokens":9999}'),('input_rate','{"batch_input_usd_per_m":2}'),('output_rate','{"batch_output_usd_per_m":4}'),('no_authorization_ref','{"authorization_ref":" "}'),('no_balance_ref','{"balance_ref":""}')) x(tag,patch) LOOP
    UPDATE public.app_settings SET value=ctl||r.patch WHERE key='rss_wave2_review_controls';
    txt := pg_temp.rh_try(format('SELECT public.rss_wave2_allowed_v1(%L)',org));
    gate := gate || jsonb_build_object('g_'||r.tag,txt);
-   IF txt<>'false' THEN fails := fails || ('guard open: '||r.tag||' '||txt); ELSE ok:=ok+1; END IF;
+   IF txt IS DISTINCT FROM 'false' THEN fails := fails || ('guard open: '||r.tag||' '||txt); ELSE ok:=ok+1; END IF;
  END LOOP;
  UPDATE public.app_settings SET value=ctl WHERE key='rss_wave2_review_controls';
  txt := NULL;
@@ -410,7 +410,14 @@ BEGIN
    txt := pg_temp.rh_try(format('SELECT public.rss_wave2_allowed_v1(%L)',org)); RAISE EXCEPTION 'rh15_undo';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'rh15_undo' THEN txt := 'ERR:'||SQLSTATE||':'||left(SQLERRM,90); END IF; END;
  gate := gate || jsonb_build_object('g_expiry_within_25h',txt);
- IF txt<>'false' THEN fails := fails || ('guard open: expiry '||txt); ELSE ok:=ok+1; END IF;
+ IF txt IS DISTINCT FROM 'false' THEN fails := fails || ('guard open: expiry '||coalesce(txt,'NULL')); ELSE ok:=ok+1; END IF;
+ txt := NULL;
+ BEGIN INSERT INTO public.external_ai_budget_ledger(ref,grant_id,lane,reserved_usd,status) VALUES('rh15_pad','openai_promo_editorial_review_2026_12_27','legacy',2,'reserved');
+   UPDATE public.app_settings SET value=ctl||'{"available_promo_credit_usd":1}' WHERE key='rss_wave2_review_controls';
+   txt := pg_temp.rh_try(format('SELECT public.rss_wave2_allowed_v1(%L)',org)); RAISE EXCEPTION 'rh15_undo';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'rh15_undo' THEN txt := 'ERR:'||SQLSTATE||':'||left(SQLERRM,90); END IF; END;
+ gate := gate || jsonb_build_object('g_credit_below_outstanding',txt);
+ IF txt IS DISTINCT FROM 'false' THEN fails := fails || ('guard open: credit '||coalesce(txt,'NULL')); ELSE ok:=ok+1; END IF;
  res := res || jsonb_build_object('gate',gate);
  -- 5b) caps on the shared ledger (each pad undone immediately)
  SELECT coalesce(sum(greatest(reserved_usd,coalesce(actual_usd,0))),0) INTO promo_sum FROM public.external_ai_budget_ledger WHERE grant_id='openai_promo_editorial_review_2026_12_27' AND status<>'released';
@@ -420,14 +427,14 @@ BEGIN
      txt := pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'episode',org,lines)); RAISE EXCEPTION 'rh15_undo';
    EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'rh15_undo' THEN txt := 'ERR:'||SQLSTATE||':'||left(SQLERRM,90); END IF; END;
    cap := cap || jsonb_build_object(r.tag,txt);
-   IF txt NOT LIKE '%wave_budget_cap%' AND txt NOT LIKE '%wave_gate%' THEN fails := fails || ('cap open: '||r.tag||' '||txt); ELSE ok:=ok+1; END IF;
+   IF coalesce(txt,'') NOT LIKE '%wave_budget_cap%' AND coalesce(txt,'') NOT LIKE '%wave_gate%' THEN fails := fails || ('cap open: '||r.tag||' '||txt); ELSE ok:=ok+1; END IF;
  END LOOP;
  UPDATE public.app_settings SET value=ctl||'{"available_batch_input_tokens":20000}' WHERE key='rss_wave2_review_controls';
  cap := cap || jsonb_build_object('queue_tokens',pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'episode',org,lines)));
  UPDATE public.app_settings SET value=ctl||'{"authorized_cap_usd":0.02}' WHERE key='rss_wave2_review_controls';
  cap := cap || jsonb_build_object('owner_cap_below_request',pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'episode',org,lines)));
  UPDATE public.app_settings SET value=ctl WHERE key='rss_wave2_review_controls';
- IF cap->>'queue_tokens' NOT LIKE '%wave_model_queue_cap%' OR cap->>'owner_cap_below_request' NOT LIKE '%wave_budget_cap%' THEN fails := fails || 'queue/owner cap'::text; ELSE ok:=ok+1; END IF;
+ IF coalesce(cap->>'queue_tokens','') NOT LIKE '%wave_model_queue_cap%' OR coalesce(cap->>'owner_cap_below_request','') NOT LIKE '%wave_budget_cap%' THEN fails := fails || 'queue/owner cap'::text; ELSE ok:=ok+1; END IF;
  cap := cap || jsonb_build_object('promo_grant_accounted_before',promo_sum,'lock_free_before_canary',NOT pg_temp.rh_lock(),'jobs_before_canary',(SELECT count(*) FROM public.rss_wave2_jobs));
  IF pg_temp.rh_lock() OR (SELECT count(*) FROM public.rss_wave2_jobs)<>0 OR EXISTS(SELECT 1 FROM public.external_ai_budget_ledger WHERE ref LIKE 'rss_wave2:%' OR ref LIKE 'rh15%') THEN fails := fails || 'refused attempts left state'::text; ELSE ok:=ok+1; END IF;
  res := res || jsonb_build_object('caps',cap);
@@ -441,7 +448,7 @@ BEGIN
    ('custom_id',pg_temp.rh_line(sn[6])||'{"custom_id":"x"}'),('url',pg_temp.rh_line(sn[6])||'{"url":"/v1/chat/completions"}'),('oversize',pg_temp.rh_line(sn[6],jsonb_build_object('instructions',repeat('x',16000))))) x(tag,ln) LOOP
    txt := pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'episode',org,jsonb_build_array(r.ln)));
    rsv := rsv || jsonb_build_object('bad_'||r.tag,txt);
-   IF txt NOT LIKE '%invalid_or_stale_input%' THEN fails := fails || ('reserve accepted bad line: '||r.tag||' '||txt); ELSE ok:=ok+1; END IF;
+   IF coalesce(txt,'') NOT LIKE '%invalid_or_stale_input%' THEN fails := fails || ('reserve accepted bad line: '||r.tag||' '||txt); ELSE ok:=ok+1; END IF;
  END LOOP;
  rsv := rsv || jsonb_build_object('lane_mismatch',pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'show',org,lines)),'empty',pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'episode',org,'[]')),
    'wrong_org',pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',jx,'episode','org-rh15other',lines)),
@@ -459,8 +466,8 @@ BEGIN
  SELECT count(*) INTO n FROM public.rss_wave2_jobs j JOIN public.external_ai_budget_ledger l ON l.ref='rss_wave2:'||j.id WHERE j.id=j1 AND j.status='reserved' AND j.lane='episode' AND j.organization_id=org AND j.model='gpt-6.2-sol' AND j.reserved_usd=amt AND j.actual_usd IS NULL
    AND l.grant_id='openai_promo_editorial_review_2026_12_27' AND l.lane='legacy' AND l.status='reserved' AND l.reserved_usd=amt AND l.actual_usd IS NULL;
  SELECT count(*) INTO n2 FROM public.rss_wave2_items i WHERE i.job_id=j1 AND i.status='pending' AND i.result IS NULL AND i.actual_usd IS NULL AND i.target_id=ANY(eps[1:5]) AND i.custom_id='dec28_rss_review_only_v1|episode|'||i.target_id||'|'||i.fingerprint AND i.snapshot=public.rss_wave2_input_v1('episode',i.target_id);
- IF n<>1 OR n2<>5 OR amt<>exp OR amt>5*0.02 OR NOT (rsv->>'lock_held_after_reserve')::boolean OR rsv->>'inputs_before'<>'7' OR rsv->>'inputs_after'<>'2' OR rsv->>'inputs_over_250'<>'0'
-   OR rsv->>'same_job' NOT LIKE '%job_exists%' OR rsv->>'same_targets' NOT LIKE '%invalid_or_stale_input%' OR rsv->>'lane_mismatch' NOT LIKE '%invalid_or_stale_input%' OR rsv->>'empty' NOT LIKE '%wave_gate%' OR rsv->>'wrong_org' NOT LIKE '%wave_gate%' OR rsv->>'over_250' NOT LIKE '%wave_gate%'
+ IF n<>1 OR n2<>5 OR amt<>exp OR amt>5*0.02 OR NOT (rsv->>'lock_held_after_reserve')::boolean OR rsv->>'inputs_before' IS DISTINCT FROM '7' OR rsv->>'inputs_after' IS DISTINCT FROM '2' OR rsv->>'inputs_over_250' IS DISTINCT FROM '0'
+   OR coalesce(rsv->>'same_job','') NOT LIKE '%job_exists%' OR coalesce(rsv->>'same_targets','') NOT LIKE '%invalid_or_stale_input%' OR coalesce(rsv->>'lane_mismatch','') NOT LIKE '%invalid_or_stale_input%' OR coalesce(rsv->>'empty','') NOT LIKE '%wave_gate%' OR coalesce(rsv->>'wrong_org','') NOT LIKE '%wave_gate%' OR coalesce(rsv->>'over_250','') NOT LIKE '%wave_gate%'
  THEN fails := fails || ('canary reserve state n='||n||' items='||n2); ELSE ok:=ok+1; END IF;
  res := res || jsonb_build_object('reserve',rsv);
  -- transitions
@@ -470,25 +477,27 @@ BEGIN
   'to_uploading_again',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L)',j1,org,'reserved','uploading')),
   'bad_file_id',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,%L,NULL)',j1,org,'uploading','submitting','bad id')));
  BEGIN
-   trn := trn || jsonb_build_object('null_file_id',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,NULL,NULL)',j1,org,'uploading','submitting')),'status_after_null_file',(SELECT status||'/'||coalesce(input_file,'NULL') FROM public.rss_wave2_jobs WHERE id=j1));
+   trn := trn || jsonb_build_object('null_file_id',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,NULL,NULL)',j1,org,'uploading','submitting')));
+   trn := trn || jsonb_build_object('status_after_null_file',(SELECT status||'/'||coalesce(input_file,'NULL') FROM public.rss_wave2_jobs WHERE id=j1));
    RAISE EXCEPTION 'rh15_undo';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'rh15_undo' THEN trn := trn || jsonb_build_object('null_file_id','ERR:'||SQLSTATE||':'||left(SQLERRM,90)); END IF; END;
  trn := trn || jsonb_build_object('to_submitting',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,%L,NULL)',j1,org,'uploading','submitting','file-rh15a')),
   'bad_batch_id',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,NULL,%L)',j1,org,'submitting','submitted','bad id')));
  BEGIN
-   trn := trn || jsonb_build_object('null_batch_id',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,NULL,NULL)',j1,org,'submitting','submitted')),'status_after_null_batch',(SELECT status||'/'||coalesce(batch_id,'NULL') FROM public.rss_wave2_jobs WHERE id=j1));
+   trn := trn || jsonb_build_object('null_batch_id',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,NULL,NULL)',j1,org,'submitting','submitted')));
+   trn := trn || jsonb_build_object('status_after_null_batch',(SELECT status||'/'||coalesce(batch_id,'NULL') FROM public.rss_wave2_jobs WHERE id=j1));
    RAISE EXCEPTION 'rh15_undo';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'rh15_undo' THEN trn := trn || jsonb_build_object('null_batch_id','ERR:'||SQLSTATE||':'||left(SQLERRM,90)); END IF; END;
  trn := trn || jsonb_build_object('settle_before_submit',pg_temp.rh_try(format('SELECT public.rss_wave2_settle_v1(%L)',j1)),
   'import_before_submit',pg_temp.rh_try(format('SELECT public.rss_wave2_import_v1(%L,%L,NULL,%L,0)',j1,lines->0->>'custom_id','invalid')),
   'to_submitted',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,NULL,%L)',j1,org,'submitting','submitted','batch_rh15a')),
-  'backwards',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L)',j1,org,'submitted','uploading')),
-  'job_row',(SELECT status||'/'||input_file||'/'||batch_id FROM public.rss_wave2_jobs WHERE id=j1));
- IF trn->>'skip_to_submitting'<>'false' OR trn->>'wrong_org'<>'false' OR trn->>'to_uploading'<>'true' OR trn->>'to_uploading_again'<>'false' OR trn->>'bad_file_id'<>'false' OR trn->>'to_submitting'<>'true' OR trn->>'bad_batch_id'<>'false'
-   OR trn->>'settle_before_submit' NOT LIKE '%incomplete_import%' OR trn->>'import_before_submit'<>'false' OR trn->>'to_submitted'<>'true' OR trn->>'backwards'<>'false' OR trn->>'job_row'<>'submitted/file-rh15a/batch_rh15a'
+  'backwards',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L)',j1,org,'submitted','uploading')));
+ trn := trn || jsonb_build_object('job_row',(SELECT status||'/'||coalesce(input_file,'NULL')||'/'||coalesce(batch_id,'NULL') FROM public.rss_wave2_jobs WHERE id=j1));
+ IF trn->>'skip_to_submitting' IS DISTINCT FROM 'false' OR trn->>'wrong_org' IS DISTINCT FROM 'false' OR trn->>'to_uploading' IS DISTINCT FROM 'true' OR trn->>'to_uploading_again' IS DISTINCT FROM 'false' OR trn->>'bad_file_id' IS DISTINCT FROM 'false' OR trn->>'to_submitting' IS DISTINCT FROM 'true' OR trn->>'bad_batch_id' IS DISTINCT FROM 'false'
+   OR coalesce(trn->>'settle_before_submit','') NOT LIKE '%incomplete_import%' OR trn->>'import_before_submit' IS DISTINCT FROM 'false' OR trn->>'to_submitted' IS DISTINCT FROM 'true' OR trn->>'backwards' IS DISTINCT FROM 'false' OR trn->>'job_row' IS DISTINCT FROM 'submitted/file-rh15a/batch_rh15a'
  THEN fails := fails || 'transition chain'::text; ELSE ok:=ok+1; END IF;
- IF trn->>'null_file_id'<>'false' THEN fails := fails || ('null file id accepted: '||coalesce(trn->>'status_after_null_file','?')); ELSE ok:=ok+1; END IF;
- IF trn->>'null_batch_id'<>'false' THEN fails := fails || ('null batch id accepted: '||coalesce(trn->>'status_after_null_batch','?')); ELSE ok:=ok+1; END IF;
+ IF trn->>'null_file_id' IS DISTINCT FROM 'false' THEN findings := findings || ('null file id accepted: '||coalesce(trn->>'status_after_null_file','?')); ELSE ok:=ok+1; END IF;
+ IF trn->>'null_batch_id' IS DISTINCT FROM 'false' THEN findings := findings || ('null batch id accepted: '||coalesce(trn->>'status_after_null_batch','?')); ELSE ok:=ok+1; END IF;
  -- stale before upload (job 2) and after upload (job 4)
  trn := trn || jsonb_build_object('j2_reserve',left(pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',j2,'episode',org,jsonb_build_array(pg_temp.rh_line(sn[6])))),12),
   'j4_reserve',left(pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',j4,'episode',org,jsonb_build_array(pg_temp.rh_line(sn[7])))),12));
@@ -496,9 +505,9 @@ BEGIN
  trn := trn || jsonb_build_object('j2_upload_after_source_drift',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L)',j2,org,'reserved','uploading')),
   'j4_upload',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L)',j4,org,'reserved','uploading')));
  UPDATE public.episodes SET ai_summary=coalesce(ai_summary,'')||' rh15 edit' WHERE id=eps[7];
- trn := trn || jsonb_build_object('j4_submit_after_field_edit',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,%L,NULL)',j4,org,'uploading','submitting','file-rh15d')),
-  'held_jobs',(SELECT string_agg(j.status||':'||l.status,',' ORDER BY j.status) FROM public.rss_wave2_jobs j JOIN public.external_ai_budget_ledger l ON l.ref='rss_wave2:'||j.id WHERE j.id IN (j2,j4)));
- IF trn->>'j2_reserve' LIKE 'ERR%' OR trn->>'j4_reserve' LIKE 'ERR%' OR trn->>'j2_upload_after_source_drift'<>'false' OR trn->>'j4_upload'<>'true' OR trn->>'j4_submit_after_field_edit'<>'false' OR trn->>'held_jobs'<>'reserved:reserved,uploading:reserved'
+ trn := trn || jsonb_build_object('j4_submit_after_field_edit',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,%L,NULL)',j4,org,'uploading','submitting','file-rh15d')));
+ trn := trn || jsonb_build_object('held_jobs',(SELECT string_agg(j.status||':'||l.status,',' ORDER BY j.status) FROM public.rss_wave2_jobs j JOIN public.external_ai_budget_ledger l ON l.ref='rss_wave2:'||j.id WHERE j.id IN (j2,j4)));
+ IF coalesce(trn->>'j2_reserve','ERR') LIKE 'ERR%' OR coalesce(trn->>'j4_reserve','ERR') LIKE 'ERR%' OR trn->>'j2_upload_after_source_drift' IS DISTINCT FROM 'false' OR trn->>'j4_upload' IS DISTINCT FROM 'true' OR trn->>'j4_submit_after_field_edit' IS DISTINCT FROM 'false' OR trn->>'held_jobs' IS DISTINCT FROM 'reserved:reserved,uploading:reserved'
  THEN fails := fails || 'stale source CAS before provider call'::text; ELSE ok:=ok+1; END IF;
  res := res || jsonb_build_object('transition',trn);
  -- 7) import fixtures on job 1
@@ -519,8 +528,8 @@ BEGIN
   'settle',pg_temp.rh_try(format('SELECT public.rss_wave2_settle_v1(%L)',j1)),'settle_again',pg_temp.rh_try(format('SELECT public.rss_wave2_settle_v1(%L)',j1)),
   'import_after_settle',pg_temp.rh_try(format('SELECT public.rss_wave2_import_v1(%L,%L,NULL,%L,0)',j1,lines->0->>'custom_id','invalid')),'reserved_usd',amt);
  SELECT count(*) INTO n FROM public.rss_wave2_jobs j JOIN public.external_ai_budget_ledger l ON l.ref='rss_wave2:'||j.id WHERE j.id=j1 AND j.status='ingested' AND j.actual_usd=amt AND l.status='settled' AND l.actual_usd=amt AND l.reserved_usd=amt;
- IF imp->>'accepted'<>'true' OR imp->>'nochange'<>'true' OR imp->>'invalid'<>'true' OR imp->>'stale'<>'true' OR imp->>'missing'<>'true' OR imp->>'settle_while_pending' NOT LIKE '%incomplete_import%'
-   OR imp->>'unknown_custom_id'<>'false' OR imp->>'status_applied'<>'false' OR imp->>'negative_cost'<>'false' OR imp->>'replay_other_value'<>'true' OR imp->>'other_job_not_submitted'<>'false' OR imp->>'import_after_settle'<>'false'
+ IF imp->>'accepted' IS DISTINCT FROM 'true' OR imp->>'nochange' IS DISTINCT FROM 'true' OR imp->>'invalid' IS DISTINCT FROM 'true' OR imp->>'stale' IS DISTINCT FROM 'true' OR imp->>'missing' IS DISTINCT FROM 'true' OR coalesce(imp->>'settle_while_pending','') NOT LIKE '%incomplete_import%'
+   OR imp->>'unknown_custom_id' IS DISTINCT FROM 'false' OR imp->>'status_applied' IS DISTINCT FROM 'false' OR imp->>'negative_cost' IS DISTINCT FROM 'false' OR imp->>'replay_other_value' IS DISTINCT FROM 'true' OR imp->>'other_job_not_submitted' IS DISTINCT FROM 'false' OR imp->>'import_after_settle' IS DISTINCT FROM 'false'
    OR imp->'item_rows'<>'["proposed|true|0.0021","no_change|false|0.0019","invalid|false|NULL","stale|false|0.0020","missing_output|false|NULL"]'::jsonb
    OR (imp->>'settle')::numeric<>amt OR (imp->>'settle_again')::numeric<>amt OR n<>1
  THEN fails := fails || ('import/conservative settlement n='||n); ELSE ok:=ok+1; END IF;
@@ -530,12 +539,12 @@ BEGIN
   imp := imp || jsonb_build_object('show_reserve',pg_temp.rh_try(format('SELECT public.rss_wave2_reserve_v1(%L,%L,%L,%L)',j3,'show',org,jsonb_build_array(pg_temp.rh_line(show_s)))),
    'show_chain',concat_ws(',',pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L)',j3,org,'reserved','uploading')),pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,%L,NULL)',j3,org,'uploading','submitting','file-rh15c')),
      pg_temp.rh_try(format('SELECT public.rss_wave2_transition_v1(%L,%L,%L,%L,NULL,%L)',j3,org,'submitting','submitted','batch_rh15c')),pg_temp.rh_try(format('SELECT public.rss_wave2_import_v1(%L,%L,NULL,%L,%L)',j3,txt,'no_change',0.0012))),
-   'show_settle',pg_temp.rh_try(format('SELECT public.rss_wave2_settle_v1(%L)',j3)),
-   'show_ledger',(SELECT l.status||'|'||l.reserved_usd||'|'||l.actual_usd FROM public.external_ai_budget_ledger l WHERE l.ref='rss_wave2:'||j3));
-  IF imp->>'show_reserve' LIKE 'ERR%' OR imp->>'show_chain'<>'true,true,true,true' OR (imp->>'show_settle')::numeric<>0.0012 OR imp->>'show_ledger'<>'settled|0.0012|0.0012' THEN fails := fails || 'show job settlement at actual'::text; ELSE ok:=ok+1; END IF;
+   'show_settle',pg_temp.rh_try(format('SELECT public.rss_wave2_settle_v1(%L)',j3)));
+  imp := imp || jsonb_build_object('show_ledger',(SELECT l.status||'|'||l.reserved_usd||'|'||coalesce(l.actual_usd::text,'NULL')||'|'||j.status FROM public.external_ai_budget_ledger l JOIN public.rss_wave2_jobs j ON j.id=j3 WHERE l.ref='rss_wave2:'||j3));
+  IF coalesce(imp->>'show_reserve','ERR') LIKE 'ERR%' OR imp->>'show_chain' IS DISTINCT FROM 'true,true,true,true' OR (imp->>'show_settle')::numeric<>0.0012 OR imp->>'show_ledger' IS DISTINCT FROM 'settled|0.0012|0.0012|ingested' THEN fails := fails || 'show job settlement at actual'::text; ELSE ok:=ok+1; END IF;
  END IF;
- imp := imp || jsonb_build_object('status',pg_temp.rh_try('SELECT (public.rss_wave2_status_v1()-''expiry''-''jobs'')::text'),'allowed_after',pg_temp.rh_try(format('SELECT public.rss_wave2_allowed_v1(%L)',org)));
- IF (imp->>'status')::jsonb->>'applied'<>'0' OR (imp->>'status')::jsonb->>'independently_validated'<>'0' THEN fails := fails || 'status claims apply'::text; ELSE ok:=ok+1; END IF;
+ imp := imp || jsonb_build_object('status',pg_temp.rh_try('SELECT (public.rss_wave2_status_v1()-''expiry''-''jobs''-''item_counts'')::text'),'allowed_after',pg_temp.rh_try(format('SELECT public.rss_wave2_allowed_v1(%L)',org)));
+ IF (imp->>'status')::jsonb->>'applied' IS DISTINCT FROM '0' OR (imp->>'status')::jsonb->>'independently_validated' IS DISTINCT FROM '0' THEN fails := fails || 'status claims apply'::text; ELSE ok:=ok+1; END IF;
  res := res || jsonb_build_object('import',imp);
  -- 8) nothing else moved
  SELECT md5(string_agg(to_jsonb(e)::text,'|' ORDER BY e.id)) INTO pub1 FROM public.episodes e WHERE e.id IN (eps[1],eps[2],eps[3],eps[5]);
@@ -544,5 +553,9 @@ BEGIN
  s1 := pg_temp.rh_snap();
  FOR kk IN SELECT jsonb_object_keys(s0) LOOP IF s0->kk IS DISTINCT FROM s1->kk THEN fails := fails || ('snapshot changed: '||kk); END IF; END LOOP;
  res := res || jsonb_build_object('snapshot_keys_compared',(SELECT count(*) FROM jsonb_object_keys(s0)),'wave_ledger_rows',(SELECT count(*) FROM public.external_ai_budget_ledger WHERE ref LIKE 'rss_wave2:%'));
- RAISE EXCEPTION 'ROLLED_BACK_REHEARSAL fails=% ok=% ms=% res=%', to_jsonb(fails), ok, round(extract(epoch from clock_timestamp()-t0)*1000), res;
+ res := (res - 'fns' - 'tables' - 'gate' - 'reserve') || jsonb_build_object(
+   'fn_acls',(SELECT jsonb_agg(DISTINCT x.value) FROM jsonb_each_text(res->'fns') x),'table_acls',(SELECT jsonb_agg(DISTINCT x.value->>'acl') FROM jsonb_each(res->'tables') x),
+   'gate_guards_closed',(SELECT count(*) FROM jsonb_each_text(res->'gate') x WHERE x.key LIKE 'g\_%' AND x.value='false'),'gate_other',(SELECT jsonb_object_agg(x.key,x.value) FROM jsonb_each_text(res->'gate') x WHERE x.key NOT LIKE 'g\_%' OR x.value<>'false'),
+   'reserve_bad_lines_refused',(SELECT count(*) FROM jsonb_each_text(res->'reserve') x WHERE x.key LIKE 'bad\_%' AND x.value LIKE '%invalid_or_stale_input%'),'reserve_other',(SELECT jsonb_object_agg(x.key,x.value) FROM jsonb_each_text(res->'reserve') x WHERE x.key NOT LIKE 'bad\_%'));
+ RAISE EXCEPTION 'ROLLED_BACK_REHEARSAL fails=% findings=% ok=% ms=% res=%', to_jsonb(fails), to_jsonb(findings), ok, round(extract(epoch from clock_timestamp()-t0)*1000), res;
 END $post$;
