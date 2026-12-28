@@ -69,7 +69,7 @@ async function verifyFeed(url: string, expectedTitle: string) {
     const xml = (await r.text()).slice(0, 250_000);
     const m = xml.match(/<title[^>]*>\s*(?:<!\[CDATA\[)?([^<\]]+)/i);
     const feedTitle = m ? m[1].trim() : "";
-    const hasItems = /<item[\s>]/i.test(xml);
+    const hasItems = /<(item|entry)\b[^>]*>[^]*?<\/\1\s*>/i.test(xml);
     const titleSim = sim(feedTitle, expectedTitle);
     return { ok: hasItems, sim: titleSim, feedTitle, mediaEvidence: hasPodcastMediaEvidence(xml) };
   } catch { return { ok: false, sim: 0, mediaEvidence: false }; }
@@ -116,8 +116,9 @@ Deno.serve(async (req) => {
       if (Date.now() - startedAt > TIME_BUDGET_MS) break;
       try {
         const feeds = await piSearch(p.title);
-        let best: { url: string; conf: number; feedTitle?: string; mediaEvidence: boolean } | null = null;
-        let bestVerified: typeof best = null;
+        type RecoveryCandidate = { url: string; conf: number; feedTitle?: string; mediaEvidence: boolean };
+        let best: RecoveryCandidate | null = null;
+        let bestVerified: RecoveryCandidate | null = null;
         for (const f of feeds.slice(0, 5)) {
           if (!f.url || f.url === p.rss_url) continue;
           const v = await verifyFeed(f.url, p.title);
@@ -155,11 +156,12 @@ Deno.serve(async (req) => {
           best = bestVerified;
           comp.health_state = "recovered_rss_url";
           comp.rss_rediscovery = { old_url: oldUrl, confidence: best.conf, at: new Date().toISOString() };
-          const { data: updated, error: recoverError } = await supabase.from("podcasts").update({
+          const update = supabase.from("podcasts").update({
             rss_url: best.url, rss_status: "not_checked",
             consecutive_failure_count: 0, last_fetch_error: null,
             shadow_rank_components: comp,
-          }).eq("id", p.id).eq("rss_url", oldUrl).select("id");
+          }).eq("id", p.id);
+          const { data: updated, error: recoverError } = await (oldUrl == null ? update.is("rss_url", null) : update.eq("rss_url", oldUrl)).select("id");
           if (recoverError || updated?.length !== 1) {
             errors++;
             results.push({ id: p.id, title: p.title, action: "recovery_conflict", error: recoverError?.message || "rss_changed" });
