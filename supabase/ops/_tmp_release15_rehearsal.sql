@@ -260,7 +260,7 @@ GRANT EXECUTE ON FUNCTION public.rss_wave2_input_v1(text,uuid),public.rss_wave2_
 
 DO $post$
 DECLARE res jsonb:='{}'; fails text[]:='{}'; ok int:=0; t0 timestamptz:=clock_timestamp(); t1 timestamptz;
- s0 jsonb; s1 jsonb; kk text; r record; role_ text; q text; n int; n2 int; n3 int; txt text; v uuid;
+ s0 jsonb; s1 jsonb; kk text; r record; role_ text; q text; n int; n2 int; n3 int; txt text; vid uuid;
  org text; cand uuid[]; allsn jsonb[]:='{}'; eps uuid[]:='{}'; sn jsonb[]:='{}'; s jsonb; lines jsonb; exp numeric; amt numeric;
  show_id uuid; show_s jsonb; showpos int:=0; showchk int:=0; sep text:=E'\n\n---RSS-EPISODE---\n\n';
  j1 uuid:=gen_random_uuid(); j2 uuid:=gen_random_uuid(); j3 uuid:=gen_random_uuid(); j4 uuid:=gen_random_uuid(); jx uuid:=gen_random_uuid();
@@ -273,7 +273,7 @@ DECLARE res jsonb:='{}'; fails text[]:='{}'; ok int:=0; t0 timestamptz:=clock_ti
   $$SELECT public.rss_wave2_transition_v1(gen_random_uuid(),'org-x','reserved','uploading')$$,$$SELECT public.rss_wave2_import_v1(gen_random_uuid(),'x',NULL,'invalid',0)$$,
   $$SELECT public.rss_wave2_settle_v1(gen_random_uuid())$$,'SELECT public.rss_wave2_status_v1()'];
 BEGIN
- s0 := (SELECT v FROM rh15 WHERE k='snap');
+ s0 := (SELECT t.v FROM rh15 t WHERE t.k='snap');
  -- 1) catalog
  res := res || jsonb_build_object('tables',(SELECT jsonb_object_agg(c.relname, jsonb_build_object('rls',c.relrowsecurity,'acl',c.relacl::text,'policies',(SELECT count(*) FROM pg_policy pl WHERE pl.polrelid=c.oid))) FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND c.relname LIKE 'rss\_wave2\_%'),
   'fns',(SELECT jsonb_object_agg(p.proname, p.proacl::text||' secdef='||p.prosecdef) FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.proname LIKE 'rss\_wave2\_%'));
@@ -306,7 +306,7 @@ BEGIN
    ORDER BY e.published_at DESC NULLS LAST, e.id LIMIT 120);
  t1 := clock_timestamp();
  SET LOCAL ROLE service_role;
- FOREACH v IN ARRAY cand LOOP s := public.rss_wave2_input_v1('episode',v); IF s IS NOT NULL THEN allsn := allsn || s; END IF; END LOOP;
+ FOREACH vid IN ARRAY cand LOOP s := public.rss_wave2_input_v1('episode',vid); IF s IS NOT NULL THEN allsn := allsn || s; END IF; END LOOP;
  RESET ROLE;
  res := res || jsonb_build_object('episode_prefilter',coalesce(array_length(cand,1),0),'episode_admitted',coalesce(array_length(allsn,1),0),'episode_scan_ms',round(extract(epoch from clock_timestamp()-t1)*1000));
  FOREACH s IN ARRAY allsn LOOP
@@ -373,12 +373,12 @@ BEGIN
      'show_current_keys',(SELECT jsonb_agg(k) FROM jsonb_object_keys(show_s->'current') k),'show_stable',show_s IS NOT DISTINCT FROM public.rss_wave2_input_v1('show',show_id));
    IF n<>3 OR n2<3 OR n3<>0 OR array_length(string_to_array(show_s->'source'->>'description',sep),1)<>3 OR (res->>'show_uses_stored_show_description')::boolean OR res->'show_current_keys'<>'["category"]'::jsonb OR NOT (res->>'show_stable')::boolean
      OR (SELECT count(DISTINCT seg) FROM unnest(string_to_array(show_s->'source'->>'description',sep)) seg)<>3 THEN fails := fails || 'show three-source check'::text; ELSE ok:=ok+1; END IF;
-   SELECT id INTO v FROM public.podcasts WHERE language_decision='accept_hungarian' AND rss_status='active' AND ai_category_needs_review IS NOT TRUE ORDER BY id LIMIT 1;
+   SELECT id INTO vid FROM public.podcasts WHERE language_decision='accept_hungarian' AND rss_status='active' AND ai_category_needs_review IS NOT TRUE ORDER BY id LIMIT 1;
    txt := NULL;
    BEGIN UPDATE public.podcasts SET ai_category_needs_review=false WHERE id=show_id;
      txt := CASE WHEN public.rss_wave2_input_v1('show',show_id) IS NULL THEN 'excluded' ELSE 'STILL_ADMITTED' END; RAISE EXCEPTION 'rh15_undo';
    EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'rh15_undo' THEN txt := 'ERR:'||SQLSTATE||':'||left(SQLERRM,90); END IF; END;
-   neg := neg || jsonb_build_object('show_not_flagged',public.rss_wave2_input_v1('show',v) IS NULL,'show_flag_cleared',txt);
+   neg := neg || jsonb_build_object('show_not_flagged',public.rss_wave2_input_v1('show',vid) IS NULL,'show_flag_cleared',txt);
    IF NOT (neg->>'show_not_flagged')::boolean OR txt='STILL_ADMITTED' THEN fails := fails || 'show exclusion'::text; ELSE ok:=ok+1; END IF;
  END IF;
  res := res || jsonb_build_object('exclusions',neg);
