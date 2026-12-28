@@ -18,7 +18,8 @@ import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
-import { formatEpisodeSearchIntentSeo } from "../_shared/episode-search-intent-seo.ts";
+import { resolveVerifiedTextArticle } from "../_shared/verified-text-article.ts";
+import { formatEpisodeSearchIntentSeo, resolveEpisodeIntentNavigation } from "../_shared/episode-search-intent-seo.ts";
 import { getReviewedPersonProfile } from "../_shared/reviewed-person-profiles.ts";
 import { formatPersonPage, personEpisodeRoleLabel, personRelatedListHeading } from "../_shared/person-page-copy.ts";
 import { categoryLabel } from "../_shared/category-labels.ts";
@@ -1015,7 +1016,7 @@ async function buildEpisode(
 
   const { data: ep, error: epError } = await supabase
     .from("episodes")
-    .select("id, title, display_title, slug, published_at, audio_url, audio_health_status, audio_manual_override, episode_url, spotify_url, apple_url, youtube_url, duration_seconds, image_url, ai_summary, summary, description, seo_title, seo_description, ai_summary_source, is_prefetch_placeholder, topics, people, companies, tickers, ingredients")
+    .select("id, podcast_id, title, display_title, slug, published_at, audio_url, audio_health_status, audio_manual_override, episode_url, spotify_url, apple_url, youtube_url, youtube_video_id, duration_seconds, image_url, ai_summary, summary, description, seo_title, seo_description, ai_summary_source, is_prefetch_placeholder, topics, people, companies, tickers, ingredients")
     .eq("podcast_id", pod.id)
     .eq("slug", episodeSlug)
     .maybeSingle();
@@ -1039,6 +1040,28 @@ async function buildEpisode(
       }
     }
     return null;
+  }
+
+  const textArticle = await resolveVerifiedTextArticle(ep, pod);
+  if (textArticle) {
+    const { data: imageAudit } = await supabase.from("episode_image_audit").select("checks").eq("episode_id", ep.id).maybeSingle();
+    const image = selectEpisodeEditorialImage({ episodeImage: ep.image_url, podcastImage: pod.image_url, checks: imageAudit?.checks });
+    return new Response(new TextEncoder().encode(shell({
+      title: textArticle.title, description: textArticle.description, canonical: textArticle.canonical,
+      noindex: false, ogType: "article", ogImage: image.url, ogImageWidth: image.width, ogImageHeight: image.height,
+      jsonLd: [textArticle.schema, {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Kezdőlap", item: SITE },
+          { "@type": "ListItem", position: 2, name: pod.display_title || pod.title, item: `${SITE}/podcast/${pod.slug}` },
+          { "@type": "ListItem", position: 3, name: textArticle.heading, item: textArticle.canonical },
+        ],
+      }],
+      bodyHtml: `<article><header><p><a href="${SITE}/podcast/${pod.slug}">${esc(pod.display_title || pod.title)}</a></p><p>Infostart · Szöveges hír</p><h1>${esc(textArticle.heading)}</h1>
+      <time datetime="${esc(textArticle.publishedDate)}">${esc(textArticle.publishedLabel)}</time>
+      ${image.url ? `<img src="${esc(image.url)}" alt="${esc(textArticle.heading)}"${image.width && image.height ? ` width="${image.width}" height="${image.height}"` : ""} />` : ""}</header>
+      <p>${esc(textArticle.context)}</p><section><h2>Eredeti forrás</h2><p>${esc(textArticle.notice)}</p><p>${esc(textArticle.sourceTitle)}</p><p><a href="${esc(textArticle.sourceUrl)}" rel="noopener noreferrer">${esc(textArticle.sourceLabel)}</a></p></section></article>`,
+    })), { headers: new Headers(baseHeaders) });
   }
 
   // Fetch supporting content in parallel: cleaned deterministic body,
@@ -1152,6 +1175,8 @@ async function buildEpisode(
   const isAcceptedHungarian = isAcceptedHungarianPrerenderPodcast(pod);
   const safeSeoTitle = stripHtml(ep.seo_title || "");
   const intentSeo = await formatEpisodeSearchIntentSeo(ep, pod);
+  const intentNavigation = intentSeo ? await resolveEpisodeIntentNavigation(ep,pod,supabase as any) : [];
+  const intentNavigationHtml = intentNavigation.length ? `<nav aria-label="Kapcsolódó adások és források"><h2>Kapcsolódó adások és források</h2><ul>${intentNavigation.map(link=>`<li><a href="${esc(link.href)}">${esc(link.label)}</a></li>`).join("")}</ul></nav>` : "";
   const title = intentSeo?.title || safeSeoTitle || `${ep.display_title || ep.title} — ${pod.display_title || pod.title} | Podiverzum`;
   const aiSummaryText = stripHtml(ep.ai_summary || ep.summary);
   const desc = intentSeo?.description || peopleAwareEpisodeDescription(
@@ -1492,6 +1517,7 @@ async function buildEpisode(
   ${editorialImage.url ? `<img src="${esc(editorialImage.url)}" alt="${esc(ep.display_title || ep.title)}"${editorialImage.width && editorialImage.height ? ` width="${editorialImage.width}" height="${editorialImage.height}"` : ""} />` : ""}
   ${ep.published_at ? `<time datetime="${esc(ep.published_at)}">${esc(ep.published_at.slice(0, 10))}</time>` : ""}${isoDuration ? ` <span>· ${esc(isoDuration)}</span>` : ""}
 </header>
+${intentNavigationHtml}
 ${aiSummaryText ? `<section><h2>Összefoglaló</h2><p><strong>${esc(aiSummaryText)}</strong></p></section>` : ""}
 ${factsHtml}
 ${chaptersHtml}
@@ -2739,6 +2765,7 @@ async function buildPodcastYear(
     totalPages: pagination.totalPages,
     startIndex: pagination.startIndex,
     endIndex: pagination.endIndex,
+    episodeTitles: eps.map(e => e.title),
   });
 
   const html = eps.map((e, index) => {
@@ -2808,6 +2835,7 @@ async function buildPodcastYear(
     jsonLd: [itemList, breadcrumbs],
     bodyHtml: `<header><h1>${esc(copy.heading)}</h1>
 <p>${esc(copy.intro)} <a href="/podcast/${esc(pod.slug)}">${esc(podTitle)} főoldala</a>.</p></header>
+${copy.sourceLinks ? `<section aria-label="Kiadói források"><h2>Kiadói források</h2><ul>${copy.sourceLinks.map(({url, label}) => `<li><a href="${esc(url)}">${esc(label)}</a></li>`).join("")}</ul></section>` : ""}
 ${paginationLinksHtml}
 <main><h2>Epizódok (${pagination.startIndex}–${pagination.endIndex} / ${totalCount})</h2><ul>${html}</ul></main>
 ${paginationLinksHtml}
