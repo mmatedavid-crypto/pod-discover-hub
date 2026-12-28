@@ -71,3 +71,112 @@ export function parseOutput(s:Snapshot,body:any):unknown|null{
  if(!data||bytes(data)>16000)return null;
  try{const x=JSON.parse(data);return validProposal(s,x)?x:null;}catch{return null;}
 }
+
+// Read-only explanation, never used to authorize a proposal. The existing
+// parseOutput/validProposal remain the sole structural acceptance decision.
+// This mirrors their checks solely to classify a rejection with fixed labels;
+// an unexplained mismatch stays rejected. Normalization hints are not evidence.
+const scalarLimits:Record<string,number>={ai_summary:900,seo_title:60,seo_description:160,category:80};
+const norm=(s:string)=>s.normalize("NFC").replace(/\s+/gu," ").trim();
+function isNormalizedOnly(a:string,b:string){return a!==b&&norm(a)===norm(b);}
+function quoteMismatchReason(source:string,quote:string){
+ if(!norm(quote))return "evidence_only_whitespace";
+ if(norm(source).includes(norm(quote)))return "exact_quote_normalization_only";
+ if(norm(source).toLocaleLowerCase("hu").includes(norm(quote).toLocaleLowerCase("hu")))return "exact_quote_case_only";
+ return "exact_quote_mismatch";
+}
+function explainProposalRejection(s:Snapshot,x:any):string|null{
+ if(!x||!["review_needed","no_change","insufficient_source"].includes(x.decision))return "decision_invalid";
+ if(!Array.isArray(x.corrections))return "corrections_not_array";
+ if(x.corrections.length>4)return "too_many_corrections";
+ if((x.decision==="review_needed")!==(x.corrections.length>0))return "decision_corrections_mismatch";
+ const seen=new Set<string>();
+ for(const c of x.corrections){
+  if(!c||typeof c!=="object")return "correction_shape";
+  if(!fields.includes(c.field))return "field_invalid";
+  if(!action.includes(c.action))return "action_invalid";
+  if(typeof c.old_value!=="string"||typeof c.replacement!=="string"||typeof c.evidence!=="string"||typeof c.reason!=="string")return "required_string_type";
+  if(c.reason.length>320)return "reason_length";
+  if(c.evidence.length<4||c.evidence.length>300)return "evidence_length";
+  if(!["title","description"].includes(c.evidence_field))return "evidence_field_invalid";
+  const source=(s.source as Record<string,string>)[c.evidence_field];
+  if(typeof source!=="string")return "source_shape";
+  if(!source.includes(c.evidence))return quoteMismatchReason(source,c.evidence);
+  if(c.old_value.length>1200)return "old_value_length";
+  if((s.lane==="show")!==(c.field==="category")||(s.lane==="show"&&c.evidence_field!=="description"))return "lane_field_or_evidence_mismatch";
+  if(s.lane==="show"){
+   const segments=s.source.description.split("\n\n---RSS-EPISODE---\n\n");const quotes=[c.evidence,c.evidence_2,c.evidence_3];
+   if(segments.length!==3)return "show_source_sample_count";
+   if(quotes.some(q=>typeof q!=="string"||q.length<4||q.length>300))return "show_evidence_shape_or_length";
+   if(new Set(quotes).size!==3)return "show_evidence_duplicate";
+   const matched=quotes.map(q=>segments.map((x,n)=>x.includes(q)?n:-1).filter(n=>n>=0));
+   if(matched.some(q=>q.length===0))return "show_evidence_unmatched";
+   if(matched.some(q=>q.length!==1)||new Set(matched.map(q=>q[0])).size!==3)return "show_evidence_not_distinct_sources";
+  } else if((c.evidence_2??"")!==""||(c.evidence_3??"")!=="")return "episode_extra_evidence";
+  const key=c.field+"|"+c.old_value+"|"+c.replacement;if(seen.has(key))return "duplicate_correction";seen.add(key);
+  if(Object.prototype.hasOwnProperty.call(scalarLimits,c.field)){
+   if(c.action!=="replace")return "scalar_action_invalid";
+   const old=s.current[c.field]??"";
+   if(c.old_value!==old)return typeof old==="string"&&isNormalizedOnly(c.old_value,old)?"scalar_old_value_normalization_only":"scalar_old_value_mismatch";
+   if(!c.replacement.trim())return "empty_replacement";
+   if(c.replacement===c.old_value)return "unchanged_replacement";
+   if(c.replacement.length>scalarLimits[c.field])return c.field==="seo_title"?"seo_title_length":c.field==="seo_description"?"seo_description_length":c.field==="ai_summary"?"summary_length":"category_length";
+   if(c.field==="category"&&!categories.includes(c.replacement))return "category_not_allowed";
+  } else {
+   const previous=s.current[({person:"people",organization:"companies",topic:"topics"} as Record<string,string>)[c.field]];
+   if(!Array.isArray(previous))return "entity_current_shape";
+   if(c.replacement.length>160)return "entity_replacement_length";
+   const oldMissing=()=>previous.some(v=>typeof v==="string"&&isNormalizedOnly(c.old_value,v))?"entity_old_value_normalization_only":"entity_old_value_missing";
+   if(c.action==="reclassify"){
+    if(!["person","organization"].includes(c.field)||c.replacement!==(c.field==="person"?"organization":"person"))return "entity_reclassify_type";
+    if(!previous.includes(c.old_value))return oldMissing();
+    if(!c.evidence.includes(c.old_value))return "entity_old_name_not_in_quote";
+   } else if(c.action==="add"){
+    if(c.old_value!=="")return "entity_add_old_value_nonempty";
+    if(!c.replacement.trim())return "empty_replacement";
+    if(previous.includes(c.replacement))return "entity_already_present";
+    if(["person","organization"].includes(c.field)&&!c.evidence.includes(c.replacement))return "entity_new_name_not_in_quote";
+   } else {
+    if(!previous.includes(c.old_value))return oldMissing();
+    if(c.action==="remove"){
+     if(c.replacement!=="")return "entity_remove_replacement_nonempty";
+     if(!c.evidence.includes(c.old_value))return "entity_old_name_not_in_quote";
+    } else {
+     if(!c.replacement.trim())return "empty_replacement";
+     if(c.replacement===c.old_value)return "unchanged_replacement";
+    }
+   }
+  }
+ }
+ return null;
+}
+export type ValidationDiagnosis={accepted:boolean;reason:string|null;corrections_examined:number;individual_structural_pass:number;individual_structural_reject:number;individual_reasons:string[];corrections_truncated:boolean};
+export function diagnoseValidationOutput(s:Snapshot,body:any):ValidationDiagnosis{
+ const report=(reason:string|null,accepted=false):ValidationDiagnosis=>({accepted,reason,corrections_examined:0,individual_structural_pass:0,individual_structural_reject:0,individual_reasons:[],corrections_truncated:false});
+ if(body?.status!=="completed")return report("response_not_completed");
+ let parsed:any;
+ try{parsed=parseOutput(s,body);}catch{return report("response_structure");}
+ if(parsed!==null)return report(null,true);
+ if(!Array.isArray(body.output)||body.output.some((o:any)=>!o||typeof o!=="object"||(o.type==="message"&&o.content!=null&&!Array.isArray(o.content))))return report("response_structure");
+ const parts=body.output.filter((o:any)=>o.type==="message").flatMap((o:any)=>o.content??[]);
+ if(parts.some((p:any)=>p?.type==="refusal"))return report("refusal");
+ if(parts.some((p:any)=>!p||typeof p!=="object"||(p.type==="output_text"&&typeof p.text!=="string")))return report("response_structure");
+ const data=parts.filter((p:any)=>p.type==="output_text").map((p:any)=>p.text).join("");
+ if(!data)return report("empty_output");if(bytes(data)>16000)return report("output_byte_limit");
+ let x:any;try{x=JSON.parse(data);}catch{return report("invalid_json");}
+ let reason:string;try{reason=explainProposalRejection(s,x)??"unclassified_validator_rejection";}catch{reason="validator_exception";}
+ const out=report(reason);
+ // Analyse bounded individual correction shapes only after the actual whole row
+ // rejected. A single-pass count is NOT factual verification or a repair/apply.
+ if(Array.isArray(x?.corrections)){
+  out.corrections_truncated=x.corrections.length>4;
+  for(const c of x.corrections.slice(0,4)){
+   out.corrections_examined++;
+   const one={decision:"review_needed",corrections:[c]};
+   try{if(validProposal(s,one)){out.individual_structural_pass++;continue;}}catch{/* explain only */}
+   out.individual_structural_reject++;
+   try{out.individual_reasons.push(explainProposalRejection(s,one)??"unclassified_validator_rejection");}catch{out.individual_reasons.push("validator_exception");}
+  }
+ }
+ return out;
+}

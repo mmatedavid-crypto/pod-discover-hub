@@ -61,12 +61,14 @@ test("actual shared action handler has five-case allowlist and one exact organiz
  const preflight=async(transport,org)=>{workerCalls.push(["preflight",org]);return transport("/models")};
  const submit=async(db,transport,org,lane,ids)=>{workerCalls.push(["submit",org,lane,ids]);return transport("/mock-submit")};
  const poll=async(db,transport,org,id)=>{workerCalls.push(["poll",org,id]);return transport("/mock-poll")};
- const diag=async(db,transport,org,id)=>{workerCalls.push(["diagnostics",org,id]);return transport("/mock-diagnostics")};
+ const diag=async(db,transport,org,id,inspect)=>{workerCalls.push(["diagnostics",org,id,inspect]);return transport("/mock-diagnostics")};
  const handle=new Function("json","promoScopedOrganization","openai","explicitOrganizationHeaders","wave2Status","wave2Preflight","wave2Submit","wave2Poll","wave2ErrorDiagnostics",code+";return handleWave2Action;")(
    json,c=>c?.organization_verified?c.verified_organization_id:null,api,exactHeaders,status,preflight,submit,poll,diag);
  assert.equal((await handle(db,{action:"promo_editorial_apply"})).status,403);assert.equal(settingsReads,0);
  assert.equal((await handle(db,{action:"rss_wave2_status"})).status,200);assert.equal(settingsReads,0);
  for(const action of actionNames.slice(1))assert.equal((await handle(db,{action,lane:"episode",ids:["abc"],job_id:"id",organization_id:"org-attacker"})).status,200);
- assert.equal(settingsReads,4);assert.deepEqual(workerCalls,[["preflight",expected],["submit",expected,"episode",["abc"]],["poll",expected,"id"],["diagnostics",expected,"id"]]);assert(provider.every(x=>x.org===expected));
- cfg={...cfg,organization_verified:false};assert.equal((await handle(db,{action:"rss_wave2_submit"})).status,409);assert.equal(provider.length,4);
+ assert.equal(settingsReads,4);assert.deepEqual(workerCalls,[["preflight",expected],["submit",expected,"episode",["abc"]],["poll",expected,"id"],["diagnostics",expected,"id",false]]);assert(provider.every(x=>x.org===expected));
+ assert.equal((await handle(db,{action:"rss_wave2_error_diagnostics",job_id:"id",validation_reasons:true})).status,200);assert.deepEqual(workerCalls.at(-1),["diagnostics",expected,"id",true]);
+ assert.equal((await handle(db,{action:"rss_wave2_error_diagnostics",job_id:"id",validation_reasons:"true"})).status,200);assert.deepEqual(workerCalls.at(-1),["diagnostics",expected,"id",false]);
+ cfg={...cfg,organization_verified:false};assert.equal((await handle(db,{action:"rss_wave2_submit"})).status,409);assert.equal(provider.length,6);
 });
