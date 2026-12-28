@@ -1,18 +1,18 @@
 -- Durable ingestion boundary. No existing content is modified by this migration.
--- Minimal exact provider identities are added only by a separately source-reviewed purge.
-CREATE TABLE IF NOT EXISTS public.foreign_show_identity_blocks_v1 (
-  identity_kind text NOT NULL CHECK (identity_kind IN ('spotify_show','apple_show')),
-  identity_key text NOT NULL CHECK (length(identity_key) BETWEEN 1 AND 120),
-  blocked_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY(identity_kind,identity_key)
-);
-ALTER TABLE public.foreign_show_identity_blocks_v1 ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.foreign_show_identity_blocks_v1 FROM PUBLIC, anon, authenticated, readonly_codex, service_role;
-GRANT SELECT, INSERT, DELETE ON public.foreign_show_identity_blocks_v1 TO service_role;
+-- Reuse the existing protected exact feed blocklist and its current platform ACL/RLS.
+-- Provider IDs are attached only by a separately source-reviewed purge. No new table,
+-- role, policy or grant for blocklist storage, no domain-wide or fuzzy matching.
+ALTER TABLE public.podcast_feed_blocklist
+  ADD COLUMN spotify_show_key text COLLATE "C" CHECK (spotify_show_key IS NULL OR spotify_show_key ~ '^[A-Za-z0-9]{22}$'),
+  ADD COLUMN apple_show_key text COLLATE "C" CHECK (apple_show_key IS NULL OR apple_show_key ~ '^[0-9]{1,30}$');
+CREATE INDEX podcast_feed_blocklist_spotify_show_key_idx ON public.podcast_feed_blocklist(spotify_show_key)
+  WHERE spotify_show_key IS NOT NULL;
+CREATE INDEX podcast_feed_blocklist_apple_show_key_idx ON public.podcast_feed_blocklist(apple_show_key)
+  WHERE apple_show_key IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION public.skip_blocked_podcast_feed_v1()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE apple_key text;
+DECLARE apple_key text; spotify_url_key text;
 BEGIN
   IF NEW.rss_url IS NOT NULL AND EXISTS (
     SELECT 1 FROM public.podcast_feed_blocklist b WHERE b.rss_url_key = public.feed_url_key_v1(NEW.rss_url)
@@ -20,14 +20,18 @@ BEGIN
   IF NEW.publisher_feed_url IS NOT NULL AND EXISTS (
     SELECT 1 FROM public.podcast_feed_blocklist b WHERE b.rss_url_key = public.feed_url_key_v1(NEW.publisher_feed_url)
   ) THEN RETURN NULL; END IF;
-  apple_key := substring(NEW.apple_url from '/id([0-9]+)(?:[/?#]|$)');
-  IF EXISTS (SELECT 1 FROM public.foreign_show_identity_blocks_v1 b
-      WHERE (b.identity_kind='spotify_show' AND b.identity_key=NEW.spotify_id)
-         OR (b.identity_kind='apple_show' AND b.identity_key=apple_key)) THEN RETURN NULL; END IF;
+  -- Exact provider identities only, retaining the case-sensitive Spotify ID.
+  -- Anchor URL extraction to the actual provider authority/path; no host spoof
+  -- or /id substring from an unrelated URL. URL-only imports are covered too.
+  spotify_url_key := substring(btrim(NEW.spotify_url) from '(?i)^https?://open[.]spotify[.]com/(?:intl-[a-z]{2}/)?show/([A-Za-z0-9]{22})(?:[/?#]|$)');
+  apple_key := substring(btrim(NEW.apple_url) from '(?i)^https?://podcasts[.]apple[.]com/(?:[A-Za-z]{2}/)?podcast/(?:[^/?#]+/)?id([0-9]+)(?:[/?#]|$)');
+  IF EXISTS (SELECT 1 FROM public.podcast_feed_blocklist b
+      WHERE b.spotify_show_key=NEW.spotify_id OR b.spotify_show_key=spotify_url_key
+         OR b.apple_show_key=apple_key) THEN RETURN NULL; END IF;
   RETURN NEW;
 END $$;
 DROP TRIGGER IF EXISTS trg_skip_blocked_podcast_feed ON public.podcasts;
-CREATE TRIGGER trg_skip_blocked_podcast_feed BEFORE INSERT OR UPDATE OF rss_url,publisher_feed_url,spotify_id,apple_url
+CREATE TRIGGER trg_skip_blocked_podcast_feed BEFORE INSERT OR UPDATE OF rss_url,publisher_feed_url,spotify_id,spotify_url,apple_url
 ON public.podcasts FOR EACH ROW EXECUTE FUNCTION public.skip_blocked_podcast_feed_v1();
 
 CREATE OR REPLACE FUNCTION public.skip_foreign_episode_ingest_v1()
