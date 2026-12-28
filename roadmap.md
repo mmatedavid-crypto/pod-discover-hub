@@ -290,4 +290,11 @@
 ## RSS wave 2 review-only (2026-12-28, main 3732fc59, PR67) — applied + deployed, lane switched off
 - [x] 0241_rss_wave2_review_only applied (byte-identical to 20261228100500, SHA-256 2779a228…0a68); person-relevance-openai-batch deployed (submitted source SHA-256 4ede6ad7…9c99). Rolled-back real-DB trial: 0 failures / 59 checks. No controls row, no wave jobs, no ledger rows, no provider call.
 - [ ] Root: admin-only checks I could not run (no admin session in this sandbox): `rss_wave2_provider_preflight` (GET /models), `rss_wave2_status`, and the older status actions through the function.
-- [ ] Root decision before enabling: `rss_wave2_transition_v1` accepts a NULL file id (uploading→submitting) and a NULL batch id (submitting→submitted); the worker never sends NULL and the result holds the reserve without a provider call. Show lane input costs ~260 ms per show against the 8 s API statement limit (≈25 shows per call at most); episode lane ~18 ms per episode.
+- [x] NULL file/batch transition findings fixed by the tracked 0242 follow-up; real-PG trial confirms both refused without state changes. Show-lane performance still needs bounded groups (prior measurement ~260 ms/show); no controls enabled.
+
+## RSS wave 2 null-safe + scheduler follow-up (main 7a5ba94e, PR68 + PR70)
+- [x] 0242_rss_wave2_null_safe_transition applied byte-identical to 20261228104500 (SHA-256 63d4bfc8…a8fcb); original 0241 not reapplied. Only person-relevance-openai-batch deployed (submitted source SHA-256 8a7f6088…45d67); helpers unchanged.
+- [x] Local tests 6/6 + scheduler auth 2/2, Deno check clean. Real-PG rollback trial: fails=[], findings_count=0, 81/81 adverse calls denied with identical jobs/items/ledger; 66 other checks passed. Normal chain, conservative unknown-cost settlement, live RSS sources, expiry/cap/CAS guards and original ACL/RLS verified.
+- [x] Live: zero controls/jobs/items/wave-ledger/probes; anon/auth no RPC execution, service allowed, RLS on. Five outside requests (anon, wrong token, wrong trigger, anon bearer) returned 403. Legacy 4 ingested, promo 30 ingested. No provider request, settings write, frontend, purge or Release14 deployment.
+- [ ] Root: use the existing trusted scheduler credential server-side to call rss_wave2_status and rss_wave2_provider_preflight with exact trigger rss_wave2_scheduler. No valid scheduler caller was available in this sandbox; GET /models and funded-org/model match remain unverified. No credential was read or extracted.
+- [ ] Independent code review started; report pending at handoff.
