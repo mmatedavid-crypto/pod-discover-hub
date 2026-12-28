@@ -143,6 +143,7 @@ export default function PodcastYearArchivePage() {
         totalPages: pagination.totalPages,
         startIndex: pagination.startIndex,
         endIndex: pagination.endIndex,
+        episodeTitles: (payload.episodes || []).map(e => e.title),
       });
 
       setSeo({
@@ -204,6 +205,7 @@ export default function PodcastYearArchivePage() {
     totalPages: pagination.totalPages,
     startIndex: pagination.startIndex,
     endIndex: pagination.endIndex,
+    episodeTitles: eps.map(e => e.title),
   });
   const availableYears = (archive.available_years || archive.years || []).filter((y) => y.episode_count >= ANNUAL_ARCHIVE_MIN_EPISODES);
 
