@@ -1,4 +1,4 @@
-import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
+import { denyUntrustedCaller, isTrustedSchedulerCaller } from "../_shared/internal-auth.ts";
 // Admin-only OpenAI Batch orchestration for person–episode relevance review.
 // Actions: status | preview (dry run, no OpenAI call) | label_golden |
 // submit | poll | cancel | release | rollback. Submission is blocked unless the
@@ -528,6 +528,25 @@ async function tickAction(db: any) {
   return { ok: true, polled, benchmark, episode_pilot: episodePilot, stale_aborted: staleAborted, submits, committed_usd: committed, lane_usd: lane };
 }
 
+// Exactly four Wave2 actions are shared between the existing admin route and
+// the explicitly authenticated scheduler lane. No generic admin privilege.
+const RSS_WAVE2_SCHEDULER_ACTIONS = new Set([
+  "rss_wave2_status", "rss_wave2_provider_preflight", "rss_wave2_submit", "rss_wave2_poll",
+]);
+async function handleWave2Action(db: any, body: any): Promise<Response> {
+  if (!RSS_WAVE2_SCHEDULER_ACTIONS.has(body?.action)) return json({ok:false,error:"wave2_action_not_allowed"},403);
+  if (body.action === "rss_wave2_status") return json(await wave2Status(db));
+  const { data: cfg,error }=await db.from("app_settings").select("value").eq("key","promo_editorial_review_controls").maybeSingle();
+  const org=error?null:promoScopedOrganization(cfg?.value);
+  if (!org) return json({ok:false,error:"organization_not_verified"},409);
+  // Pin transport to this exact verified organization snapshot. No second
+  // controls read can silently change the target organization.
+  const api=(path: string, init: RequestInit = {})=>openai(path,{...init,headers:explicitOrganizationHeaders(init.headers,org)});
+  if(body.action==="rss_wave2_provider_preflight") return json(await wave2Preflight(api,org));
+  if(body.action==="rss_wave2_submit") return json(await wave2Submit(db,api,org,body.lane,body.ids));
+  return json(await wave2Poll(db,api,org,body.job_id));
+}
+
 Deno.serve(async (req) => {
   { const denied = await denyUntrustedCaller(req, "person-relevance-openai-batch"); if (denied) return denied; }
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -535,26 +554,24 @@ Deno.serve(async (req) => {
   try {
     let body: any = {};
     try { body = await req.clone().json(); } catch { /* empty */ }
-    // Cron may only run the bounded tick; every other action needs an admin.
+    // Preserve the existing generic cron tick. The Wave2 scheduler route
+    // requires the verified scheduler token provenance on this exact Request.
+    // The trigger string is a routing hint, NOT a credential or admin bypass.
     if (body.action === "tick" && body.trigger === "cron") return json(await tickAction(db));
+    if (req.method === "POST" && body.trigger === "rss_wave2_scheduler" &&
+        RSS_WAVE2_SCHEDULER_ACTIONS.has(body.action) && isTrustedSchedulerCaller(req)) {
+      return await handleWave2Action(db,body);
+    }
     const userId = await requireAdmin(db, req);
     if (!userId) return json({ ok: false, error: "admin_required" }, 403);
     const controls = await loadControls(db);
     switch (body.action || "status") {
       case "episode_pilot_status": return json(await episodePilotStatus(db));
-      case "rss_wave2_status": return json(await wave2Status(db));
+      case "rss_wave2_status":
       case "rss_wave2_provider_preflight":
       case "rss_wave2_submit":
-      case "rss_wave2_poll": {
-        const { data: cfg,error }=await db.from("app_settings").select("value").eq("key","promo_editorial_review_controls").maybeSingle();
-        const org=error?null:promoScopedOrganization(cfg?.value);
-        const api=await promoTransport(db);
-        if (!org || !api) return json({ok:false,error:"organization_not_verified"},409);
-        if(body.action==="rss_wave2_provider_preflight") return json(await wave2Preflight(api,org));
-        return json(await (body.action==="rss_wave2_submit"
-          ? wave2Submit(db,api,org,body.lane,body.ids)
-          : wave2Poll(db,api,org,body.job_id)));
-      }
+      case "rss_wave2_poll":
+        return await handleWave2Action(db,body);
       case "promo_editorial_review_status": return json(await promoEditorialStatus(db));
       case "promo_editorial_provider_preflight": return json(await promoOrganizationPreflight(body.expected_organization_id));
       case "promo_editorial_review_tick":
