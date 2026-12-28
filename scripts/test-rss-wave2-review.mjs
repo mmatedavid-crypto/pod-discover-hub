@@ -4,7 +4,9 @@ import {PGlite} from "@electric-sql/pglite";
 import {readFileSync} from "node:fs";
 import {buildLine,conservativeCost,validProposal,parseOutput,MODEL} from "../supabase/functions/_shared/rss-wave2-review.ts";
 import {wave2Submit,wave2Poll,wave2Preflight} from "../supabase/functions/_shared/rss-wave2-worker.ts";
-const SQL=readFileSync(new URL("../supabase/migrations/20261228100500_rss_wave2_review_only.sql",import.meta.url),"utf8");
+const ORIGINAL_SQL=readFileSync(new URL("../supabase/migrations/20261228100500_rss_wave2_review_only.sql",import.meta.url),"utf8");
+const FIX_SQL=readFileSync(new URL("../supabase/migrations/20261228104500_rss_wave2_null_safe_transition.sql",import.meta.url),"utf8");
+const SQL=ORIGINAL_SQL+"\n"+FIX_SQL;
 const id="11111111-1111-1111-1111-111111111111",pid="22222222-2222-2222-2222-222222222222",j="33333333-3333-3333-3333-333333333333",j2="44444444-4444-4444-4444-444444444444",org="org-test123";
 const raw="Kiss Anna kutató az adott epizódban a kutatási eredményekről, a módszer előnyeiről és az új vizsgálati lehetőségekről beszél. A műsor bemutatja az eredmények korlátait és értelmezését.";
 const stub=`
@@ -123,4 +125,62 @@ test("terminal import joins output + error by exact ID, skips stale/replayed, re
  imported.length=0;assert.equal((await wave2Poll(db,tr,org,j)).blocked,"duplicate_or_unknown_output");assert.equal(imported.length,0);
  const nonId=await wave2Preflight(async()=>({ok:true,status:200,organization:"Personal",data:{data:[{id:MODEL}]}}),org);
  assert(nonId.ok);assert.equal(nonId.organization_id_match,null);
+});
+
+test("adversarial NULL/misplaced file and batch IDs fail closed without changing job/item/ledger",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL);
+ const [x]=await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS snapshot",[id]);
+ const line=buildLine(x.snapshot);
+ const args=[j,"episode",org,JSON.stringify([line])];
+ await q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",args);
+ const guard=async(from,to,file=null,batch=null)=>(await q(db,"SELECT rss_wave2_transition_v1($1,$2,$3,$4,$5,$6) AS ok",[j,org,from,to,file,batch]))[0].ok;
+ const ledger=await q(db,"SELECT * FROM external_ai_budget_ledger");
+ const state=()=>q(db,"SELECT status,input_file,batch_id,updated_at FROM rss_wave2_jobs");
+ let before=await state();
+ assert.equal(await guard("reserved","uploading","file-injected"),false);
+ assert.equal(await guard("reserved","uploading",null,"batch_injected"),false);
+ assert.equal(await guard("reserved",null),false);
+ assert.deepEqual(await state(),before);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),ledger);
+ // Unknown expiry used to produce nullable allowed(); no permission from NULL.
+ await db.exec("CREATE OR REPLACE FUNCTION promo_editorial_expiry_v1() RETURNS timestamptz LANGUAGE SQL AS $$ SELECT NULL::timestamptz $$");
+ assert.equal((await q(db,"SELECT rss_wave2_allowed_v1($1) AS ok",[org]))[0].ok,false);
+ assert.equal(await guard("reserved","uploading"),false);
+ assert.deepEqual(await state(),before);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),ledger);
+ await db.exec("CREATE OR REPLACE FUNCTION promo_editorial_expiry_v1() RETURNS timestamptz LANGUAGE SQL AS $$ SELECT expires_at FROM external_ai_budget_grants WHERE id='openai_promo_editorial_review_2026_12_27' $$");
+ assert.equal(await guard("reserved","uploading"),true);before=await state();
+ for(const [file,batch] of [[null,null],["not-a-file",null],["file-valid","batch_injected"]])assert.equal(await guard("uploading","submitting",file,batch),false);
+ assert.deepEqual(await state(),before);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),ledger);
+ assert.equal(await guard("uploading","submitting","file-valid"),true);before=await state();
+ for(const [file,batch] of [[null,null],[null,"not-a-batch"],["file-replace","batch_valid"]])assert.equal(await guard("submitting","submitted",file,batch),false);
+ assert.deepEqual(await state(),before);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),ledger);
+ assert.equal(await guard("submitting","submitted",null,"batch_valid"),true);
+ assert.equal((await state())[0].input_file,"file-valid");
+ assert.equal((await q(db,"SELECT has_function_privilege('anon','rss_wave2_transition_v1(uuid,text,text,text,text,text)','EXECUTE') AS ok"))[0].ok,false);
+ assert.equal((await q(db,"SELECT has_function_privilege('service_role','rss_wave2_transition_v1(uuid,text,text,text,text,text)','EXECUTE') AS ok"))[0].ok,true);
+ const initialItem=await q(db,"SELECT * FROM rss_wave2_items");
+ for(const [status,result,cost] of [[null,null,null],["proposed",null,0],["proposed",{decision:"review_needed",corrections:null},0],["proposed",{decision:"review_needed",corrections:[]},0],["missing_output",null,"NaN"],["provider_error",null,"Infinity"],["provider_error",null,-1]]){
+  assert.equal((await q(db,"SELECT rss_wave2_import_v1($1,$2,$3,$4,$5) AS ok",[j,line.custom_id,result===null?null:JSON.stringify(result),status,cost]))[0].ok,false);
+ }
+ assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_items"),initialItem);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),ledger);
+ // Unknown cost is intentional and conservatively settles the held amount.
+ assert.equal((await q(db,"SELECT rss_wave2_import_v1($1,$2,NULL,'missing_output',NULL) AS ok",[j,line.custom_id]))[0].ok,true);
+ assert.equal((await q(db,"SELECT rss_wave2_settle_v1($1) AS amount",[j]))[0].amount,ledger[0].reserved_usd);
+ await db.close();
+});
+test("nullable guard inputs, nonfinite balance, unknown source exclusion do not admit or reserve",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL);
+ const [x]=await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS snapshot",[id]);const line=buildLine(x.snapshot);
+ for(const args of [[j,null,org,JSON.stringify([line])],[j,"episode",org,null],[null,"episode",org,JSON.stringify([line])],[j,"episode",org,"null"],[j,"episode",org,"{}"]]){
+  await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",args),/wave_gate/);
+ }
+ for(const balance of ["NaN","Infinity"]){
+  await q(db,"UPDATE app_settings SET value=value||jsonb_build_object('available_promo_credit_usd',$1::text) WHERE key='rss_wave2_review_controls'",[balance]);
+  assert.equal((await q(db,"SELECT rss_wave2_allowed_v1($1) AS ok",[org]))[0].ok,false);
+  await assert.rejects(q(db,"SELECT rss_wave2_reserve_v1($1,$2,$3,$4)",[j,"episode",org,JSON.stringify([line])]),/wave_gate/);
+ }
+ await db.exec("CREATE OR REPLACE FUNCTION episode_ingest_excluded_v1(jsonb) RETURNS bool LANGUAGE SQL AS $$ SELECT NULL::boolean $$");
+ assert.equal((await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS snapshot",[id]))[0].snapshot,null);
+ assert.equal((await q(db,"SELECT count(*)::int AS n FROM external_ai_budget_ledger"))[0].n,0);
+ assert.equal((await q(db,"SELECT count(*)::int AS n FROM rss_wave2_jobs"))[0].n,0);
+ await db.close();
 });
