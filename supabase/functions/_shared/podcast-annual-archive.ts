@@ -115,6 +115,7 @@ export function formatAnnualArchiveCopy(input: {
   totalPages: number;
   startIndex: number;
   endIndex: number;
+  episodeTitles?: readonly string[];
 }): { title: string; description: string; heading: string; intro: string; latestEpisodeLabel?: string; sourceLinks?: ReadonlyArray<{url: string; label: string}> } {
   const { podcastTitle, year, page, totalCount, totalPages, startIndex, endIndex } = input;
   const countLabel = `${totalCount} epizód`;
@@ -147,6 +148,30 @@ export function formatAnnualArchiveCopy(input: {
         { url: "https://apa.aputest.gg/archivum/2026", label: "APUTEST Podcast Awards 2026 – hivatalos eredmények" },
       ],
     };
+  }
+  // Page 3 has measured demand. Derive the day range only from the actual current
+  // page data, not from its ordinal positions; additional episodes are not numbered days.
+  if (input.podcastId === "b9b62713-d314-4da2-a69a-0b0dd2749df3"
+      && input.podcastSlug === "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval"
+      && podcastTitle === "Biblia egy év alatt - podcast Fábry Kornél püspök atyával"
+      && year === 2026 && page === 3 && totalPages >= page
+      && input.episodeTitles && input.episodeTitles.length === endIndex - startIndex + 1
+      && input.episodeTitles.length > 0) {
+    const nums = input.episodeTitles.map(title=>title.match(/^\s*(\d{1,3})\.?\s+nap(?:\s*[:–—-]|\s|$)/i))
+      .filter((m): m is RegExpMatchArray=>!!m)
+      .map(m=>Number(m[1]));
+    const other = input.episodeTitles.length - nums.length;
+    const min = Math.min(...nums), max = Math.max(...nums);
+    if (nums.length > 0 && min >= 1 && max <= 365 && new Set(nums).size === nums.length && max-min+1 === nums.length) {
+      const range = `${min}–${max}. nap`;
+      const additional = other ? ` és ${other} egyéb epizód` : "";
+      return {
+        title: `Biblia egy év alatt 2026 – ${range}, 3. oldal`,
+        heading: `Biblia egy év alatt 2026 – ${range}, 3. oldal`,
+        description: `Fábry Kornél 2026-os Biblia egy év alatt adásai: ${range}${additional} az archívum 3. oldalán. A ${startIndex}–${endIndex}. listaelem a Podiverzumon.`,
+        intro: `A Podiverzum ${totalCount} 2026-os megjelenést tart nyilván. Ezen az oldalon a ${startIndex}–${endIndex}. listaelem szerepel: ${nums.length} számozott napi olvasmány (${range})${additional}. A további napokat a többi archívumoldalon találod.`,
+      };
+    }
   }
   const yearAdj = huYearAdjective(year);
   const pageSuffix = page > 1 ? ` · ${page}/${totalPages}. oldal` : "";
