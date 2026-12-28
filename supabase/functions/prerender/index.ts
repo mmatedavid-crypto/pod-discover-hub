@@ -18,7 +18,7 @@ import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
-import { formatEpisodeSearchIntentSeo } from "../_shared/episode-search-intent-seo.ts";
+import { formatEpisodeSearchIntentSeo, resolveEpisodeIntentNavigation } from "../_shared/episode-search-intent-seo.ts";
 import { getReviewedPersonProfile } from "../_shared/reviewed-person-profiles.ts";
 import { formatPersonPage, personEpisodeRoleLabel, personRelatedListHeading } from "../_shared/person-page-copy.ts";
 import { categoryHeading, categoryIntro, categoryMetaDescription, categoryTitle } from "../_shared/category-copy.ts";
@@ -1151,6 +1151,8 @@ async function buildEpisode(
   const isAcceptedHungarian = isAcceptedHungarianPrerenderPodcast(pod);
   const safeSeoTitle = stripHtml(ep.seo_title || "");
   const intentSeo = await formatEpisodeSearchIntentSeo(ep, pod);
+  const intentNavigation = intentSeo ? await resolveEpisodeIntentNavigation(ep,pod,supabase as any) : [];
+  const intentNavigationHtml = intentNavigation.length ? `<nav aria-label="Kapcsolódó adások és források"><h2>Kapcsolódó adások és források</h2><ul>${intentNavigation.map(link=>`<li><a href="${esc(link.href)}">${esc(link.label)}</a></li>`).join("")}</ul></nav>` : "";
   const title = intentSeo?.title || safeSeoTitle || `${ep.display_title || ep.title} — ${pod.display_title || pod.title} | Podiverzum`;
   const aiSummaryText = stripHtml(ep.ai_summary || ep.summary);
   const desc = intentSeo?.description || peopleAwareEpisodeDescription(
@@ -1491,6 +1493,7 @@ async function buildEpisode(
   ${editorialImage.url ? `<img src="${esc(editorialImage.url)}" alt="${esc(ep.display_title || ep.title)}"${editorialImage.width && editorialImage.height ? ` width="${editorialImage.width}" height="${editorialImage.height}"` : ""} />` : ""}
   ${ep.published_at ? `<time datetime="${esc(ep.published_at)}">${esc(ep.published_at.slice(0, 10))}</time>` : ""}${isoDuration ? ` <span>· ${esc(isoDuration)}</span>` : ""}
 </header>
+${intentNavigationHtml}
 ${aiSummaryText ? `<section><h2>Összefoglaló</h2><p><strong>${esc(aiSummaryText)}</strong></p></section>` : ""}
 ${factsHtml}
 ${chaptersHtml}
