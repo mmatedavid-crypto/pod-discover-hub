@@ -1,0 +1,3222 @@
+{
+  "podcast_id": "d96406cc-ea69-44b6-8ef8-d3bd2a401a34",
+  "old_publisher_feed": "https://rss.buzzsprout.com/2542927.rss",
+  "current_incorrect_feed": "https://gondola.hu/gondola.rss",
+  "known_true_episode_ids": [
+    "3c2a5061-dc66-4a44-8056-be1f23266a40",
+    "145f03d6-c40b-4b91-bfc7-f35eea7b89e7",
+    "f8743d1c-33ef-4785-ae4e-f7804a4f10b1"
+  ],
+  "articles": [
+    {
+      "id": "00053682-b52a-42b6-9ee2-3c9eca21d3af",
+      "guid": "https://gondola.hu/hirek/322427",
+      "source_md5": "435501708c33c6f46d27ffb7eaf1e110"
+    },
+    {
+      "id": "00404436-266a-499d-af5f-c433a9956578",
+      "guid": "https://gondola.hu/cikkek/157647",
+      "source_md5": "c8ee738be0d91998369a3a1437354afc"
+    },
+    {
+      "id": "00dde6af-0bea-4a88-a4d5-73ba3782e769",
+      "guid": "https://gondola.hu/cikkek/157720",
+      "source_md5": "0e278d902693714c3fe9816ec5c6a4c8"
+    },
+    {
+      "id": "00e6e42d-f12b-40a7-9c31-91610c950d99",
+      "guid": "https://gondola.hu/hirek/322244",
+      "source_md5": "4ebefa289e79b22ee5ff677cd7ab55b1"
+    },
+    {
+      "id": "011a09b7-8212-4de3-879f-8711d837b85d",
+      "guid": "https://gondola.hu/hirek/322264",
+      "source_md5": "140a8fa71b3394b1e643aa3faa1d50a0"
+    },
+    {
+      "id": "012046e3-ccdd-403b-bbba-bf69ae8d42a2",
+      "guid": "https://gondola.hu/hirek/322119",
+      "source_md5": "6eaf48b583c63db8ade2a5d3a74e7112"
+    },
+    {
+      "id": "012d8273-a28d-412c-9f99-b713606a741a",
+      "guid": "https://gondola.hu/cikkek/157671",
+      "source_md5": "506fb07f10f8bdc35f3c867cd2b95363"
+    },
+    {
+      "id": "017ed0e5-7568-4607-ac65-a4fa5febb9e9",
+      "guid": "https://gondola.hu/hirek/322516",
+      "source_md5": "1d82511a9d8e3d0c54b3d0e6782040e7"
+    },
+    {
+      "id": "01b24456-af7b-4af2-b60a-ec1e417b599d",
+      "guid": "https://gondola.hu/hirek/322476",
+      "source_md5": "3874c560cc88d3d08b0d833470f813a4"
+    },
+    {
+      "id": "01f17b0f-cde0-474a-8eb9-2c55d86ec5ed",
+      "guid": "https://gondola.hu/cikkek/157616",
+      "source_md5": "cd3426e573143cda8ed5e209c02deee3"
+    },
+    {
+      "id": "02159985-ea35-4ef0-bca0-0fcb2087e9f1",
+      "guid": "https://gondola.hu/hirek/322561",
+      "source_md5": "a5b09c0b55e9aa3505f3e9c3910d8092"
+    },
+    {
+      "id": "022b05b2-6095-42e5-b621-066fc0019b8d",
+      "guid": "https://gondola.hu/hirek/322329",
+      "source_md5": "ce01cd12a7bf98dd57bb8db6987db76c"
+    },
+    {
+      "id": "04b91d19-528f-4fd3-b0e0-21b77ffd99a8",
+      "guid": "https://gondola.hu/hirek/322173",
+      "source_md5": "42057711b31ce61da3cbe0a016569295"
+    },
+    {
+      "id": "061d8dcb-9fd3-428e-8023-5077dcf34e76",
+      "guid": "https://gondola.hu/hirek/322483",
+      "source_md5": "68791cca7c33551cbda41154a0dd6c9b"
+    },
+    {
+      "id": "0640a309-9246-4536-82e1-07605b33b0d1",
+      "guid": "https://gondola.hu/hirek/322092",
+      "source_md5": "e6f3d3a5819ecbe3bdc3009461cc278b"
+    },
+    {
+      "id": "06c9a66d-7575-43b0-a4c7-7c863b85d10a",
+      "guid": "https://gondola.hu/hirek/322379",
+      "source_md5": "748e302d9326f1c83f4fb51450941047"
+    },
+    {
+      "id": "06fc417b-0a97-4220-8042-dc4ecdb21df9",
+      "guid": "https://gondola.hu/hirek/322508",
+      "source_md5": "5167f7bf5c3f24034272feaa0c3a66fe"
+    },
+    {
+      "id": "083df0fa-ce61-4928-9857-506bb6590d0e",
+      "guid": "https://gondola.hu/hirek/322527",
+      "source_md5": "89387f64de39bb37df01252455e44d80"
+    },
+    {
+      "id": "085b05ea-7293-410d-928a-d292e9469b58",
+      "guid": "https://gondola.hu/cikkek/157748",
+      "source_md5": "16bd947ed0675104be2952fedae83529"
+    },
+    {
+      "id": "094e7f8e-d231-4c8c-a7b0-0de736e109ce",
+      "guid": "https://gondola.hu/hirek/322528",
+      "source_md5": "a9ea51f85d25914c24374a760b8b0b5c"
+    },
+    {
+      "id": "0a5bf8af-ccdf-472f-900f-ca267a3b76d1",
+      "guid": "https://gondola.hu/cikkek/157668",
+      "source_md5": "87fbf282c659277bf73652bd3461d069"
+    },
+    {
+      "id": "0aa129f4-fd48-4fb1-8e27-c9007f80ded1",
+      "guid": "https://gondola.hu/hirek/322184",
+      "source_md5": "b82923056b675918ce45c702406f7008"
+    },
+    {
+      "id": "0bc89432-e092-4036-b627-450939cab468",
+      "guid": "https://gondola.hu/hirek/322063",
+      "source_md5": "b08a3626d36fa068ae4b227f27d25fd3"
+    },
+    {
+      "id": "0be6e094-cc3f-429a-b906-7c1abbc0313a",
+      "guid": "https://gondola.hu/cikkek/157706",
+      "source_md5": "e413782b286669c3fb622495c2329143"
+    },
+    {
+      "id": "0c5945ad-277b-4e16-b010-c60f787eb10f",
+      "guid": "https://gondola.hu/hirek/322068",
+      "source_md5": "073766e2ca6800e576f67e1e4fb95a9b"
+    },
+    {
+      "id": "0c6000a0-4745-40e0-9cca-99c16eba4e5f",
+      "guid": "https://gondola.hu/cikkek/157689",
+      "source_md5": "9dfed2586ff73733010883f6e34ba9a7"
+    },
+    {
+      "id": "0cf488ee-0ea7-4aac-94c6-7c8049b73e98",
+      "guid": "https://gondola.hu/hirek/322425",
+      "source_md5": "7366eeb3cf4ca0fd08302bc53aecf24f"
+    },
+    {
+      "id": "0d3733a9-a542-4de2-903f-9ce6be9cb964",
+      "guid": "https://gondola.hu/hirek/322242",
+      "source_md5": "31eedc491be84ed9f5a4f8f8cd90be3c"
+    },
+    {
+      "id": "0e31e2b7-a7c0-4ef7-b416-3e8e2db3b973",
+      "guid": "https://gondola.hu/hirek/322467",
+      "source_md5": "e2e2a480ff0b50404909041f4bbb7061"
+    },
+    {
+      "id": "0f2cc62b-3556-4861-a223-a3fc0da14e1e",
+      "guid": "https://gondola.hu/hirek/322510",
+      "source_md5": "0bfd7f5df2876c1d3f202fe980aab502"
+    },
+    {
+      "id": "0f68bc9b-12e3-49c6-8eaf-afeca4e4bdf6",
+      "guid": "https://gondola.hu/hirek/322418",
+      "source_md5": "09c53b90901d234db238352fc462169d"
+    },
+    {
+      "id": "0f778338-b0fc-4238-a662-3b0ca7112556",
+      "guid": "https://gondola.hu/hirek/322126",
+      "source_md5": "2132c3d9693609a5ba7ab8f5e09b7a60"
+    },
+    {
+      "id": "0fc0f177-f23c-4cd2-8e14-3d51eec93c88",
+      "guid": "https://gondola.hu/hirek/322189",
+      "source_md5": "fd4f92530cf49aaad2f9c0ff1679b316"
+    },
+    {
+      "id": "0ff118ba-eada-47c7-b36d-9e6bab146d4f",
+      "guid": "https://gondola.hu/hirek/322554",
+      "source_md5": "8eb421c3599d52630fe126bd0fc00539"
+    },
+    {
+      "id": "0fffef58-be8b-498b-a00e-7aa75e9fa9e6",
+      "guid": "https://gondola.hu/hirek/322073",
+      "source_md5": "988a1dd1397d6c64d8650cc8025d06ea"
+    },
+    {
+      "id": "108f6047-89e5-41d6-8fb1-0e691d299464",
+      "guid": "https://gondola.hu/hirek/322402",
+      "source_md5": "4f9e8aa3cf9739bcbad39c3d620cfe65"
+    },
+    {
+      "id": "10df579d-edc4-4842-890a-1c870c66d50b",
+      "guid": "https://gondola.hu/hirek/322270",
+      "source_md5": "570fb370a6252dc01faf8a24d1f8c025"
+    },
+    {
+      "id": "120041f6-1a32-4e27-8cf3-9a452f836fb1",
+      "guid": "https://gondola.hu/hirek/322462",
+      "source_md5": "2a45781a45a1c75a7ccb676e14314ad7"
+    },
+    {
+      "id": "120182dc-2226-4b4b-951c-ce9ac524eaef",
+      "guid": "https://gondola.hu/cikkek/157617",
+      "source_md5": "76cc8c008e23653d53c17ae0e87e9841"
+    },
+    {
+      "id": "1203174e-783a-432a-8342-1486b710bf7d",
+      "guid": "https://gondola.hu/hirek/322391",
+      "source_md5": "1117cc6793eec5285b62d4dc2cdaf58e"
+    },
+    {
+      "id": "1236ba34-2681-46aa-82e5-8c8fa312d291",
+      "guid": "https://gondola.hu/hirek/322546",
+      "source_md5": "7c22383a3e65c9e8f163c9f02006370a"
+    },
+    {
+      "id": "130c0b10-0b7f-4c5e-b71e-4038af1e61e9",
+      "guid": "https://gondola.hu/cikkek/157621",
+      "source_md5": "3a7fbc22fbc7aee02a11d2660c28d5db"
+    },
+    {
+      "id": "13978bc8-408d-459f-944c-d2219672ac3a",
+      "guid": "https://gondola.hu/hirek/322507",
+      "source_md5": "8b73d94b4e7837e87dcb77953e4c72b3"
+    },
+    {
+      "id": "13d36814-d2a6-4d0f-a47f-b51086f3d206",
+      "guid": "https://gondola.hu/hirek/322490",
+      "source_md5": "2756dc4561a7fdbae294579f830b457f"
+    },
+    {
+      "id": "13d800e1-32ab-418a-8cb5-4e7f9c8da784",
+      "guid": "https://gondola.hu/cikkek/157680",
+      "source_md5": "5da22ce298ad57db4ae5f9263fdd4428"
+    },
+    {
+      "id": "140bec28-28a6-4e99-864b-84eecc909219",
+      "guid": "https://gondola.hu/cikkek/157714",
+      "source_md5": "f0683ade07a5541450c674e7ef48701c"
+    },
+    {
+      "id": "1413c130-363f-4a22-a1b7-6894d88fe303",
+      "guid": "https://gondola.hu/hirek/322474",
+      "source_md5": "28ac273d21a0b4da0a26ed13803cd5bd"
+    },
+    {
+      "id": "1439c769-9ea7-4140-96a7-2b1e7e45b1de",
+      "guid": "https://gondola.hu/cikkek/157762",
+      "source_md5": "cfd5adbf4b1b1caf6eb07606e8555fd2"
+    },
+    {
+      "id": "14875f1e-12f0-447e-80ed-f1bd1da1bdc8",
+      "guid": "https://gondola.hu/hirek/322326",
+      "source_md5": "fc4eb19c97456db937253e8055e82221"
+    },
+    {
+      "id": "14b33223-1dd5-4d74-86e7-c6b4be07cf7c",
+      "guid": "https://gondola.hu/hirek/322504",
+      "source_md5": "5dcb7d61f34fd49f0feab42b17054004"
+    },
+    {
+      "id": "14ec0c9e-84f2-42af-9f56-9d6ae65d4476",
+      "guid": "https://gondola.hu/hirek/322038",
+      "source_md5": "e8a6594e063cc6bfd2a3af89d5cc08f2"
+    },
+    {
+      "id": "1541bfa7-2344-42a5-89a9-eda6d3337947",
+      "guid": "https://gondola.hu/hirek/322506",
+      "source_md5": "dba322ddae6952dc92f628c2d487f8e7"
+    },
+    {
+      "id": "15562c4e-1a6d-43af-adc9-11a1e447a49a",
+      "guid": "https://gondola.hu/hirek/322551",
+      "source_md5": "6ac13af49a96eea53d627fc6eb878f16"
+    },
+    {
+      "id": "157f3f15-40d9-45f6-98cc-75a4b40f6869",
+      "guid": "https://gondola.hu/hirek/322381",
+      "source_md5": "29aa88c11c3b6fc972671ceb5c31d7bc"
+    },
+    {
+      "id": "17308459-4a19-4f91-abeb-e1d79d139187",
+      "guid": "https://gondola.hu/hirek/322133",
+      "source_md5": "ae93a700fb199473c8d6ff3c9016cb9b"
+    },
+    {
+      "id": "17c3778a-6462-45cf-8e72-d8f7afe5cd96",
+      "guid": "https://gondola.hu/cikkek/157719",
+      "source_md5": "97832a79e6f16b8d0adf995858265b94"
+    },
+    {
+      "id": "17fb719a-b543-400f-8470-add0397f47aa",
+      "guid": "https://gondola.hu/hirek/322341",
+      "source_md5": "ca327c73b6f2c5cea1f3b08849f05caa"
+    },
+    {
+      "id": "18553368-f5ea-4c1d-9208-5a483361f9f4",
+      "guid": "https://gondola.hu/hirek/322471",
+      "source_md5": "b8a6cbe69284cfddec2addc9d1cdedf4"
+    },
+    {
+      "id": "1949fd3b-a88c-4d95-8521-6af3d892c422",
+      "guid": "https://gondola.hu/hirek/322366",
+      "source_md5": "b7ce50e51431c512bc3b5a7ab2556dbc"
+    },
+    {
+      "id": "1a344e74-a992-4b27-b19c-56d0f4ff671b",
+      "guid": "https://gondola.hu/cikkek/157596",
+      "source_md5": "ddd0b468a68ca44293bedef93a2b0c0f"
+    },
+    {
+      "id": "1a75eaa4-adab-4817-9a98-7f6de9c62cf8",
+      "guid": "https://gondola.hu/hirek/322423",
+      "source_md5": "c31df5291859fd2971305534637ab03d"
+    },
+    {
+      "id": "1ae18263-fe9c-4c2c-9af6-07d75d1d8fe1",
+      "guid": "https://gondola.hu/cikkek/157737",
+      "source_md5": "166f93f14f49fb1335309508597c0e3e"
+    },
+    {
+      "id": "1b1a4acf-9c8c-4ea6-9a35-8b013623c863",
+      "guid": "https://gondola.hu/hirek/322247",
+      "source_md5": "ea5bcd267af54ff493bbc17f21a05ab0"
+    },
+    {
+      "id": "1b6d8319-6293-4ba2-bc00-4d03770d14cd",
+      "guid": "https://gondola.hu/hirek/322470",
+      "source_md5": "51a6aee33fec8602f364132c57bff348"
+    },
+    {
+      "id": "1bb68812-ac4c-4e9f-aa9a-d7335f5678c7",
+      "guid": "https://gondola.hu/hirek/322072",
+      "source_md5": "d85e5695dedb19190f37ea8db6176c45"
+    },
+    {
+      "id": "1bfe91e8-b5d6-445a-9bfe-34bd51e60f9d",
+      "guid": "https://gondola.hu/hirek/322228",
+      "source_md5": "f781f8351e43b30b9e322719f827ae7b"
+    },
+    {
+      "id": "1cecb936-e235-4857-a078-bc038a352a22",
+      "guid": "https://gondola.hu/hirek/322064",
+      "source_md5": "75d35838c137def08fa67f8b4db89546"
+    },
+    {
+      "id": "1d14c197-2a06-4516-ac77-5bdd4b1a9847",
+      "guid": "https://gondola.hu/hirek/322322",
+      "source_md5": "21a7a498d2f0e17e7c69d67506c29a81"
+    },
+    {
+      "id": "1d8152bd-06fe-49c2-8aa3-350202740aa7",
+      "guid": "https://gondola.hu/hirek/322555",
+      "source_md5": "58ca5f6053fa9bf43369c9ec40fe59bb"
+    },
+    {
+      "id": "1db21627-3799-42c4-a24e-cf6624b2227a",
+      "guid": "https://gondola.hu/cikkek/157666",
+      "source_md5": "7cbf33c101b13ee4e478e14e58c83885"
+    },
+    {
+      "id": "1dd52520-1cde-4554-8faf-a089902aed62",
+      "guid": "https://gondola.hu/hirek/322267",
+      "source_md5": "9201fc2f3a2125ed313f7d6ca7c84c42"
+    },
+    {
+      "id": "1dda4a9f-5dc0-4cc6-b4d1-7bb65e9e197f",
+      "guid": "https://gondola.hu/cikkek/157664",
+      "source_md5": "95c47b047a132286f3cc4d88c2c35b36"
+    },
+    {
+      "id": "1df0822b-4fd1-4428-ad82-3de288d8eebe",
+      "guid": "https://gondola.hu/hirek/322509",
+      "source_md5": "0260cbdcab7faa11f975c9b67dfa54e9"
+    },
+    {
+      "id": "1e162e8c-959a-4581-8644-d453b013156f",
+      "guid": "https://gondola.hu/cikkek/157700",
+      "source_md5": "5478081a85a3129e97d3319c45839c88"
+    },
+    {
+      "id": "1e44169c-2eab-43ad-bdae-bc17d2b9ceb8",
+      "guid": "https://gondola.hu/hirek/322443",
+      "source_md5": "ca6875210b92f7fc7c601e0be8c7f762"
+    },
+    {
+      "id": "1e48a0cf-0d8c-492d-8354-7540f9074552",
+      "guid": "https://gondola.hu/cikkek/157598",
+      "source_md5": "8f460176fc314fa6dd0dbc6e1ed42728"
+    },
+    {
+      "id": "1e5b1146-5f68-4da7-ae3a-963da4c24513",
+      "guid": "https://gondola.hu/hirek/322399",
+      "source_md5": "3e49b8baa2f99ea09fd867a4e987854c"
+    },
+    {
+      "id": "1f368922-1266-4b50-a2af-c4af94367993",
+      "guid": "https://gondola.hu/cikkek/157712",
+      "source_md5": "99d7617b582e5332ed3c3ec4f028063b"
+    },
+    {
+      "id": "1f9c5fa8-bd9e-4e4b-9e3a-e1e406f82444",
+      "guid": "https://gondola.hu/hirek/322390",
+      "source_md5": "e83d31558e13cff7e8c9bd8114df4057"
+    },
+    {
+      "id": "1fd72b6c-7162-47fe-b1d3-63f78be1800b",
+      "guid": "https://gondola.hu/cikkek/157683",
+      "source_md5": "587d4cc27543d5659f253ac7db33c41a"
+    },
+    {
+      "id": "2075d7cd-9319-4292-bda8-23438146d8ac",
+      "guid": "https://gondola.hu/hirek/322082",
+      "source_md5": "f12869b6ef62d61f74f0b1664fdf8ac8"
+    },
+    {
+      "id": "218b080b-e10c-4516-9d47-f1835ff9b5c1",
+      "guid": "https://gondola.hu/hirek/322385",
+      "source_md5": "c0d1b7df6a85e7b8e5576322f986508f"
+    },
+    {
+      "id": "21a07a05-63ef-4b44-a3cb-a9f81a5ed680",
+      "guid": "https://gondola.hu/hirek/322529",
+      "source_md5": "77ffc687d04a3ea281b729e1bd4a08c3"
+    },
+    {
+      "id": "21ced6e8-41b0-4086-a507-6d8482f415e2",
+      "guid": "https://gondola.hu/cikkek/157658",
+      "source_md5": "0cc1cce951876d004aa54924ca87a309"
+    },
+    {
+      "id": "22254ff3-96f1-4e02-9748-de94ae9a8874",
+      "guid": "https://gondola.hu/hirek/322497",
+      "source_md5": "f60c5d6bc653408d28dd8c265dca4d34"
+    },
+    {
+      "id": "22ac12be-b33e-495e-9721-86cfcaae2339",
+      "guid": "https://gondola.hu/cikkek/157662",
+      "source_md5": "836d40bcbc7e870e53e84a3ccda7afaa"
+    },
+    {
+      "id": "22bcc6f0-c681-417e-93a8-d3f37561d691",
+      "guid": "https://gondola.hu/hirek/322420",
+      "source_md5": "792ac8f7a37256f111b7ccf8e27fe733"
+    },
+    {
+      "id": "22c684b1-93c2-4f6b-803f-481768b08da4",
+      "guid": "https://gondola.hu/hirek/322365",
+      "source_md5": "69dab0ea07831ab757e661c1e5362923"
+    },
+    {
+      "id": "2304846d-703a-47a0-a1f8-8725097beeba",
+      "guid": "https://gondola.hu/hirek/322567",
+      "source_md5": "896837bc5443eaa923276c7bfabd5834"
+    },
+    {
+      "id": "230f12f2-649a-400e-b4b0-a9ca0ed48b27",
+      "guid": "https://gondola.hu/hirek/322243",
+      "source_md5": "3a371a7d1ecc481836f1d288aabde65c"
+    },
+    {
+      "id": "23141a1c-0fd4-4838-945a-1058fd3767f6",
+      "guid": "https://gondola.hu/cikkek/157759",
+      "source_md5": "98ada372277cc38e94f04d9306f93636"
+    },
+    {
+      "id": "23495ee6-a8b6-4a73-8f62-de013f00f135",
+      "guid": "https://gondola.hu/hirek/322449",
+      "source_md5": "b0e3b13e9ba222d7c3e48acf83fca242"
+    },
+    {
+      "id": "23de02a3-cfee-47a5-9f39-ca23a795fc82",
+      "guid": "https://gondola.hu/hirek/322441",
+      "source_md5": "c6d18106a9328bacfcd9a6de9fcba3b7"
+    },
+    {
+      "id": "241dd18c-9872-4f1f-8300-b0c0f78352b0",
+      "guid": "https://gondola.hu/hirek/322290",
+      "source_md5": "4af088b664cddef86a1ee3b3bbe209e1"
+    },
+    {
+      "id": "24279297-3bed-451b-864a-e4b1153ac027",
+      "guid": "https://gondola.hu/cikkek/157603",
+      "source_md5": "c9dadb0e5aec51bea908bea4e2e63e33"
+    },
+    {
+      "id": "2436087f-abec-4c05-808b-eba2af278227",
+      "guid": "https://gondola.hu/cikkek/157635",
+      "source_md5": "78783e94db7182b45a44c3d2264f11d6"
+    },
+    {
+      "id": "24dc8ec5-2e26-480e-948d-e6babb2925cb",
+      "guid": "https://gondola.hu/hirek/322388",
+      "source_md5": "56cde39762464f2e654f99a6ef2a86a4"
+    },
+    {
+      "id": "24f480c8-f6b1-4e87-a312-d7d3bc5559e3",
+      "guid": "https://gondola.hu/hirek/322218",
+      "source_md5": "5b9bbbd25fee5bdf4913e623fef4d413"
+    },
+    {
+      "id": "2543c9a9-5c70-4941-a6fd-fe27dca7cde7",
+      "guid": "https://gondola.hu/hirek/322145",
+      "source_md5": "a5e21a390527b92121dbbd577a9717eb"
+    },
+    {
+      "id": "257592d5-9dc3-40c0-b538-8ab6029bcd46",
+      "guid": "https://gondola.hu/hirek/322458",
+      "source_md5": "9522035d40aa6cee83431ee27d0c04ab"
+    },
+    {
+      "id": "26017446-cf2c-4fc4-a5a1-85e467b2f7f9",
+      "guid": "https://gondola.hu/hirek/322202",
+      "source_md5": "2c62551e29de5be9f656db507a64ef27"
+    },
+    {
+      "id": "260e1a77-beaf-4318-908b-7e4adb284e7e",
+      "guid": "https://gondola.hu/hirek/322049",
+      "source_md5": "3d34d9caefa187803239913766988365"
+    },
+    {
+      "id": "2626a475-3873-44de-b047-cb15b810c41f",
+      "guid": "https://gondola.hu/cikkek/157656",
+      "source_md5": "90e973e9f21510d3462c7e4801a03f64"
+    },
+    {
+      "id": "2641128f-5705-4066-aaae-ec1977ac1686",
+      "guid": "https://gondola.hu/hirek/322447",
+      "source_md5": "f94a248839edb4d24c4abdbbf477e71f"
+    },
+    {
+      "id": "26aea675-52ee-4f58-9f71-212edf795141",
+      "guid": "https://gondola.hu/hirek/322144",
+      "source_md5": "df5d3f5ec43f72dc5f244c36371cc01f"
+    },
+    {
+      "id": "28fdee1f-e810-4f6f-bd79-7a62ba5869fe",
+      "guid": "https://gondola.hu/hirek/322283",
+      "source_md5": "6d841170abb2355c491ef5c01155ba94"
+    },
+    {
+      "id": "2973793f-1813-4faf-86f7-27428ac70689",
+      "guid": "https://gondola.hu/hirek/322426",
+      "source_md5": "c3a2df13e47d5e29953c3ad16cd5867e"
+    },
+    {
+      "id": "2a70f3e1-dbc7-45f5-8372-9ecef88c5f54",
+      "guid": "https://gondola.hu/cikkek/157708",
+      "source_md5": "3f657d2fbc33c3d33148356f3929056a"
+    },
+    {
+      "id": "2af7410d-adcd-4e85-8136-06a5c960b62f",
+      "guid": "https://gondola.hu/hirek/322460",
+      "source_md5": "315484a1bd485311a8c3b05f6a3ebf1e"
+    },
+    {
+      "id": "2b2f63ad-b6c8-425a-85d2-510f0512e020",
+      "guid": "https://gondola.hu/hirek/322294",
+      "source_md5": "01c72b454fadafc38541a18788816385"
+    },
+    {
+      "id": "2c2e18af-ce22-48e6-8030-b70abfd4313a",
+      "guid": "https://gondola.hu/hirek/322312",
+      "source_md5": "b1e52427bed9f5228262c08e088c8543"
+    },
+    {
+      "id": "2c4e3e51-f2df-4475-ad1a-e1bbef4e9f06",
+      "guid": "https://gondola.hu/hirek/322180",
+      "source_md5": "9338cd0f286f6d88e2eab447ec883ba7"
+    },
+    {
+      "id": "2cac8061-7364-4328-9cdd-0ecd38dc4ace",
+      "guid": "https://gondola.hu/hirek/322172",
+      "source_md5": "585ab2e9d78421e1e6db1dacb8ec4401"
+    },
+    {
+      "id": "2cf0d920-fe21-4437-a383-ed40906a7604",
+      "guid": "https://gondola.hu/hirek/322311",
+      "source_md5": "ef3a3a7064d2714f956f8292d1cfdc47"
+    },
+    {
+      "id": "2d295116-bb94-470a-b384-f4d4958611bd",
+      "guid": "https://gondola.hu/hirek/322345",
+      "source_md5": "bb51235eb5e7d1eb0d4667974fd32468"
+    },
+    {
+      "id": "2d31381a-d7f2-4c5b-a63f-e2891c2c6e57",
+      "guid": "https://gondola.hu/hirek/322530",
+      "source_md5": "40f381db1d68f40e64bd62ac75f1aff7"
+    },
+    {
+      "id": "2d436f4b-501d-470c-b1ce-2205bd7b2ffd",
+      "guid": "https://gondola.hu/hirek/322319",
+      "source_md5": "e96f80e85059b2d558a1062b9aa3a6e6"
+    },
+    {
+      "id": "2d77c6d6-ceec-477e-b203-b328bd515589",
+      "guid": "https://gondola.hu/cikkek/157594",
+      "source_md5": "152af43ed0311caeb07be160678bfc37"
+    },
+    {
+      "id": "2dfa3453-472a-4f5e-84ec-e07137d47f79",
+      "guid": "https://gondola.hu/hirek/322103",
+      "source_md5": "406f68de3e020adb1eaccea033bafced"
+    },
+    {
+      "id": "2ef52be5-a63b-4722-a5a1-5bd0920457a3",
+      "guid": "https://gondola.hu/hirek/322081",
+      "source_md5": "d77f817e9db045961918a26ce5494671"
+    },
+    {
+      "id": "30501934-09c4-4373-aaff-54ce327f887e",
+      "guid": "https://gondola.hu/cikkek/157736",
+      "source_md5": "5d72ff87ccf0fec7446ebd98632a39c3"
+    },
+    {
+      "id": "30774381-920e-481c-95d6-c1d40d75f3d7",
+      "guid": "https://gondola.hu/cikkek/157697",
+      "source_md5": "53d8e83e152ae82bbd253f9dccccb110"
+    },
+    {
+      "id": "30e05064-c265-4a98-a5d3-f69e6d92b3b0",
+      "guid": "https://gondola.hu/hirek/322333",
+      "source_md5": "058d0649e4d67186f2d152afab28e4b5"
+    },
+    {
+      "id": "31a0bd0d-4a31-4efe-b37c-b47e54091c85",
+      "guid": "https://gondola.hu/hirek/322190",
+      "source_md5": "1c69594ada27b02f674c868c44ac69b2"
+    },
+    {
+      "id": "31aad120-baff-4069-bc9d-dd62463c106e",
+      "guid": "https://gondola.hu/hirek/322211",
+      "source_md5": "99ab26922aca18c7af9d40ec31762766"
+    },
+    {
+      "id": "31afb2d6-4455-4ecb-9258-d34122858cac",
+      "guid": "https://gondola.hu/cikkek/157650",
+      "source_md5": "2559ecff78d63a3ce7c2dd9e379e3327"
+    },
+    {
+      "id": "329960e7-b7aa-461d-8d01-0b265a2fc901",
+      "guid": "https://gondola.hu/hirek/322281",
+      "source_md5": "d247addebe97e97cd318b580d62d1ae5"
+    },
+    {
+      "id": "32a0e552-d627-4c25-9b7e-5c3b93f3dbe2",
+      "guid": "https://gondola.hu/hirek/322024",
+      "source_md5": "1e315bc5053790fc2cff0901efa373ca"
+    },
+    {
+      "id": "32f68e04-0169-4e08-a0a7-59a6e383e445",
+      "guid": "https://gondola.hu/hirek/322260",
+      "source_md5": "762036e1139531189b84b60a21a41d59"
+    },
+    {
+      "id": "32f85e26-fcc9-47e2-99c1-25054d50131f",
+      "guid": "https://gondola.hu/cikkek/157771",
+      "source_md5": "f8ba3bdd728e0fc7a280f3d40b94cee3"
+    },
+    {
+      "id": "3371f7db-7981-4d96-bf3a-5167cb0e4934",
+      "guid": "https://gondola.hu/hirek/322456",
+      "source_md5": "09940d35dc6bc57bf8b1a8a48e179eb0"
+    },
+    {
+      "id": "348c9499-70ac-460c-b6e0-45e4adfa47e0",
+      "guid": "https://gondola.hu/hirek/322472",
+      "source_md5": "204fedb93ca4c82f56153d6aaf982e91"
+    },
+    {
+      "id": "34a6599e-6cc0-45fc-8b3d-2bedb438825a",
+      "guid": "https://gondola.hu/hirek/322325",
+      "source_md5": "7ee90b8457fe5e736af57fa6ebae6663"
+    },
+    {
+      "id": "34f665a5-f5af-49f6-ae3c-10971940a681",
+      "guid": "https://gondola.hu/hirek/322155",
+      "source_md5": "55cc41fd8705523347de09fb1b156c86"
+    },
+    {
+      "id": "356fd5a5-7da3-4934-b593-b3368cd4705d",
+      "guid": "https://gondola.hu/hirek/322262",
+      "source_md5": "6a19108bf8c935a8a6d5bd56bbf18045"
+    },
+    {
+      "id": "35c4b0f7-0406-474a-8612-87029e88d67e",
+      "guid": "https://gondola.hu/hirek/322277",
+      "source_md5": "5b681914a8d974b8f06d600faee15c86"
+    },
+    {
+      "id": "35cc37e0-b74d-4a28-97ae-669c5dc0953e",
+      "guid": "https://gondola.hu/hirek/322401",
+      "source_md5": "3e74295b44f44f049c8bc09f023cfd32"
+    },
+    {
+      "id": "36674e5f-87df-44a2-bffe-1bfef6701c9b",
+      "guid": "https://gondola.hu/hirek/322181",
+      "source_md5": "e86c1ca4c7526cd69f36fe6352884e94"
+    },
+    {
+      "id": "36939ecc-b990-48b0-9bbd-de26d738b171",
+      "guid": "https://gondola.hu/hirek/322331",
+      "source_md5": "3811774e019b06fc5320aaa09c8145a0"
+    },
+    {
+      "id": "3777e905-2ade-44b9-a5d2-214603b4743c",
+      "guid": "https://gondola.hu/hirek/322140",
+      "source_md5": "f84057708cfd3c94bdffc87291abe755"
+    },
+    {
+      "id": "37d78b59-1295-4634-be74-02681e66c1f2",
+      "guid": "https://gondola.hu/hirek/322302",
+      "source_md5": "966db216e459f0ab0fde4b0f3d497d5e"
+    },
+    {
+      "id": "37f91f57-25ca-4764-a2bd-6ac8d46b8a16",
+      "guid": "https://gondola.hu/hirek/322233",
+      "source_md5": "c37451f91c715095817d18e2d2dcc5df"
+    },
+    {
+      "id": "3807d80a-f866-481f-aeb1-5ae3079d4d4d",
+      "guid": "https://gondola.hu/hirek/322424",
+      "source_md5": "55b16b4b68ec38bdfbbfa4be7c1484f2"
+    },
+    {
+      "id": "38139f0d-443b-46c0-92ab-2495fc374b05",
+      "guid": "https://gondola.hu/cikkek/157660",
+      "source_md5": "18b1e8b480e9c66af4a35705ebc681a5"
+    },
+    {
+      "id": "397bc5ac-a477-486d-9650-8aa6bfcc0d50",
+      "guid": "https://gondola.hu/cikkek/157678",
+      "source_md5": "31c398d1dde1b70ee95f0dffb0518b03"
+    },
+    {
+      "id": "39c274fb-0769-40d5-9a63-d125db4a13bc",
+      "guid": "https://gondola.hu/hirek/322534",
+      "source_md5": "48c597e2a1077030f71b00eed8108747"
+    },
+    {
+      "id": "39c80019-e89e-45a7-bde7-acffb4c1dba0",
+      "guid": "https://gondola.hu/hirek/322560",
+      "source_md5": "9f4c0c6a46a7de0989c94d97014f176e"
+    },
+    {
+      "id": "3a57588d-3407-40e2-bbe2-cd81d3d2b93d",
+      "guid": "https://gondola.hu/hirek/322478",
+      "source_md5": "1435b336c6e794c912e2ce3cae59c71e"
+    },
+    {
+      "id": "3b003418-1e38-4502-8d4d-4789b54b9dca",
+      "guid": "https://gondola.hu/cikkek/157707",
+      "source_md5": "5c4b93dfd550393538dccebdbb762606"
+    },
+    {
+      "id": "3b4b797e-e3fc-4c3c-9286-a272aba4eec4",
+      "guid": "https://gondola.hu/hirek/322021",
+      "source_md5": "f3491adf3db020f28a80c9dc85fa4000"
+    },
+    {
+      "id": "3b57ed28-b4b4-497c-a30a-808707a5f5a7",
+      "guid": "https://gondola.hu/hirek/322307",
+      "source_md5": "504c762d71bd1c04d20ba8f49a6db2cb"
+    },
+    {
+      "id": "3b5b4332-5a15-4192-afa9-09aa0b03b215",
+      "guid": "https://gondola.hu/hirek/322521",
+      "source_md5": "0fa979ac82dc83eac76b1f14be81e2f1"
+    },
+    {
+      "id": "3b79100e-8979-41c5-9a7b-ea6922cd3df9",
+      "guid": "https://gondola.hu/hirek/322496",
+      "source_md5": "066f774e8d3718885b84c17a3d6d1161"
+    },
+    {
+      "id": "3b7b8ac1-e701-41eb-ad9a-9210f17fb330",
+      "guid": "https://gondola.hu/hirek/322320",
+      "source_md5": "b6d253684098bfc48d53c4f0b914233b"
+    },
+    {
+      "id": "3b8932d8-5d3c-4471-94a6-f77d6e7c6e16",
+      "guid": "https://gondola.hu/hirek/322372",
+      "source_md5": "57392a1845453dbef354cfa6dbd4096e"
+    },
+    {
+      "id": "3bb46763-1034-4983-87a9-fa65e0cef4b4",
+      "guid": "https://gondola.hu/hirek/322147",
+      "source_md5": "90e9128ac665c391354cf764e36294fe"
+    },
+    {
+      "id": "3bbc0069-8383-4209-a63c-28b1325a9dd6",
+      "guid": "https://gondola.hu/cikkek/157718",
+      "source_md5": "bb0f9f60b8b9e0cf565eee4e2b02b0e4"
+    },
+    {
+      "id": "3bc0ea73-df3e-4e25-b220-7e656a7c7131",
+      "guid": "https://gondola.hu/hirek/322127",
+      "source_md5": "d8e7c068e8ead50071df6a4a38629d40"
+    },
+    {
+      "id": "3c281e03-f204-45d0-98da-f6fbd7053af3",
+      "guid": "https://gondola.hu/hirek/322559",
+      "source_md5": "d43c1fb8bd8eeaae9fab348342d46ce3"
+    },
+    {
+      "id": "3cd82957-ba83-4084-856b-7577f6a61806",
+      "guid": "https://gondola.hu/hirek/322568",
+      "source_md5": "31697ad019ad5a2f9285816a8efac063"
+    },
+    {
+      "id": "3d19f8ad-459d-4ffe-a997-4339a27fea03",
+      "guid": "https://gondola.hu/hirek/322514",
+      "source_md5": "2825f1fd0432f408c1bd7605c66ca36c"
+    },
+    {
+      "id": "3d8a3592-c623-4a46-b0b8-aeb1e1964506",
+      "guid": "https://gondola.hu/hirek/322412",
+      "source_md5": "c979b6319e3f8ba984108fc8e7ba5fa7"
+    },
+    {
+      "id": "3daa5aad-f9f9-452c-aa0b-3aaeca37d387",
+      "guid": "https://gondola.hu/cikkek/157764",
+      "source_md5": "23609836027b80fb84e68dea911e94cf"
+    },
+    {
+      "id": "3f1c564e-9cfd-44e1-9174-49107e03b0f2",
+      "guid": "https://gondola.hu/hirek/322452",
+      "source_md5": "051e9ea098a870ac52a3ff8ee92a2159"
+    },
+    {
+      "id": "3f28dc59-4217-4a8e-bfa8-c09ba9b0f882",
+      "guid": "https://gondola.hu/hirek/322293",
+      "source_md5": "806a08ec172cd2d33ace0b3d4cd9479a"
+    },
+    {
+      "id": "3feeb316-725d-4a83-9053-0ace4e8c7077",
+      "guid": "https://gondola.hu/cikkek/157602",
+      "source_md5": "30a2f9b4219e8e831556b108c1adc62b"
+    },
+    {
+      "id": "40a5abff-9f00-48e7-98b7-e9f2c4f03165",
+      "guid": "https://gondola.hu/hirek/322310",
+      "source_md5": "0503e2fa37764feecc5dfa40fd1cb8aa"
+    },
+    {
+      "id": "4139c713-1c1c-4bac-b9e6-7f28ac9d1999",
+      "guid": "https://gondola.hu/cikkek/157733",
+      "source_md5": "3430206770f37ae445e59e850aae5b46"
+    },
+    {
+      "id": "41bb413a-609c-4f23-8ec1-a2fc0957d7a9",
+      "guid": "https://gondola.hu/hirek/322457",
+      "source_md5": "2d73ae909fcd8865c3499448b6d3ae2a"
+    },
+    {
+      "id": "41e507ea-dd53-4f6b-b457-0fd5670b3350",
+      "guid": "https://gondola.hu/cikkek/157726",
+      "source_md5": "4890d8073b6f227fc896ab70402c8d3b"
+    },
+    {
+      "id": "434e7dec-fecf-4900-93a2-058763fe59b8",
+      "guid": "https://gondola.hu/cikkek/157633",
+      "source_md5": "576f137362d40b4b0d4d33f6d9593c8f"
+    },
+    {
+      "id": "4384295e-be24-44f3-b46f-bed83ac72f09",
+      "guid": "https://gondola.hu/hirek/322377",
+      "source_md5": "0aa665bc1410e53327868d887172a494"
+    },
+    {
+      "id": "444d1c19-03db-4711-9f34-ea5fe86fd19c",
+      "guid": "https://gondola.hu/hirek/322164",
+      "source_md5": "22fb8a977f93da50b8fae4f4eaa34544"
+    },
+    {
+      "id": "4462fed0-8bfb-4243-9450-25ed74610c2a",
+      "guid": "https://gondola.hu/cikkek/157766",
+      "source_md5": "4fe602c124a07c083edcd56f0b739f28"
+    },
+    {
+      "id": "45943c80-efa5-4c30-a367-8be32087409e",
+      "guid": "https://gondola.hu/hirek/322417",
+      "source_md5": "ad0ab78c250815745d390a448aa6acb0"
+    },
+    {
+      "id": "45e60aff-eb9a-4266-b2ee-20423dc579ae",
+      "guid": "https://gondola.hu/hirek/322511",
+      "source_md5": "0624a40dc2870f4eebadd0dc439a0f42"
+    },
+    {
+      "id": "46d17997-0be2-410a-9238-6acf5a7144be",
+      "guid": "https://gondola.hu/hirek/322093",
+      "source_md5": "404b10d4fd5ff7cf2f8babd71e11dc2a"
+    },
+    {
+      "id": "47227b6d-0845-42ca-aae5-7e39c5baee24",
+      "guid": "https://gondola.hu/hirek/322276",
+      "source_md5": "6f366ef11c6db548b0ddc8ad85f73957"
+    },
+    {
+      "id": "4744b5af-d434-434e-8875-7d416cc9471c",
+      "guid": "https://gondola.hu/hirek/322207",
+      "source_md5": "ecf4f597a6c03559bfa50c36dce43276"
+    },
+    {
+      "id": "484ba0bf-e675-4f50-ada6-444175cef7a5",
+      "guid": "https://gondola.hu/hirek/322501",
+      "source_md5": "17ad173fae638117cd811a4b1261b9ab"
+    },
+    {
+      "id": "48ad3b11-fdf9-4d4e-a58b-84134fb4cdb2",
+      "guid": "https://gondola.hu/hirek/322163",
+      "source_md5": "1a58082bf486d0a4f87e7bbb5a5cf738"
+    },
+    {
+      "id": "48dbb464-7023-4c98-9243-3cd584f92a80",
+      "guid": "https://gondola.hu/hirek/322544",
+      "source_md5": "5105cbbb1de715e0439b998c65f5b6be"
+    },
+    {
+      "id": "4953680a-797e-4883-9403-b026025cbc66",
+      "guid": "https://gondola.hu/hirek/322152",
+      "source_md5": "7ade6bd01db7454e97509d2ef487e3bb"
+    },
+    {
+      "id": "495b27e9-07fc-43e6-9fa6-254989d64887",
+      "guid": "https://gondola.hu/hirek/322110",
+      "source_md5": "ca2a531ec630c79e822e4d6c1a989e50"
+    },
+    {
+      "id": "49709656-e030-4b55-9868-87d2cb6d5830",
+      "guid": "https://gondola.hu/hirek/322238",
+      "source_md5": "7ef71a0b03dddd21f63cb75c49812b88"
+    },
+    {
+      "id": "4993e7f0-b9ad-48b9-a46c-8072fc81edd2",
+      "guid": "https://gondola.hu/hirek/322548",
+      "source_md5": "d84bb6a5579ada817d42e27053670d96"
+    },
+    {
+      "id": "49fc511d-5486-4459-8139-3d1514f42c8f",
+      "guid": "https://gondola.hu/cikkek/157640",
+      "source_md5": "6eae47c09ca27c45185e480e92275c00"
+    },
+    {
+      "id": "4a2d3abc-4267-4d75-9f67-7821dd844366",
+      "guid": "https://gondola.hu/hirek/322541",
+      "source_md5": "398e342f6ff97418c5f6e74bd38c739f"
+    },
+    {
+      "id": "4ac9291d-256c-46e1-9852-d8580efa2dca",
+      "guid": "https://gondola.hu/hirek/322200",
+      "source_md5": "e640af1711cf46266de4369fcdc3762c"
+    },
+    {
+      "id": "4b0bc796-65d9-485b-9c97-532041c202ea",
+      "guid": "https://gondola.hu/hirek/322435",
+      "source_md5": "6f48caffb6c68b4e5171461e4f8d0f92"
+    },
+    {
+      "id": "4b7ea910-fb48-44cd-8a52-112d06cd61d4",
+      "guid": "https://gondola.hu/hirek/322303",
+      "source_md5": "4b943484d1ec7a8db9e8053f4e9139a3"
+    },
+    {
+      "id": "4b95a8d1-2948-4803-beff-aafb552ed72f",
+      "guid": "https://gondola.hu/cikkek/157702",
+      "source_md5": "c29d600366741ec116965f16f9d0b394"
+    },
+    {
+      "id": "4bdd4a22-d2b9-46b8-a9bc-81726c44858f",
+      "guid": "https://gondola.hu/hirek/322352",
+      "source_md5": "5df1a1e5387127d2169a99edc03d7ad2"
+    },
+    {
+      "id": "4d852ab2-86b8-41cc-a2fd-62f9e345aa2e",
+      "guid": "https://gondola.hu/hirek/322057",
+      "source_md5": "125c33d93260acc8f8ddf3ef58aaec8f"
+    },
+    {
+      "id": "4e6f9a66-3d00-425e-8c6c-0213db6c6505",
+      "guid": "https://gondola.hu/hirek/322444",
+      "source_md5": "0c2c986b0d3d698ad0a03c261acb7b4c"
+    },
+    {
+      "id": "4ebf9d65-0605-4dda-b9f3-4cc3ca0bd7f5",
+      "guid": "https://gondola.hu/hirek/322080",
+      "source_md5": "d9b76b65fc47a2003121281a5e9e18ed"
+    },
+    {
+      "id": "50277bda-7d43-4f04-aaa2-f88765ffb6cf",
+      "guid": "https://gondola.hu/hirek/322398",
+      "source_md5": "8f99c4ff4f7cab909cc987dad8087ace"
+    },
+    {
+      "id": "50bfac96-7ab9-43f4-ad1c-7c9475696375",
+      "guid": "https://gondola.hu/hirek/322316",
+      "source_md5": "9e3ed522bd63653674fa6805a2048f3c"
+    },
+    {
+      "id": "516083d3-bc5c-4612-9ae3-b6d16994ac8c",
+      "guid": "https://gondola.hu/hirek/322148",
+      "source_md5": "eb8899800d6d12814df537a48b6d5071"
+    },
+    {
+      "id": "5160e39c-5652-41d5-a9b6-977ba7fdc1f4",
+      "guid": "https://gondola.hu/hirek/322517",
+      "source_md5": "ca24553dc0fc9b2ee80c44fdf1f71c5b"
+    },
+    {
+      "id": "51dbef58-e651-4f36-8eeb-aa8dc2f39a41",
+      "guid": "https://gondola.hu/hirek/322124",
+      "source_md5": "5624262d1ebe8d460c99f806f52798e1"
+    },
+    {
+      "id": "524ef427-8e3b-4d64-ab1c-36353c01aacc",
+      "guid": "https://gondola.hu/hirek/322158",
+      "source_md5": "f557aecc8cde7dcfff2e7613f3bed932"
+    },
+    {
+      "id": "53299aa3-598e-46e0-98b0-73c8bbacba82",
+      "guid": "https://gondola.hu/hirek/322265",
+      "source_md5": "f676a1b70d86e5c6b78bee0c0e10c455"
+    },
+    {
+      "id": "5390f487-5465-4e8e-9453-d5153d326b7e",
+      "guid": "https://gondola.hu/hirek/322410",
+      "source_md5": "60e12420c76d0b94d73860576c61e403"
+    },
+    {
+      "id": "53ee6fe6-0877-4617-96f2-c3148d68cdab",
+      "guid": "https://gondola.hu/hirek/322258",
+      "source_md5": "e515a34b69efebb291cc6a8bdc0a35e8"
+    },
+    {
+      "id": "53ef2ea2-0f8b-40c7-b93a-912127327d7c",
+      "guid": "https://gondola.hu/hirek/322029",
+      "source_md5": "6ab5bcde5151c58200f4d8fa15a3d2f7"
+    },
+    {
+      "id": "54dd8542-3b8d-4350-9548-39cf8ade9c99",
+      "guid": "https://gondola.hu/hirek/322455",
+      "source_md5": "bbd2e8b01804f53c978f8b89ad0baa1c"
+    },
+    {
+      "id": "54fa9210-833c-4374-90a4-e1cb98f55f4a",
+      "guid": "https://gondola.hu/hirek/322156",
+      "source_md5": "a159ee8772704e5f8567a13444fa2e44"
+    },
+    {
+      "id": "55068137-76d4-405e-a143-0d24c1701c79",
+      "guid": "https://gondola.hu/hirek/322332",
+      "source_md5": "dba052008431f9ffdaa8938b1b8a0b04"
+    },
+    {
+      "id": "55367ce9-0481-40f9-b90b-5556ed694fe6",
+      "guid": "https://gondola.hu/hirek/322295",
+      "source_md5": "45f2db56d3c13f92ed2b41dc7cef2243"
+    },
+    {
+      "id": "5567709f-9150-4b7b-bd88-dd2770c0b146",
+      "guid": "https://gondola.hu/cikkek/157754",
+      "source_md5": "4484a878a9ed6b0d6f7b4f48e998adab"
+    },
+    {
+      "id": "55b1282f-fb9a-4485-a254-0fdb49da08bc",
+      "guid": "https://gondola.hu/hirek/322196",
+      "source_md5": "3f4627f5a7b104ef0a5bddd22f25ae46"
+    },
+    {
+      "id": "561d2387-d1c1-42ba-a2d5-d9380d09fcc6",
+      "guid": "https://gondola.hu/hirek/322271",
+      "source_md5": "d55462fa5faf57fbf0445885fb98e79b"
+    },
+    {
+      "id": "564f5684-d94e-4022-a15c-abe847ae1a96",
+      "guid": "https://gondola.hu/hirek/322512",
+      "source_md5": "c5245ba69c547c4f8a1d09e9019d9595"
+    },
+    {
+      "id": "56823d56-a2f6-41f5-9158-ed96d9f0aea1",
+      "guid": "https://gondola.hu/hirek/322078",
+      "source_md5": "3b811986368f525354a92fa3835b51fc"
+    },
+    {
+      "id": "58d6750e-4b78-41e9-8e43-01437a99cb1e",
+      "guid": "https://gondola.hu/hirek/322128",
+      "source_md5": "af83e989158e977050fe1568cdce53a0"
+    },
+    {
+      "id": "598111cd-aed7-4afb-87b7-34f7fe29ee9f",
+      "guid": "https://gondola.hu/hirek/322545",
+      "source_md5": "f47be41828edfd8f64d05eb8449b5cc9"
+    },
+    {
+      "id": "5b6622f0-19bb-4f15-a73e-08dbde3cabab",
+      "guid": "https://gondola.hu/cikkek/157691",
+      "source_md5": "32ad03153aa77982bb4589a519aa6bef"
+    },
+    {
+      "id": "5b86483d-9fc3-44fd-9fb1-a5bdee25d1e6",
+      "guid": "https://gondola.hu/cikkek/157694",
+      "source_md5": "22dfe6ed5155897427e268a5bda25d88"
+    },
+    {
+      "id": "5c890a28-c443-48ea-a9f1-9e86e55d0268",
+      "guid": "https://gondola.hu/cikkek/157710",
+      "source_md5": "8a78a3cee66e1b58b2466bda791a118a"
+    },
+    {
+      "id": "5d7a1a2f-e03d-40d4-9350-3c59ddda1227",
+      "guid": "https://gondola.hu/cikkek/157717",
+      "source_md5": "c4e4805d218fab1090bfe257b6dfa12c"
+    },
+    {
+      "id": "5e2cdabb-bc06-4c4c-8a80-e7d9fce8997e",
+      "guid": "https://gondola.hu/cikkek/157672",
+      "source_md5": "37580ad5937c90078cb8374147e2f7e0"
+    },
+    {
+      "id": "5e2cf0c2-a90f-4614-b677-d4c404bb0fd6",
+      "guid": "https://gondola.hu/hirek/322323",
+      "source_md5": "7a56ed7999ced4d62ec80b7f88c7fc6d"
+    },
+    {
+      "id": "5e3d49f2-222c-4c7b-8d5d-ab90d862f857",
+      "guid": "https://gondola.hu/hirek/322405",
+      "source_md5": "34b29db6f8bd30f3fd80804492d3d4e1"
+    },
+    {
+      "id": "5ed5c963-7523-4f33-81d5-bc6280337807",
+      "guid": "https://gondola.hu/cikkek/157629",
+      "source_md5": "7ddceaf85da94558b312886dce0b3099"
+    },
+    {
+      "id": "5f2cfeb5-9245-4bc2-ae51-ad8c6dc3a17d",
+      "guid": "https://gondola.hu/hirek/322557",
+      "source_md5": "87c30e67f73de4e78f66ee0f45ddb545"
+    },
+    {
+      "id": "5ff9c1ab-e3db-4b7b-a3e1-ae0361003e22",
+      "guid": "https://gondola.hu/hirek/322349",
+      "source_md5": "aa5a26db96fa3322a27be2aed1688537"
+    },
+    {
+      "id": "60541df4-cfd3-4617-98d3-5f0eb3fcb581",
+      "guid": "https://gondola.hu/hirek/322321",
+      "source_md5": "3c5db55f91c38977d0f5c2b9a9b43dc9"
+    },
+    {
+      "id": "6089f485-184e-4b3d-a34d-5f9a09dad641",
+      "guid": "https://gondola.hu/hirek/322535",
+      "source_md5": "3378c7b72e7567cca50353059d1364ad"
+    },
+    {
+      "id": "611a4c92-8b2b-4e42-a244-3789c1543303",
+      "guid": "https://gondola.hu/hirek/322340",
+      "source_md5": "a9432756ead18f9caff7df58c17fe12f"
+    },
+    {
+      "id": "6125bedf-b23b-4eb0-b577-e19a164502fb",
+      "guid": "https://gondola.hu/hirek/322168",
+      "source_md5": "2eb506d8d1d0219c6d6a6e97ae832a5d"
+    },
+    {
+      "id": "61918a1d-d423-4562-85e0-e5f811186f46",
+      "guid": "https://gondola.hu/hirek/322048",
+      "source_md5": "137ccdf131f9f7aaae939ca396f0960b"
+    },
+    {
+      "id": "61f9c054-9ee1-42b2-98db-157b5d30af1d",
+      "guid": "https://gondola.hu/hirek/322419",
+      "source_md5": "c0171b01fe28c6398d48ae25f306ad10"
+    },
+    {
+      "id": "6222be84-3816-4e72-8a7f-16ad7d8fd420",
+      "guid": "https://gondola.hu/cikkek/157728",
+      "source_md5": "4676f02db804ea89fe096119b3be86ba"
+    },
+    {
+      "id": "637caca0-1a3f-4f9b-b3bd-05061502cfc1",
+      "guid": "https://gondola.hu/cikkek/157709",
+      "source_md5": "ad6f8b482bd7408464d19aeab6d48066"
+    },
+    {
+      "id": "63eba079-3b69-49cb-afb4-3313261324fd",
+      "guid": "https://gondola.hu/hirek/322389",
+      "source_md5": "1a7a6aaa4be1b219763c6ebce0db3291"
+    },
+    {
+      "id": "6405f9ee-bb65-4095-acf3-1c2e64c37b09",
+      "guid": "https://gondola.hu/hirek/322308",
+      "source_md5": "6bf3e101362d9f5eb21fdf52f4087559"
+    },
+    {
+      "id": "64177f3d-5ffe-4581-bba7-037690774103",
+      "guid": "https://gondola.hu/hirek/322355",
+      "source_md5": "337a18d38d8622a508a03458f532b13a"
+    },
+    {
+      "id": "644559ca-73a8-4b20-8752-2caf3e9ceb4b",
+      "guid": "https://gondola.hu/hirek/322342",
+      "source_md5": "2ae9ae0a9df5bc50000d624d9326a80d"
+    },
+    {
+      "id": "65025599-5e22-4367-bd2b-63e43f7bcc96",
+      "guid": "https://gondola.hu/hirek/322020",
+      "source_md5": "c1ccf0e3ba66d9b8f5e744cf3ede0438"
+    },
+    {
+      "id": "656be3fd-df1f-47bc-a679-092cf0d9e578",
+      "guid": "https://gondola.hu/hirek/322275",
+      "source_md5": "627ce633f155744cf539eb6f9c1edd57"
+    },
+    {
+      "id": "65877b66-808b-43a1-b873-ba501ecdb770",
+      "guid": "https://gondola.hu/cikkek/157693",
+      "source_md5": "0da55e803a5458f68707170f2b9668d5"
+    },
+    {
+      "id": "65b2340d-6975-4342-a6c7-36e22ef73324",
+      "guid": "https://gondola.hu/cikkek/157597",
+      "source_md5": "0af82c08243207ef3e606c67f839b2d3"
+    },
+    {
+      "id": "66def42f-16eb-44cc-86da-2b717f98976c",
+      "guid": "https://gondola.hu/hirek/322353",
+      "source_md5": "fbd481bd1c4bb479b628036e63053734"
+    },
+    {
+      "id": "673b9bf6-282b-4117-a9b4-53cbc8ae5fd5",
+      "guid": "https://gondola.hu/hirek/322118",
+      "source_md5": "12e29bddcef02c6f067c1a0b34af392e"
+    },
+    {
+      "id": "67a3c1ba-a517-405a-916a-0f0bf2c69aa0",
+      "guid": "https://gondola.hu/hirek/322415",
+      "source_md5": "4e72d39ea6512fdec9c88022ebccf3b2"
+    },
+    {
+      "id": "68b472bc-20f1-4a23-a28f-e84175201f6a",
+      "guid": "https://gondola.hu/hirek/322442",
+      "source_md5": "2b6573700dbf5a1c19c52945abc21d4f"
+    },
+    {
+      "id": "69471a73-9664-4e51-a2bd-529fa22d0f09",
+      "guid": "https://gondola.hu/hirek/322188",
+      "source_md5": "e4e05e81e62492d19f7c16274689c6ed"
+    },
+    {
+      "id": "69be1178-9f2e-404e-9e41-246cb69f4496",
+      "guid": "https://gondola.hu/hirek/322309",
+      "source_md5": "daf2af465f331ea921d0b14056d0e5f9"
+    },
+    {
+      "id": "69dd802a-2105-4086-96ca-651e337812e2",
+      "guid": "https://gondola.hu/cikkek/157756",
+      "source_md5": "bfe7b809b593104a370c7724527e5e97"
+    },
+    {
+      "id": "6a1f77a8-f087-4a24-8b5e-c17274e39b62",
+      "guid": "https://gondola.hu/hirek/322039",
+      "source_md5": "6dce99f3da88176af7c3d0d50652dd0e"
+    },
+    {
+      "id": "6b05c49a-c530-400d-88f2-4be44c22e68a",
+      "guid": "https://gondola.hu/cikkek/157751",
+      "source_md5": "0a296114dd1cb89126ae985f3ee8f7c4"
+    },
+    {
+      "id": "6b30d8aa-5197-4cee-a61c-985b1bdc3836",
+      "guid": "https://gondola.hu/hirek/322109",
+      "source_md5": "2ee1c106dacbe47cb94e8faff53e1ded"
+    },
+    {
+      "id": "6b32261e-9037-4d5a-900e-3a3e05536dbb",
+      "guid": "https://gondola.hu/hirek/322473",
+      "source_md5": "202d3dad532542a09eab0f7f415ec95c"
+    },
+    {
+      "id": "6bcdb908-e6ec-4ab1-b282-8edf76d69dd5",
+      "guid": "https://gondola.hu/hirek/322339",
+      "source_md5": "3f99c9d86a1ccae6b66fc6567a1bf7d6"
+    },
+    {
+      "id": "6c529746-058a-40d6-b6aa-b08c5d05f686",
+      "guid": "https://gondola.hu/hirek/322272",
+      "source_md5": "3d1306a20840cefb529000aaf61c6716"
+    },
+    {
+      "id": "6c8f89ad-1751-4af8-8dea-28be96e5ac1a",
+      "guid": "https://gondola.hu/hirek/322278",
+      "source_md5": "de6f8f79c6b22444cd776e5bb975e3ca"
+    },
+    {
+      "id": "6cc7c7a4-bfee-4474-9467-5fa49260b006",
+      "guid": "https://gondola.hu/hirek/322566",
+      "source_md5": "b883cbf58b5ef987801174bc972ef44c"
+    },
+    {
+      "id": "6cecf141-ea70-46b6-a136-024109681053",
+      "guid": "https://gondola.hu/cikkek/157765",
+      "source_md5": "6fe54b491e7a6958e4c6b9817dde757a"
+    },
+    {
+      "id": "6cf0ff88-c45b-40d1-b77d-7c5d78ab3292",
+      "guid": "https://gondola.hu/hirek/322361",
+      "source_md5": "ff940dccf74c891239f890de77bf248c"
+    },
+    {
+      "id": "6d89be27-a7f0-4613-beb3-b80e3eb9b814",
+      "guid": "https://gondola.hu/cikkek/157651",
+      "source_md5": "1c189d2cf922ca95a4658556da29b8e4"
+    },
+    {
+      "id": "6dd1739d-e019-4327-836b-55692aa488e5",
+      "guid": "https://gondola.hu/hirek/322394",
+      "source_md5": "d13a7841af0a0085ba0e52ced55bda6e"
+    },
+    {
+      "id": "6e0b9aaa-200a-45f8-99f2-629304ba371d",
+      "guid": "https://gondola.hu/hirek/322536",
+      "source_md5": "78cc116788d8e92230d61b3bd25b4511"
+    },
+    {
+      "id": "6ec4c5c7-0ecc-48e0-b77e-9ffc8605e8cb",
+      "guid": "https://gondola.hu/hirek/322549",
+      "source_md5": "64525dfb0e603b3864e5ab88a8873213"
+    },
+    {
+      "id": "6f1c1f02-e4d4-49ee-8f94-a5e448985e6a",
+      "guid": "https://gondola.hu/cikkek/157758",
+      "source_md5": "1ba6c3fc865222c5de7dba8776988ea9"
+    },
+    {
+      "id": "6f4d4fba-57ee-457b-89e3-aaaf195f5a02",
+      "guid": "https://gondola.hu/hirek/322028",
+      "source_md5": "009ffd2ba9c7949c3e8b751de4968815"
+    },
+    {
+      "id": "6f6af112-b041-4b69-8005-6f5125802372",
+      "guid": "https://gondola.hu/hirek/322224",
+      "source_md5": "77fdf1c4e2b16437a4fbbce7021e6503"
+    },
+    {
+      "id": "6fb6a10e-810a-4a0a-a5b0-237fa26c193e",
+      "guid": "https://gondola.hu/cikkek/157746",
+      "source_md5": "c2bd6e369f75fae6c37742d6e77e234b"
+    },
+    {
+      "id": "7030037e-4763-4b67-af2a-1b0bed199b06",
+      "guid": "https://gondola.hu/hirek/322362",
+      "source_md5": "df5d9341db0a3527e6a370161f5f2b59"
+    },
+    {
+      "id": "704bc68e-963b-47bb-98e6-2299d0f39156",
+      "guid": "https://gondola.hu/hirek/322167",
+      "source_md5": "33484ba64e4d5b556a131b06944d8f0c"
+    },
+    {
+      "id": "707ebf9d-24f7-480c-9202-ba988616c45b",
+      "guid": "https://gondola.hu/cikkek/157752",
+      "source_md5": "5d6aafd7f7820b82ff3df0eae3c9b18c"
+    },
+    {
+      "id": "70daaf6b-9a68-448a-8064-8496d3ff2d13",
+      "guid": "https://gondola.hu/hirek/322482",
+      "source_md5": "3863880060b716fea147854588603b51"
+    },
+    {
+      "id": "7119499c-8080-4297-b00a-c8866db4624c",
+      "guid": "https://gondola.hu/hirek/322348",
+      "source_md5": "4b670f44b132bc56bab45fe9e892f029"
+    },
+    {
+      "id": "71388ba2-432d-436d-bac3-4f86e4fab97e",
+      "guid": "https://gondola.hu/hirek/322107",
+      "source_md5": "fe706733a6f8b3b92a02877b74d73b1e"
+    },
+    {
+      "id": "719da974-f920-47c2-b610-197eeddcfa0b",
+      "guid": "https://gondola.hu/cikkek/157690",
+      "source_md5": "123bbfad549a74ca141b98b134ff5a29"
+    },
+    {
+      "id": "724f4578-4c49-4b41-9c1f-5db1f643aaf6",
+      "guid": "https://gondola.hu/hirek/322479",
+      "source_md5": "53b731f912365e72ab4bf15a5648bbea"
+    },
+    {
+      "id": "72743e1d-16da-49b4-b3df-40f2922c7108",
+      "guid": "https://gondola.hu/hirek/322498",
+      "source_md5": "28b77ba16cfc0a8a2fbaeffedb3fb2f9"
+    },
+    {
+      "id": "72ce1baa-714e-42d3-8f8e-f24f3af63798",
+      "guid": "https://gondola.hu/hirek/322500",
+      "source_md5": "c588d234637dff1ffd9527f48c026d61"
+    },
+    {
+      "id": "73199ae7-b991-4583-b818-f08fdc879125",
+      "guid": "https://gondola.hu/hirek/322191",
+      "source_md5": "5170a88f7630a55af71899236ce03f56"
+    },
+    {
+      "id": "733b83b8-cf19-4d4a-9195-9339df798101",
+      "guid": "https://gondola.hu/hirek/322289",
+      "source_md5": "aadd6d790c67212db3642c4031da69ce"
+    },
+    {
+      "id": "7360c57a-05e9-469d-8dd8-5a569d66a88e",
+      "guid": "https://gondola.hu/cikkek/157724",
+      "source_md5": "5867cdfb82a086ee932f2f4cf78b5ceb"
+    },
+    {
+      "id": "738a3397-f22c-4dc3-bfde-84a256d14481",
+      "guid": "https://gondola.hu/hirek/322071",
+      "source_md5": "620c5370f0cc15ca342a776342a76de2"
+    },
+    {
+      "id": "748415a5-b1c9-443d-9e17-271b9dff7024",
+      "guid": "https://gondola.hu/hirek/322257",
+      "source_md5": "8f3952e51bea0bc4d75bd8bd6a5fb4ce"
+    },
+    {
+      "id": "76621305-7409-458b-a03b-825e15a3415b",
+      "guid": "https://gondola.hu/hirek/322017",
+      "source_md5": "1252286bc9a78f3e2298c0b86c2cd987"
+    },
+    {
+      "id": "76c29eea-649c-4d2a-9185-5dd8c2eb815d",
+      "guid": "https://gondola.hu/cikkek/157716",
+      "source_md5": "9fe0f619a95c9107c044ae2309f89be2"
+    },
+    {
+      "id": "76e669c8-ebd2-4801-897f-b646f21de87f",
+      "guid": "https://gondola.hu/hirek/322142",
+      "source_md5": "5687d8a3c29b4c0637229c6c5f8bd545"
+    },
+    {
+      "id": "77405929-d5dc-45d8-8ae0-811639588bbb",
+      "guid": "https://gondola.hu/hirek/322543",
+      "source_md5": "d68377fe1c7ff1bfa656cbdb8ca00725"
+    },
+    {
+      "id": "787474b0-fcfc-40b7-b22c-4cfe6b17f099",
+      "guid": "https://gondola.hu/hirek/322451",
+      "source_md5": "114d967c13b8c3d804e62f4712b1ffd6"
+    },
+    {
+      "id": "788a35c1-3cf7-4551-8cf5-299e940ec549",
+      "guid": "https://gondola.hu/hirek/322075",
+      "source_md5": "ac7de1af2d834aca7e26dfb93f8f1ad2"
+    },
+    {
+      "id": "797605b6-95fb-4597-a968-481c19069e35",
+      "guid": "https://gondola.hu/cikkek/157613",
+      "source_md5": "5290b4890ad6286ac3ae230eabe20a34"
+    },
+    {
+      "id": "79c260bf-9bb6-4007-b866-97c65ea1ac3e",
+      "guid": "https://gondola.hu/cikkek/157642",
+      "source_md5": "70c168154c340459433eba128ab585f2"
+    },
+    {
+      "id": "7a1e6145-f123-46d9-8730-bf716c3099af",
+      "guid": "https://gondola.hu/hirek/322056",
+      "source_md5": "eba87e74de68d6c7998aa8720b61c94c"
+    },
+    {
+      "id": "7a950a3b-8558-416e-8416-bd0a3a871fa3",
+      "guid": "https://gondola.hu/cikkek/157627",
+      "source_md5": "14d8f430970d3ba6f8e3f0335a071a91"
+    },
+    {
+      "id": "7acd2a83-e074-4e59-bafd-5a4f01370482",
+      "guid": "https://gondola.hu/cikkek/157750",
+      "source_md5": "cbb36c451938b69b2ebc4cde4ae975cc"
+    },
+    {
+      "id": "7ae4e6ea-963c-44b2-8db3-c7a2798aa354",
+      "guid": "https://gondola.hu/hirek/322221",
+      "source_md5": "84e2c80eb49f818e28165f26c422fe4b"
+    },
+    {
+      "id": "7af641a0-5239-4b61-98a0-65e46a8ab1e6",
+      "guid": "https://gondola.hu/hirek/322301",
+      "source_md5": "ddbf11c09e1dfa90ab50db3950e97a9f"
+    },
+    {
+      "id": "7aff2b5c-8362-4d43-81ea-afcea5a98a44",
+      "guid": "https://gondola.hu/hirek/322023",
+      "source_md5": "6a61a25d98e21bbb33dd3edecb14aa39"
+    },
+    {
+      "id": "7b1fde2f-5528-48b6-918f-1907549eb905",
+      "guid": "https://gondola.hu/hirek/322245",
+      "source_md5": "69fc1e938cbb4fe0787b1ed1d823e17d"
+    },
+    {
+      "id": "7b669f1f-208e-4f5d-8674-33f3a3629adf",
+      "guid": "https://gondola.hu/hirek/322531",
+      "source_md5": "b698d9276d15c4f1148e9d8d33985399"
+    },
+    {
+      "id": "7ba0142b-2496-4d39-847a-37b8f8ed59c0",
+      "guid": "https://gondola.hu/hirek/322046",
+      "source_md5": "629c949474a95b996afab4340b483cdc"
+    },
+    {
+      "id": "7c98372c-de64-40ee-8ff7-7a49d1cc31cd",
+      "guid": "https://gondola.hu/hirek/322248",
+      "source_md5": "0f32af850cbff5be14c1600fe637d791"
+    },
+    {
+      "id": "7cc4c76a-5fe0-4e31-aac0-b6749b271b06",
+      "guid": "https://gondola.hu/hirek/322058",
+      "source_md5": "614d3365a288ac0735438617c0e8ffd2"
+    },
+    {
+      "id": "7d0dcfc1-6f7d-4b81-87e6-baf326cbc2d0",
+      "guid": "https://gondola.hu/cikkek/157740",
+      "source_md5": "28cc8b60f9e66631d82dff857df86915"
+    },
+    {
+      "id": "7d5fd7c0-f61c-41fe-93bf-39d03792f075",
+      "guid": "https://gondola.hu/cikkek/157760",
+      "source_md5": "9e2194c72d6379bdf0413992cbd07101"
+    },
+    {
+      "id": "7dcc7e7d-b92d-441a-90b0-80caef1b46cb",
+      "guid": "https://gondola.hu/cikkek/157732",
+      "source_md5": "747a3ad48c01a7892ea6b00906922caf"
+    },
+    {
+      "id": "7e03d569-4222-44af-b56c-c767ab133a18",
+      "guid": "https://gondola.hu/cikkek/157774",
+      "source_md5": "4ffcf283df01adb5f088be4ba8564cff"
+    },
+    {
+      "id": "7e52a4c7-3936-4a55-97c7-0f4d31dc620b",
+      "guid": "https://gondola.hu/hirek/322223",
+      "source_md5": "4577e4bf79a393081713cc360b6b9caa"
+    },
+    {
+      "id": "7e664ab9-5582-462b-b890-3a21f72c2dc7",
+      "guid": "https://gondola.hu/hirek/322052",
+      "source_md5": "2f9b98fcf13443b0bddd0b4301643af7"
+    },
+    {
+      "id": "7ee8bfb2-fea1-4140-aed3-8b4248355225",
+      "guid": "https://gondola.hu/hirek/322263",
+      "source_md5": "3e7e7455a8d2075ffb525019d7b1d408"
+    },
+    {
+      "id": "7f8d3839-0a1a-4c6f-beba-d86f8c6cc884",
+      "guid": "https://gondola.hu/hirek/322492",
+      "source_md5": "a154b3f8ef6fd9a1d27bc17fcc333776"
+    },
+    {
+      "id": "7fdb21eb-c45f-4d69-a383-ac05fca70865",
+      "guid": "https://gondola.hu/hirek/322315",
+      "source_md5": "fee4382a603507219dda3a5bcb37a6ac"
+    },
+    {
+      "id": "8091fddf-1c07-4276-b354-7987b4cae1f1",
+      "guid": "https://gondola.hu/hirek/322220",
+      "source_md5": "6b9d412c55f4edbae71eedb1a8b2ced1"
+    },
+    {
+      "id": "80e35d8d-be80-428c-9b7e-fc2f4a61dca5",
+      "guid": "https://gondola.hu/hirek/322030",
+      "source_md5": "31fd4f8669325441ccf239eeccb86eb8"
+    },
+    {
+      "id": "8180ea5c-904f-4aa6-917e-aeff1897cfd7",
+      "guid": "https://gondola.hu/hirek/322240",
+      "source_md5": "7c1b32e92f44d853e2fb531ca66f85ad"
+    },
+    {
+      "id": "819b68eb-2bef-4d07-b14e-85ac03e97723",
+      "guid": "https://gondola.hu/hirek/322486",
+      "source_md5": "27a9524eb510f17530c4927b8ed74561"
+    },
+    {
+      "id": "82a788c1-7715-4ddd-a77d-5f6722ebcfb2",
+      "guid": "https://gondola.hu/hirek/322491",
+      "source_md5": "e25260d14d72245245b6fb97b91a5ae0"
+    },
+    {
+      "id": "82e7e9f2-02be-4fb0-9c4a-94786c0ec5df",
+      "guid": "https://gondola.hu/cikkek/157615",
+      "source_md5": "b0188d9cf9ba89c649c956197eabf880"
+    },
+    {
+      "id": "844870c3-f843-4d2a-bdd3-e8296cf603b8",
+      "guid": "https://gondola.hu/hirek/322314",
+      "source_md5": "a62c59b181bae21b19bdd8b7d23eea7a"
+    },
+    {
+      "id": "8459ccbf-1922-44e0-a53c-3efc82529de9",
+      "guid": "https://gondola.hu/cikkek/157768",
+      "source_md5": "5ce5915146ffba92ccb5156b40dd8fb6"
+    },
+    {
+      "id": "84a7c301-ce2f-4be6-befd-871ab37c65f1",
+      "guid": "https://gondola.hu/hirek/322336",
+      "source_md5": "81d180d1ccc2b62091deafe19f0dca3a"
+    },
+    {
+      "id": "856775ee-d196-4716-bf69-dacb5a0da4d4",
+      "guid": "https://gondola.hu/hirek/322121",
+      "source_md5": "c20a208f9f0a05337c054df33b01f56b"
+    },
+    {
+      "id": "85d912fa-7940-4d84-bd4c-060497c41944",
+      "guid": "https://gondola.hu/hirek/322313",
+      "source_md5": "ddd7f92d20c81e9e514dc2f1268d7873"
+    },
+    {
+      "id": "85db0582-8366-4ba4-af0d-9bc5d746c531",
+      "guid": "https://gondola.hu/cikkek/157688",
+      "source_md5": "adbf4b2d8f971d192eed167a3b3f48cb"
+    },
+    {
+      "id": "866eb9cf-8059-41b7-b9a5-064d1fd49e41",
+      "guid": "https://gondola.hu/hirek/322518",
+      "source_md5": "007f214cff1477253f0e0f78d01211c9"
+    },
+    {
+      "id": "86f5ed7e-c8a3-45b2-9001-1a67fb62dccf",
+      "guid": "https://gondola.hu/hirek/322175",
+      "source_md5": "6dde62db3aa19b6be0216bebd3b1574b"
+    },
+    {
+      "id": "86f7211d-f247-43f7-a496-c2d59aa08318",
+      "guid": "https://gondola.hu/hirek/322157",
+      "source_md5": "0ac1f6509ad727b0246bfe5ec7dbc458"
+    },
+    {
+      "id": "86f7d6f2-3991-4650-800e-6b9dab466763",
+      "guid": "https://gondola.hu/hirek/322533",
+      "source_md5": "2386beac6d4a92a64b410314c541c874"
+    },
+    {
+      "id": "877222e2-e671-4ba9-a702-d01dbff0cc91",
+      "guid": "https://gondola.hu/cikkek/157632",
+      "source_md5": "72cfdc34484e8bacaf4c61de8c57dc61"
+    },
+    {
+      "id": "8837c2eb-d9d1-46c6-8bb4-1aaa5dec4ddc",
+      "guid": "https://gondola.hu/hirek/322113",
+      "source_md5": "c44a5ac5c9c5a327bab88e580799b195"
+    },
+    {
+      "id": "88557d68-dd6d-4bd5-8cc2-30dffe37baeb",
+      "guid": "https://gondola.hu/hirek/322176",
+      "source_md5": "5c6322cf699fcb222e46e7f19a213c10"
+    },
+    {
+      "id": "88585804-77de-4009-a896-8acc6c13519c",
+      "guid": "https://gondola.hu/hirek/322104",
+      "source_md5": "2e34111b3d19ab84ca551a07ed604e2a"
+    },
+    {
+      "id": "887f176e-6032-48d5-bad6-0017d8fe21ee",
+      "guid": "https://gondola.hu/cikkek/157739",
+      "source_md5": "211b34608230a2481d107abda7621e17"
+    },
+    {
+      "id": "888f644d-9515-465b-bec0-35a43ee98b2b",
+      "guid": "https://gondola.hu/cikkek/157686",
+      "source_md5": "b380e2c0d5d56807a100e20e619eb4f1"
+    },
+    {
+      "id": "88e9675c-3da0-4dde-8f7a-70e79f69ab3f",
+      "guid": "https://gondola.hu/hirek/322523",
+      "source_md5": "5b386954128a5f1d0cd20659918cfaa7"
+    },
+    {
+      "id": "8948e8bd-34c4-4907-a5d5-74063bddffb2",
+      "guid": "https://gondola.hu/hirek/322255",
+      "source_md5": "cbc6cb44489d869a09591cd808fa967f"
+    },
+    {
+      "id": "8973430c-9b53-41af-9721-74bae4d164ca",
+      "guid": "https://gondola.hu/hirek/322436",
+      "source_md5": "9d9b0eb55245542ce4a7c9a1df30b5e0"
+    },
+    {
+      "id": "89d1f5a4-43b9-45eb-8139-59dfe0fcc3c2",
+      "guid": "https://gondola.hu/hirek/322216",
+      "source_md5": "db80c527cbddda949a686aaeedc71c3c"
+    },
+    {
+      "id": "8a665b56-f9c9-4ce9-9de8-4171a60ac934",
+      "guid": "https://gondola.hu/hirek/322209",
+      "source_md5": "83c9e6b3aa6155ab263f34407d6936b7"
+    },
+    {
+      "id": "8a98ed9f-b8f9-45ad-b8f4-6c8cf44b4f14",
+      "guid": "https://gondola.hu/hirek/322054",
+      "source_md5": "86000d8ba4e654428268631c1a0fedd9"
+    },
+    {
+      "id": "8b476891-2408-469e-b882-38579e66b9f6",
+      "guid": "https://gondola.hu/hirek/322139",
+      "source_md5": "27daf73c4ec5e4af147fbd4b4b11a7ce"
+    },
+    {
+      "id": "8b727b14-3536-492b-a8b0-878488086c1d",
+      "guid": "https://gondola.hu/hirek/322440",
+      "source_md5": "5c1013a3a8355d8dc607bfbda833133d"
+    },
+    {
+      "id": "8b8349de-bf13-4545-8906-8f0cdba5ceb4",
+      "guid": "https://gondola.hu/hirek/322027",
+      "source_md5": "a9feb62f3b10fa3bd7bedb219051a876"
+    },
+    {
+      "id": "8bc4222e-4ca7-4e26-a402-4c439c854eb8",
+      "guid": "https://gondola.hu/hirek/322179",
+      "source_md5": "d8d78ff1019d0b5dfd2bbe0b03447c54"
+    },
+    {
+      "id": "8cfc655b-f448-41f5-84db-2cdacf0dbdc7",
+      "guid": "https://gondola.hu/hirek/322481",
+      "source_md5": "7a3904c1af041d363006ab7eb96637ab"
+    },
+    {
+      "id": "8d5f7e89-df41-46bb-9e07-88b80d863163",
+      "guid": "https://gondola.hu/hirek/322409",
+      "source_md5": "9c5a93ce5e9a519dc35228d34f1f7692"
+    },
+    {
+      "id": "8d8daddc-138e-44d9-b9c8-8b4d974dc315",
+      "guid": "https://gondola.hu/hirek/322429",
+      "source_md5": "857763044e4e8090c60b56488982c2fa"
+    },
+    {
+      "id": "8e1b7358-daac-439c-9f01-c70f6ae7a716",
+      "guid": "https://gondola.hu/hirek/322217",
+      "source_md5": "d3d27347e2cc759e0c44ab53641a83a3"
+    },
+    {
+      "id": "8ef03883-9add-4eda-9b2d-c0b27bcb1887",
+      "guid": "https://gondola.hu/hirek/322171",
+      "source_md5": "c421e18095d8265014af13604c3e597d"
+    },
+    {
+      "id": "8ef4594f-3ace-4770-97ae-eae079bfd051",
+      "guid": "https://gondola.hu/hirek/322565",
+      "source_md5": "a0f9328a521262c8d68a71f3e5456241"
+    },
+    {
+      "id": "8f0b7ec2-bf2f-4486-9fb9-db07b6a5b11d",
+      "guid": "https://gondola.hu/hirek/322368",
+      "source_md5": "4e9bd77e52902c3484e528fd80674fef"
+    },
+    {
+      "id": "8f1428a3-991c-4abb-8da9-b78db38dd039",
+      "guid": "https://gondola.hu/hirek/322174",
+      "source_md5": "d244067b6d6a27f54bcec58fc55cc174"
+    },
+    {
+      "id": "8f16dd96-cb76-4b4f-9492-01f34ff16d69",
+      "guid": "https://gondola.hu/cikkek/157649",
+      "source_md5": "020170bba31dea42a237951270b5418c"
+    },
+    {
+      "id": "8faf8131-a9c9-45d1-8ca8-24ae86a8cf5c",
+      "guid": "https://gondola.hu/cikkek/157648",
+      "source_md5": "ae4db9872d30ea48316884dd6781f649"
+    },
+    {
+      "id": "912746bc-66a6-4416-a06e-2253320a1134",
+      "guid": "https://gondola.hu/hirek/322380",
+      "source_md5": "88740ba2d6c9a10696d1c3c11abc6e20"
+    },
+    {
+      "id": "913675e0-bf77-49cc-9233-e0d479775785",
+      "guid": "https://gondola.hu/cikkek/157595",
+      "source_md5": "19bbcbd1aad4d6c17ec4eb424c975cdc"
+    },
+    {
+      "id": "91431f48-f135-4ccc-bfa0-227effca02b9",
+      "guid": "https://gondola.hu/hirek/322553",
+      "source_md5": "ce5c6f05b796b7fc81c26a62c6b77fd4"
+    },
+    {
+      "id": "91de3fa6-4d28-46d9-aaae-a54cc1251a43",
+      "guid": "https://gondola.hu/cikkek/157673",
+      "source_md5": "d646c77acdc3b29f8ca10f46ca7f203d"
+    },
+    {
+      "id": "93d78649-2a0e-43bd-8ef2-c987ad89c1a1",
+      "guid": "https://gondola.hu/hirek/322231",
+      "source_md5": "c3be806f2427b8ada28f52b25b458ac0"
+    },
+    {
+      "id": "940db313-636e-4db5-89a6-e52502626d05",
+      "guid": "https://gondola.hu/cikkek/157681",
+      "source_md5": "dfe43ced906f73b2894f605cc06ebec1"
+    },
+    {
+      "id": "9500e469-cbd4-4c72-84df-4ebcb49fdfd3",
+      "guid": "https://gondola.hu/hirek/322280",
+      "source_md5": "9d46a7d3c0a86858ef12093ecf75df2e"
+    },
+    {
+      "id": "9503f1c2-10f2-4293-b326-e695083d522a",
+      "guid": "https://gondola.hu/hirek/322230",
+      "source_md5": "872bc1b943393de2c9b789d160ed052c"
+    },
+    {
+      "id": "954d6aa0-b5d5-4b93-b4b6-5b67205b52f2",
+      "guid": "https://gondola.hu/hirek/322241",
+      "source_md5": "09431643da9fb129edd6a403f05cfbf9"
+    },
+    {
+      "id": "95a495fd-db09-43fe-9577-40527ab5529d",
+      "guid": "https://gondola.hu/hirek/322552",
+      "source_md5": "bf6ee1c7e5c717ab8bd1ea58b77c3fda"
+    },
+    {
+      "id": "96959c69-76e9-44ae-981c-4721eb14bd7c",
+      "guid": "https://gondola.hu/hirek/322416",
+      "source_md5": "fccf216063582c71c0090a7de5c16ce2"
+    },
+    {
+      "id": "96b3e555-abc8-4629-9808-72c7b5c46ef6",
+      "guid": "https://gondola.hu/hirek/322062",
+      "source_md5": "786f2b45a8c60498a36df5b28bcfb20d"
+    },
+    {
+      "id": "97dcaf04-b50b-4bfb-b0d4-953b94cca826",
+      "guid": "https://gondola.hu/hirek/322453",
+      "source_md5": "e7cecab1681bdfa4de10fd93699fa16e"
+    },
+    {
+      "id": "98a740c2-d884-4ee7-afc8-937aa69e50ca",
+      "guid": "https://gondola.hu/hirek/322085",
+      "source_md5": "c13dead8ccaa7bd1b472fe010c282bab"
+    },
+    {
+      "id": "996b1030-52a1-40f6-8a73-a43e4771bc2c",
+      "guid": "https://gondola.hu/hirek/322344",
+      "source_md5": "28d995a3576bc3248e52e2bdd824eedd"
+    },
+    {
+      "id": "997c5c54-e8b3-48fd-a2e3-b698df356dad",
+      "guid": "https://gondola.hu/hirek/322268",
+      "source_md5": "afa99277ca0b5402122fa41b396c1617"
+    },
+    {
+      "id": "998d4e06-77bb-4c14-bb14-b211bd7cba29",
+      "guid": "https://gondola.hu/cikkek/157704",
+      "source_md5": "53fa455309f2b5355599a25220007c27"
+    },
+    {
+      "id": "9a12f3f9-17b9-4c5c-900a-30ca64f11796",
+      "guid": "https://gondola.hu/cikkek/157634",
+      "source_md5": "c682e2ee98c4bfd27a7865045865eba9"
+    },
+    {
+      "id": "9a53c9ea-691c-40b4-b29c-8811dcf5bac1",
+      "guid": "https://gondola.hu/hirek/322031",
+      "source_md5": "7a06e038ef9eb5576cb635d3881458b0"
+    },
+    {
+      "id": "9abcdf51-8c6a-47a2-a332-5dfff710ff88",
+      "guid": "https://gondola.hu/hirek/322252",
+      "source_md5": "5ba82e7efb840b286a87d6e8c99492c0"
+    },
+    {
+      "id": "9ad30d8c-43d1-4508-b346-09c37dc7e78a",
+      "guid": "https://gondola.hu/cikkek/157698",
+      "source_md5": "022a6b83695aa117aa4b105463d03ee3"
+    },
+    {
+      "id": "9b3678a5-34b2-4bed-99af-bf2e9abd0d88",
+      "guid": "https://gondola.hu/hirek/322026",
+      "source_md5": "da9ac96f80c94ac8630075353c2bd9d9"
+    },
+    {
+      "id": "9bd56109-9d2a-49c2-8be5-4328886c9cff",
+      "guid": "https://gondola.hu/hirek/322246",
+      "source_md5": "a8b77e71ae9f7bb4339ba74c8f309a9a"
+    },
+    {
+      "id": "9bed36cd-344b-4699-b962-3920646f4ddb",
+      "guid": "https://gondola.hu/hirek/322445",
+      "source_md5": "d7ba59655ba933c588001a2a9b2de0e0"
+    },
+    {
+      "id": "9c519dfb-06c2-4fec-a1cd-26db8da3d976",
+      "guid": "https://gondola.hu/hirek/322343",
+      "source_md5": "2645cde5bd8f43c520458eea36f686f2"
+    },
+    {
+      "id": "9c533221-1e03-45b0-a76f-8de879496ed4",
+      "guid": "https://gondola.hu/hirek/322550",
+      "source_md5": "b59013573f005a08f82d9743df9d5266"
+    },
+    {
+      "id": "9cd550ab-9024-495b-919f-2b22224a8c27",
+      "guid": "https://gondola.hu/hirek/322025",
+      "source_md5": "9ac8bd6c071301617c8fcf6817754092"
+    },
+    {
+      "id": "9cd5b458-dfc0-4e50-8e6c-5bf1d17112c1",
+      "guid": "https://gondola.hu/hirek/322210",
+      "source_md5": "d3b7a782bab84e3f12236c500153dac2"
+    },
+    {
+      "id": "9d35f4a8-9332-446a-9e6f-1f0eb34d00af",
+      "guid": "https://gondola.hu/hirek/322556",
+      "source_md5": "6302491a6c7a3c0cf92f5366462ca495"
+    },
+    {
+      "id": "9d66ca0a-5b32-414a-a4bc-36128a0b9048",
+      "guid": "https://gondola.hu/hirek/322137",
+      "source_md5": "7c689648d60a4570aed8928c552cf57d"
+    },
+    {
+      "id": "9de3f0ee-c360-4de2-b641-c072615e9401",
+      "guid": "https://gondola.hu/hirek/322468",
+      "source_md5": "cfccbaf77dcd72e50250c9dced548af3"
+    },
+    {
+      "id": "9df38bb9-f2d5-439e-95ed-06ad15d315d8",
+      "guid": "https://gondola.hu/hirek/322324",
+      "source_md5": "9c67d59858b241cb4e2a08f043c60f7a"
+    },
+    {
+      "id": "9f082609-847f-4762-b7ff-d8ab5709f206",
+      "guid": "https://gondola.hu/hirek/322297",
+      "source_md5": "46b732341f29cb6c19020c050e0e2a2c"
+    },
+    {
+      "id": "9f34b4c6-d127-46a2-befe-be200e5d1ca0",
+      "guid": "https://gondola.hu/hirek/322454",
+      "source_md5": "fb9bbaeb7f601e4f8cbd4c97b1140078"
+    },
+    {
+      "id": "9f44bc4d-c028-431f-b405-42c4c737ce99",
+      "guid": "https://gondola.hu/hirek/322208",
+      "source_md5": "a19ea09f25bea229fd8f27f5bea10356"
+    },
+    {
+      "id": "a027cb1c-58dd-412e-afd5-b21323e0cbb0",
+      "guid": "https://gondola.hu/hirek/322205",
+      "source_md5": "e674e21fc3c5a2bc6285fc9000b5ffc5"
+    },
+    {
+      "id": "a0ea6f8f-1f7e-41fd-8a59-34104ece8d41",
+      "guid": "https://gondola.hu/hirek/322502",
+      "source_md5": "c37f51f96a3c49cd2ad15a044fb8a834"
+    },
+    {
+      "id": "a12408f6-2b59-49db-8c86-eb7b663fdd2d",
+      "guid": "https://gondola.hu/hirek/322438",
+      "source_md5": "faf9f584b960d60c42e0fbed8a4be455"
+    },
+    {
+      "id": "a228f277-a0be-4bac-90af-a9b86f84efa6",
+      "guid": "https://gondola.hu/cikkek/157757",
+      "source_md5": "0ce955022a1de597ba77d4278f7b5410"
+    },
+    {
+      "id": "a30ad823-e3d6-4fa5-af23-02d93c0e4f5b",
+      "guid": "https://gondola.hu/hirek/322382",
+      "source_md5": "da1149b7d3739938f9892c736daac527"
+    },
+    {
+      "id": "a32d1bba-2f7c-40a8-93d8-97fa7797f592",
+      "guid": "https://gondola.hu/hirek/322256",
+      "source_md5": "08f61021932b7ae77718aaf514cf53c0"
+    },
+    {
+      "id": "a4e24019-a498-4e60-9207-57fb4d5a3015",
+      "guid": "https://gondola.hu/hirek/322249",
+      "source_md5": "c95cface5c9594a3a16b7958bca3c1eb"
+    },
+    {
+      "id": "a5aca681-990b-41b4-8a5a-635ba78da569",
+      "guid": "https://gondola.hu/hirek/322286",
+      "source_md5": "7eb60908bdd4f610727ab19a44a967df"
+    },
+    {
+      "id": "a62b2053-50ac-4646-ac8a-07c7c0a13685",
+      "guid": "https://gondola.hu/hirek/322300",
+      "source_md5": "e108767bfbab51ebf642c585d850d1b9"
+    },
+    {
+      "id": "a68ac79d-de63-4cc2-a26a-e8aae6c9774c",
+      "guid": "https://gondola.hu/cikkek/157630",
+      "source_md5": "6ffc1fadab0347ce097894b857cbac67"
+    },
+    {
+      "id": "a6b1ee14-b650-4234-b8aa-63aae9070d25",
+      "guid": "https://gondola.hu/hirek/322101",
+      "source_md5": "f27e37c29c61d4c2e50322b2679f1a00"
+    },
+    {
+      "id": "a6db3e71-1c68-4c32-8e2e-ce0ae99345a8",
+      "guid": "https://gondola.hu/hirek/322150",
+      "source_md5": "4e858d766b4b13fa2adf655b183fc4f3"
+    },
+    {
+      "id": "a784d22f-a1cc-4881-9e31-390de9367bdf",
+      "guid": "https://gondola.hu/hirek/322214",
+      "source_md5": "3313bdd8f8440140660bce3faea6b29e"
+    },
+    {
+      "id": "a7850317-23e9-4153-8bcf-0908711c0e14",
+      "guid": "https://gondola.hu/hirek/322335",
+      "source_md5": "c49b8bd669deb0e481f0a2fbdd75702e"
+    },
+    {
+      "id": "a7a7f522-1ec3-440e-9bc0-07ac16fcdae0",
+      "guid": "https://gondola.hu/hirek/322291",
+      "source_md5": "14a09c9ac62dd55e00b3fd655a22be6c"
+    },
+    {
+      "id": "a7d292ca-bcf4-4e24-b84c-2ce3a3681368",
+      "guid": "https://gondola.hu/cikkek/157711",
+      "source_md5": "ba4a0c321dd7cc11740bc56d5d52e923"
+    },
+    {
+      "id": "a835dda2-d205-4c7e-9ebf-c2166b2b258a",
+      "guid": "https://gondola.hu/cikkek/157684",
+      "source_md5": "e59dbe957f118e26dee0746509107c58"
+    },
+    {
+      "id": "a90d3a27-2067-4797-93bb-1687be9d6534",
+      "guid": "https://gondola.hu/hirek/322112",
+      "source_md5": "dd846f1d8c0868a8a1dbb07b8fa08f3d"
+    },
+    {
+      "id": "a9a4dc14-9d9b-4482-86d2-fb57610f3c0f",
+      "guid": "https://gondola.hu/cikkek/157609",
+      "source_md5": "f09a99d25b5092739925b9e561588c80"
+    },
+    {
+      "id": "a9ee1ebc-46f7-4985-b1f1-18e0b6e947e6",
+      "guid": "https://gondola.hu/hirek/322464",
+      "source_md5": "c4e49f165e0fd73fd292ca5282c64f80"
+    },
+    {
+      "id": "aa1b27bc-ac59-42d2-b607-ddc161e5c819",
+      "guid": "https://gondola.hu/hirek/322235",
+      "source_md5": "9d0e882013a0492d80de4554d14e8427"
+    },
+    {
+      "id": "aab73577-909d-44fc-8994-96ff2261f41b",
+      "guid": "https://gondola.hu/hirek/322159",
+      "source_md5": "28347187c959ae32fb755499e6348a35"
+    },
+    {
+      "id": "ac60556a-1652-4c6c-864a-5d4dc64eb681",
+      "guid": "https://gondola.hu/hirek/322129",
+      "source_md5": "f7e02c966ef54d3297bef3b87f90b289"
+    },
+    {
+      "id": "ad0321a1-d50c-49c1-8941-b8ce4fcdb784",
+      "guid": "https://gondola.hu/hirek/322369",
+      "source_md5": "13a6a6d73a3134eccd6529b43cf8941a"
+    },
+    {
+      "id": "ad1c2997-2e3d-4df6-9cef-db7f3ee8eab7",
+      "guid": "https://gondola.hu/hirek/322292",
+      "source_md5": "988cd72f26c182d8696c2f241122c0bc"
+    },
+    {
+      "id": "ad8bf992-44e7-4921-ac35-941ce796dc05",
+      "guid": "https://gondola.hu/hirek/322227",
+      "source_md5": "c2b8b17d477b9ef5d6259af10cf5dd99"
+    },
+    {
+      "id": "ada2c5e1-0954-47e2-815b-6781b2026008",
+      "guid": "https://gondola.hu/hirek/322138",
+      "source_md5": "d3dc18f4bd6b28955388acfadb36cb1c"
+    },
+    {
+      "id": "ae22faca-6edb-4dab-a331-e3a34ee2d2f6",
+      "guid": "https://gondola.hu/cikkek/157769",
+      "source_md5": "d3219a1451dcce4908afed59ddaf4019"
+    },
+    {
+      "id": "af82a056-8cec-4329-a069-a6289ba2fb22",
+      "guid": "https://gondola.hu/cikkek/157676",
+      "source_md5": "5eb0b501709ffab971f4b79b0080398b"
+    },
+    {
+      "id": "af9311f1-cbde-4d2f-9d4a-e0540c15caeb",
+      "guid": "https://gondola.hu/hirek/322076",
+      "source_md5": "db145d11040a933b7f23c1bb03b1a9e7"
+    },
+    {
+      "id": "afaa7bbf-e27a-4dbe-8e85-74e6a764ba77",
+      "guid": "https://gondola.hu/hirek/322206",
+      "source_md5": "afa1adda6bc2e67eff2840f5c8f632e2"
+    },
+    {
+      "id": "afe04757-644d-4d54-93a0-e082ef7cf623",
+      "guid": "https://gondola.hu/hirek/322461",
+      "source_md5": "61acf0828fbc6d0ba881b502445a0cc0"
+    },
+    {
+      "id": "b06e333a-b3fb-48be-9877-2a60b3e7384a",
+      "guid": "https://gondola.hu/hirek/322450",
+      "source_md5": "815d54c08d8bef4e4eec4f2fadeb2302"
+    },
+    {
+      "id": "b09c229e-ced9-42a7-a452-6ef2d72f7ee1",
+      "guid": "https://gondola.hu/cikkek/157743",
+      "source_md5": "b71d47f83d3fbd16ad98f0264989d1b8"
+    },
+    {
+      "id": "b10f969b-6dcd-4357-8abf-539705760c88",
+      "guid": "https://gondola.hu/hirek/322143",
+      "source_md5": "84763b132f5b0d427dbdfcae60204cb1"
+    },
+    {
+      "id": "b1b3bb47-55c5-4aad-a998-63773fe1c9cb",
+      "guid": "https://gondola.hu/hirek/322083",
+      "source_md5": "e9aa207ae53854d9ea29dacbfad6d30e"
+    },
+    {
+      "id": "b25d3e02-96c6-4607-a0f2-d1d2214e05eb",
+      "guid": "https://gondola.hu/cikkek/157738",
+      "source_md5": "7a4cba033461bc227fe56f34a88262fd"
+    },
+    {
+      "id": "b34e5511-fb5c-4283-9347-3952ff37b4bd",
+      "guid": "https://gondola.hu/cikkek/157763",
+      "source_md5": "6d31732195d54a84c84021bae12d21bd"
+    },
+    {
+      "id": "b3a9bae8-07db-44bc-bd1b-35ab89213716",
+      "guid": "https://gondola.hu/hirek/322475",
+      "source_md5": "468524f6ca92b96c6a7b6524512308d1"
+    },
+    {
+      "id": "b3d1577c-67a0-4776-a6ec-f2ca3afaf666",
+      "guid": "https://gondola.hu/hirek/322363",
+      "source_md5": "f63122bf8e0dc653fbba974f0b9578f1"
+    },
+    {
+      "id": "b5b17d1a-ecc6-4129-bb94-1f5c9ca17e45",
+      "guid": "https://gondola.hu/hirek/322421",
+      "source_md5": "74c12176676f36e159ae7ceea551517a"
+    },
+    {
+      "id": "b5de97e6-c10f-465f-9a69-5ad9370c999f",
+      "guid": "https://gondola.hu/hirek/322253",
+      "source_md5": "23c9a365f9f9956359883377d097d13c"
+    },
+    {
+      "id": "b621d060-7648-425f-8f2b-938df58b4cbd",
+      "guid": "https://gondola.hu/hirek/322259",
+      "source_md5": "fdd8d7ff9e3c4d4ecd46d1db0ebf8c28"
+    },
+    {
+      "id": "b67e5b30-b0f6-44fa-9f57-22aa5696de11",
+      "guid": "https://gondola.hu/hirek/322305",
+      "source_md5": "3833512944322bb00491a7f9cd1f8241"
+    },
+    {
+      "id": "b76c185b-44cd-4acc-9fca-0479101ca97f",
+      "guid": "https://gondola.hu/cikkek/157593",
+      "source_md5": "ba4e91a3ef92314c81b0d748074148da"
+    },
+    {
+      "id": "b788af2e-37e5-45de-954b-0b44ccdac418",
+      "guid": "https://gondola.hu/cikkek/157674",
+      "source_md5": "280ccf55fa5e59881f37e410cb4d7199"
+    },
+    {
+      "id": "b7ac8c01-83a5-4962-8f85-6503ba807280",
+      "guid": "https://gondola.hu/hirek/322261",
+      "source_md5": "893b1ac2bc6a72edfe2890925e6a36ec"
+    },
+    {
+      "id": "b7d8ec98-d7b1-4d19-8a02-e72ac30f674a",
+      "guid": "https://gondola.hu/hirek/322077",
+      "source_md5": "769e2a4bbf6aa900951defe7ac74a278"
+    },
+    {
+      "id": "b7f0d4e9-6509-434e-b688-cb9577beb8f1",
+      "guid": "https://gondola.hu/hirek/322251",
+      "source_md5": "fae3e606c3f087c1998e88725f1523ae"
+    },
+    {
+      "id": "b83237cf-cc4f-4db8-8251-769b5db68877",
+      "guid": "https://gondola.hu/hirek/322338",
+      "source_md5": "5a1f7cd38c82a1e5abd4f9e29310c963"
+    },
+    {
+      "id": "b8772755-42f2-4741-b195-367046b53805",
+      "guid": "https://gondola.hu/cikkek/157670",
+      "source_md5": "5e8571addae184f81159aa00fc2635cf"
+    },
+    {
+      "id": "b8c4c10c-9cfe-4c27-8330-c6efb3fff5f4",
+      "guid": "https://gondola.hu/hirek/322099",
+      "source_md5": "2e61167471e5fa3484faf070430a8c60"
+    },
+    {
+      "id": "b955e679-23c0-40a6-9b71-867ba749ad20",
+      "guid": "https://gondola.hu/hirek/322413",
+      "source_md5": "cef3077414a4c2827181e29f7e35e825"
+    },
+    {
+      "id": "b95a9920-872f-4a93-ade9-75526753daca",
+      "guid": "https://gondola.hu/cikkek/157625",
+      "source_md5": "77f61936154f2e6726a6a21e4366a0ca"
+    },
+    {
+      "id": "b9ad12a0-5af0-4c81-90d1-9cfc44eaacee",
+      "guid": "https://gondola.hu/hirek/322306",
+      "source_md5": "d2e0775590c2cc1122aeeeb30c845350"
+    },
+    {
+      "id": "ba57c8bb-dfcb-4662-a232-809737fbbf80",
+      "guid": "https://gondola.hu/hirek/322284",
+      "source_md5": "36ab6ce5e6132710597364f4e72bbfc5"
+    },
+    {
+      "id": "ba5847f1-ecb0-4917-81c9-9074730550f1",
+      "guid": "https://gondola.hu/hirek/322524",
+      "source_md5": "3f9a0b7041fa42d900fac098001513d8"
+    },
+    {
+      "id": "ba94740e-61cd-492c-aac9-07ed15f4c7b2",
+      "guid": "https://gondola.hu/hirek/322273",
+      "source_md5": "adba1bed65716a532b4f34f2da183de5"
+    },
+    {
+      "id": "bab473f7-493c-40a9-9098-f0a16218aaac",
+      "guid": "https://gondola.hu/hirek/322406",
+      "source_md5": "3a61d6313e6c38e07179178a620d06d3"
+    },
+    {
+      "id": "bac6c241-b85d-4dc2-81ec-cfd4c7b79a02",
+      "guid": "https://gondola.hu/hirek/322192",
+      "source_md5": "9d20e94e3fc0a1303fd0ccecf11ab5fb"
+    },
+    {
+      "id": "bb06ff0e-13b7-4279-9e7d-c6b352f88f4f",
+      "guid": "https://gondola.hu/hirek/322395",
+      "source_md5": "1149f9d8ec8e75f0985cca81b3386b11"
+    },
+    {
+      "id": "bb97e6e0-e503-493e-9abb-900f4707c5f7",
+      "guid": "https://gondola.hu/cikkek/157692",
+      "source_md5": "361a90acf48a6b2c9b651f189c529182"
+    },
+    {
+      "id": "bbafdab8-11d4-402b-8dc3-cbe80a6ff360",
+      "guid": "https://gondola.hu/hirek/322131",
+      "source_md5": "38d5949c8f9db064516414db3a4e77c0"
+    },
+    {
+      "id": "bbf4e724-399f-4491-b01a-c6bfd4ab803d",
+      "guid": "https://gondola.hu/cikkek/157705",
+      "source_md5": "2cd29ed67f742b1ef3fb4574e8bcc928"
+    },
+    {
+      "id": "bc5add72-5d6a-4ff5-ad14-40ceb9db9da5",
+      "guid": "https://gondola.hu/hirek/322232",
+      "source_md5": "9ec6eb1d484810de873988bdc32855e0"
+    },
+    {
+      "id": "bc939a9b-07d6-41f4-b49a-f8d941fb00b5",
+      "guid": "https://gondola.hu/hirek/322493",
+      "source_md5": "1f10070017b34a6f4f6427163baf5e44"
+    },
+    {
+      "id": "bca39dbb-1946-4ab0-a26a-13740d524021",
+      "guid": "https://gondola.hu/cikkek/157727",
+      "source_md5": "62474f4a3123b7839e15e3b5c1a2ed7a"
+    },
+    {
+      "id": "bd2cf8b5-96c1-49a7-9a78-e4025b6fbf91",
+      "guid": "https://gondola.hu/hirek/322485",
+      "source_md5": "c728aa9e6448011afde656d6e52e4af1"
+    },
+    {
+      "id": "bdf13a84-5a56-45b1-ab5a-6eeed1cd31ee",
+      "guid": "https://gondola.hu/hirek/322185",
+      "source_md5": "9378c75d0012d5587093fed4ca4e8d3f"
+    },
+    {
+      "id": "be16e172-d074-442f-addc-5b765765341f",
+      "guid": "https://gondola.hu/hirek/322195",
+      "source_md5": "80b21c81efd26167b9fe749e8020cf6b"
+    },
+    {
+      "id": "be1e8546-b78e-4acf-b5a5-20b95fd08678",
+      "guid": "https://gondola.hu/hirek/322437",
+      "source_md5": "42355730fdfe6a573593118542892eac"
+    },
+    {
+      "id": "be298647-b8a1-4582-b618-45fe7943dec1",
+      "guid": "https://gondola.hu/hirek/322213",
+      "source_md5": "78b52bf083b32bfc2d8b9a3dfc772a0f"
+    },
+    {
+      "id": "beb1ebcd-2d04-4382-8c56-477a02d5bc11",
+      "guid": "https://gondola.hu/cikkek/157631",
+      "source_md5": "ce046f20496d24f09443eb7b19a61fea"
+    },
+    {
+      "id": "bee278db-9981-46b0-926d-b336800d0d2d",
+      "guid": "https://gondola.hu/hirek/322067",
+      "source_md5": "3901f134afec5b6f5a2e2bec08ac28cc"
+    },
+    {
+      "id": "bf0150ca-7960-4ddb-ad11-2743e737acf3",
+      "guid": "https://gondola.hu/hirek/322074",
+      "source_md5": "dfbdfe4c0c6876abd23cf19a6a41f343"
+    },
+    {
+      "id": "bf112b29-b248-49c8-8b6f-8c4851450091",
+      "guid": "https://gondola.hu/hirek/322234",
+      "source_md5": "c3ec63cc0dc9489c25ec93d4ffe1574e"
+    },
+    {
+      "id": "bf128f78-cb21-4d85-a38b-b74dc804d80e",
+      "guid": "https://gondola.hu/hirek/322469",
+      "source_md5": "e63cf4bea84799a1a6d7af7b64c5dc3e"
+    },
+    {
+      "id": "bf2470c9-bdd8-4d51-93ae-2c9d650c3014",
+      "guid": "https://gondola.hu/hirek/322204",
+      "source_md5": "27b733bcb19dd14bf52e868a0d66db3c"
+    },
+    {
+      "id": "c0075a69-148b-4e2c-9da2-b56f4a2bc753",
+      "guid": "https://gondola.hu/hirek/322266",
+      "source_md5": "47f63015edb001cb7020ac47f1014f80"
+    },
+    {
+      "id": "c00ffc44-d940-44a1-94f7-2ff3bd502c15",
+      "guid": "https://gondola.hu/hirek/322351",
+      "source_md5": "af7727bf16997ddbe865054caba68fff"
+    },
+    {
+      "id": "c04f47de-015f-4ec5-933b-0a2b54706892",
+      "guid": "https://gondola.hu/hirek/322542",
+      "source_md5": "224b6f739414b36c62c439e788a8f73e"
+    },
+    {
+      "id": "c0761fbd-46af-4c0b-946a-a23add53f485",
+      "guid": "https://gondola.hu/hirek/322459",
+      "source_md5": "429ef556c7dd2c551478a2bfb1dad268"
+    },
+    {
+      "id": "c0b59bb2-f287-4c95-b9c1-b80119818b39",
+      "guid": "https://gondola.hu/hirek/322564",
+      "source_md5": "dddd11cb8a12ca7e76cf21e11190af97"
+    },
+    {
+      "id": "c13b3c04-90fe-43db-9657-c7b1c321d641",
+      "guid": "https://gondola.hu/hirek/322520",
+      "source_md5": "3a8f31f48939323d8b35250b661331d2"
+    },
+    {
+      "id": "c1884fff-d548-45e2-b07a-cfd9e7c3070c",
+      "guid": "https://gondola.hu/hirek/322563",
+      "source_md5": "23c58a94d851ba06d45368cdca0805f3"
+    },
+    {
+      "id": "c1d0b868-e1d7-47dd-b0b9-42f0c757b61d",
+      "guid": "https://gondola.hu/hirek/322117",
+      "source_md5": "6e97c0234a8361c8115df93497cd32b4"
+    },
+    {
+      "id": "c28520d5-0467-4763-b717-a7a6af461799",
+      "guid": "https://gondola.hu/hirek/322488",
+      "source_md5": "5e566523c1c6adc1f725a8039869cb33"
+    },
+    {
+      "id": "c2add815-bb7b-4f73-9e6b-08180dbd4b40",
+      "guid": "https://gondola.hu/hirek/322327",
+      "source_md5": "611d0f39c2c37edce97a9847ccde1d54"
+    },
+    {
+      "id": "c2b5ad6c-ef15-40da-a7d9-e56eea6c8746",
+      "guid": "https://gondola.hu/hirek/322122",
+      "source_md5": "0405ba06c0d58ee5955506b613fd2ae0"
+    },
+    {
+      "id": "c36508b2-0e71-40aa-8b44-748e17e476b1",
+      "guid": "https://gondola.hu/hirek/322086",
+      "source_md5": "86c0a2d9cf080a1295f03764ebf50384"
+    },
+    {
+      "id": "c43cf977-8cfc-49b4-a729-14f639284d37",
+      "guid": "https://gondola.hu/hirek/322519",
+      "source_md5": "6224f380c35c0e3bf95c3e983a8f9281"
+    },
+    {
+      "id": "c470c69d-2690-445f-bfef-2a3971fa851b",
+      "guid": "https://gondola.hu/hirek/322047",
+      "source_md5": "c2ed35fef4922f71f178a80119bd7555"
+    },
+    {
+      "id": "c510b2e4-9d31-4932-a8c8-5c5b366375f0",
+      "guid": "https://gondola.hu/hirek/322050",
+      "source_md5": "336b61f90ca6a79e84304b862c36e3d3"
+    },
+    {
+      "id": "c52ccb77-5265-414a-8346-401323e69548",
+      "guid": "https://gondola.hu/hirek/322287",
+      "source_md5": "43d58d79fa3f0bdca4d06d82be45a6ac"
+    },
+    {
+      "id": "c52cff79-6dd6-4ec3-8bff-4c31b5ef6ad7",
+      "guid": "https://gondola.hu/hirek/322367",
+      "source_md5": "82a5fbacb99c0261299fe477a1b60203"
+    },
+    {
+      "id": "c584ac8b-0f52-4246-81b6-338fb10a2db3",
+      "guid": "https://gondola.hu/cikkek/157729",
+      "source_md5": "13337d28a8b9c891a1e44459fc876cd7"
+    },
+    {
+      "id": "c5e0b3f9-a7d7-4eb6-8c3f-e89960f687f1",
+      "guid": "https://gondola.hu/cikkek/157685",
+      "source_md5": "a308e356e80de931910dfe8caa2bd54b"
+    },
+    {
+      "id": "c611cf88-f311-4682-9437-2d19b1595177",
+      "guid": "https://gondola.hu/cikkek/157725",
+      "source_md5": "6c406c96d0fd3a9a96817fd2b12bc708"
+    },
+    {
+      "id": "c650ecde-2c76-47f5-97f9-8aef7573429b",
+      "guid": "https://gondola.hu/hirek/322408",
+      "source_md5": "eb092d0f48ce8b4384e6214f819ab920"
+    },
+    {
+      "id": "c6523ad2-bb43-437a-9dec-d116d679e97d",
+      "guid": "https://gondola.hu/cikkek/157682",
+      "source_md5": "a8303839f4d0c1247f1a55599937383f"
+    },
+    {
+      "id": "c698ff57-b12a-4655-8bf9-263548fe8c26",
+      "guid": "https://gondola.hu/hirek/322393",
+      "source_md5": "a24eb53cf71b86c975e155e1d5a454bb"
+    },
+    {
+      "id": "c6b6c16b-9482-4496-bd07-262aee8b88d3",
+      "guid": "https://gondola.hu/hirek/322540",
+      "source_md5": "c65bc8cf10245c9f63ed3999796951db"
+    },
+    {
+      "id": "c6be8dc4-4d77-4900-a2fc-3bf23c02ba17",
+      "guid": "https://gondola.hu/hirek/322480",
+      "source_md5": "1f3a834177f6662e5390f556bf7ca8e4"
+    },
+    {
+      "id": "c6cdac6a-8d88-4548-ae6c-a843922a5599",
+      "guid": "https://gondola.hu/hirek/322022",
+      "source_md5": "01853931ea116a6fade58209d6b9561b"
+    },
+    {
+      "id": "c7a16870-c13d-4a1f-b3c0-2cef845d0484",
+      "guid": "https://gondola.hu/hirek/322186",
+      "source_md5": "ede36b72811803447335f38639b76fe1"
+    },
+    {
+      "id": "c7c14e99-3c79-4fe7-ba45-6b800e6e9dfe",
+      "guid": "https://gondola.hu/cikkek/157753",
+      "source_md5": "9f005241434803143fc3a1684cfebe78"
+    },
+    {
+      "id": "c8080960-52d6-4b40-a488-d3c440adbeba",
+      "guid": "https://gondola.hu/hirek/322357",
+      "source_md5": "2c3c85986409e19a535e49ee00c1a7c9"
+    },
+    {
+      "id": "c87c77ba-1310-48fd-85b6-ccd0e743d94e",
+      "guid": "https://gondola.hu/hirek/322066",
+      "source_md5": "8b410846ca0144a7ca3487a50c334bd8"
+    },
+    {
+      "id": "c8fc7098-9457-4644-91cd-940eb480c9ef",
+      "guid": "https://gondola.hu/cikkek/157730",
+      "source_md5": "3fe690c46157f75fb86a784763e561b1"
+    },
+    {
+      "id": "c9198224-8c38-480b-b666-e7a91508e945",
+      "guid": "https://gondola.hu/hirek/322089",
+      "source_md5": "fd592fa7d9cf99e7717ec1ae86279d04"
+    },
+    {
+      "id": "c9cd0592-8e27-4ff0-811e-bade76c6db42",
+      "guid": "https://gondola.hu/cikkek/157755",
+      "source_md5": "22ea952d4541085d64f84835c68919f6"
+    },
+    {
+      "id": "ca05d0fb-c531-4b6d-a49a-a5e0d01ce2d2",
+      "guid": "https://gondola.hu/hirek/322328",
+      "source_md5": "9f06e08dc12f597c4b4c007b9194b50d"
+    },
+    {
+      "id": "ca835466-3ed4-4521-b19d-47a85e1e8d6b",
+      "guid": "https://gondola.hu/hirek/322229",
+      "source_md5": "321864c03b3e7bf9fea5d1e37ce4bf20"
+    },
+    {
+      "id": "cac339bd-6a73-403e-86bb-3456dfda70bc",
+      "guid": "https://gondola.hu/hirek/322203",
+      "source_md5": "49c448adb095fa6aea1e131c00245585"
+    },
+    {
+      "id": "cadd8f11-1349-4299-9cc8-19e6e3526f6a",
+      "guid": "https://gondola.hu/hirek/322359",
+      "source_md5": "64c9a32a69259ebadcdb34cc1052f099"
+    },
+    {
+      "id": "cc278772-723c-4d1a-b672-bd7bba66cb58",
+      "guid": "https://gondola.hu/cikkek/157745",
+      "source_md5": "1841deb04b1ea5d5c98f00e925ea307c"
+    },
+    {
+      "id": "ccdf0959-1a6a-468d-a1b7-ce32bfab0078",
+      "guid": "https://gondola.hu/hirek/322183",
+      "source_md5": "acd60be3be7927d389a7574a7b0db062"
+    },
+    {
+      "id": "cd8b5785-53ab-4bc3-a85d-c83336237d4c",
+      "guid": "https://gondola.hu/hirek/322120",
+      "source_md5": "0d96d22ed624cd8d3a555f81fe14b4fe"
+    },
+    {
+      "id": "cde5f46c-06d2-4ee3-9856-bc081f1b2ab1",
+      "guid": "https://gondola.hu/hirek/322477",
+      "source_md5": "a018e1d4b5012e9a07dfeebf6130fc9d"
+    },
+    {
+      "id": "ce0c82a4-1b2e-4752-8c09-ad21fea690ed",
+      "guid": "https://gondola.hu/hirek/322194",
+      "source_md5": "1d18daaac8d8003b863d231aadb50eb4"
+    },
+    {
+      "id": "ce393d13-adf3-4962-a798-ecb33876b686",
+      "guid": "https://gondola.hu/hirek/322404",
+      "source_md5": "6f9fb6c88b712576979391ef3af9d4d3"
+    },
+    {
+      "id": "ce52aa38-837c-4087-99cc-c085566e7289",
+      "guid": "https://gondola.hu/cikkek/157641",
+      "source_md5": "4bbc2ad3c354c917d9f9d4ebd59147ce"
+    },
+    {
+      "id": "cf1ba021-a089-4c48-8e99-3af250432332",
+      "guid": "https://gondola.hu/cikkek/157721",
+      "source_md5": "1f1cb336adfb77d1c9c1f62703b42aa4"
+    },
+    {
+      "id": "cfb26a3c-1667-4118-92d8-249f19b44450",
+      "guid": "https://gondola.hu/hirek/322215",
+      "source_md5": "937b6df7052ecc4fe40d7bd978bea108"
+    },
+    {
+      "id": "d02140f1-9c7f-453c-b632-44289c6c6769",
+      "guid": "https://gondola.hu/hirek/322330",
+      "source_md5": "9f8589c63900684c7410999156406068"
+    },
+    {
+      "id": "d06eac29-2002-482e-a4f4-8d3e306bb339",
+      "guid": "https://gondola.hu/hirek/322538",
+      "source_md5": "fea494dfc3d1b5f5e29a57525ac94347"
+    },
+    {
+      "id": "d07246b9-9ac4-4d92-8b3b-6e63f3c43005",
+      "guid": "https://gondola.hu/cikkek/157741",
+      "source_md5": "5e889791e0fa59a7a4a1d0bf98df5415"
+    },
+    {
+      "id": "d073a522-28d3-48e6-b2b9-4a68274c025d",
+      "guid": "https://gondola.hu/hirek/322288",
+      "source_md5": "8c79830b7dcdbd774489218dddbc2e52"
+    },
+    {
+      "id": "d08b55bc-3148-4cd2-9b2b-b4158cf9c4cb",
+      "guid": "https://gondola.hu/hirek/322411",
+      "source_md5": "c0816fb08bacf2c786fd20f1e544e4c0"
+    },
+    {
+      "id": "d08ff6e4-893a-42fb-8175-96765ac013b7",
+      "guid": "https://gondola.hu/hirek/322108",
+      "source_md5": "d11f3d5cb65c010f8af68c01c9b21ac0"
+    },
+    {
+      "id": "d0b68e16-7be0-4e83-b179-e414b58761a4",
+      "guid": "https://gondola.hu/cikkek/157687",
+      "source_md5": "6e49261b131865134d4ad13d07acabdb"
+    },
+    {
+      "id": "d1f998cb-2108-4df4-8943-41e5a0669ba4",
+      "guid": "https://gondola.hu/cikkek/157626",
+      "source_md5": "57c219724d93567ec35bc686554a8aac"
+    },
+    {
+      "id": "d247d440-873c-4758-a598-fca84f58e576",
+      "guid": "https://gondola.hu/hirek/322350",
+      "source_md5": "45618a3a245cf17ff4b8e83db001be92"
+    },
+    {
+      "id": "d25aa31f-d045-4d9d-b7b9-385ed0430362",
+      "guid": "https://gondola.hu/hirek/322123",
+      "source_md5": "a5cf6917d10e607b65e36d33553fd6a0"
+    },
+    {
+      "id": "d283f52d-77f6-4943-8029-deb7176f239c",
+      "guid": "https://gondola.hu/hirek/322430",
+      "source_md5": "2320eab7dec035d2b84cd7d24f4cfd0e"
+    },
+    {
+      "id": "d309269e-84e3-4d15-b56d-161dd919cfc5",
+      "guid": "https://gondola.hu/hirek/322432",
+      "source_md5": "b27ae9a72fb79b9106d2213974e47954"
+    },
+    {
+      "id": "d41b3613-1031-4218-8679-255249be61ec",
+      "guid": "https://gondola.hu/hirek/322354",
+      "source_md5": "3fc0f74dc9157d18ff2598ed896dd277"
+    },
+    {
+      "id": "d44522e7-0d5f-42fc-b092-c9254c47dc07",
+      "guid": "https://gondola.hu/cikkek/157773",
+      "source_md5": "31c0ca98a77a0fcc5ec8ffb12348f7f8"
+    },
+    {
+      "id": "d5997c42-7eb8-49be-a1c1-3ddbbd565bf2",
+      "guid": "https://gondola.hu/hirek/322094",
+      "source_md5": "776d321032cda41f8ecdd2619945bc42"
+    },
+    {
+      "id": "d5bc4dcd-b0a9-4ef7-9eaf-ec0450eecff2",
+      "guid": "https://gondola.hu/cikkek/157696",
+      "source_md5": "26d9f1aecdd15ab65e486c6643977297"
+    },
+    {
+      "id": "d5fefb09-6c76-4e7d-af4f-8cce1993b9d5",
+      "guid": "https://gondola.hu/hirek/322282",
+      "source_md5": "a7fb610496787cc429ff0f0836e12efe"
+    },
+    {
+      "id": "d6083c5a-b01b-4c6e-905d-89a2692d5049",
+      "guid": "https://gondola.hu/hirek/322465",
+      "source_md5": "b9188bbca93b0cc00301882d65d1549a"
+    },
+    {
+      "id": "d60978bb-1d13-4953-bffb-c014b265b51b",
+      "guid": "https://gondola.hu/hirek/322337",
+      "source_md5": "2f19379026a928a08f7015e2faee54db"
+    },
+    {
+      "id": "d61b8d8e-1446-4f90-8eba-90cb76f96089",
+      "guid": "https://gondola.hu/hirek/322225",
+      "source_md5": "1d437b78d0e0ac8c19c9d0e9cb940dfc"
+    },
+    {
+      "id": "d6221c3c-1c51-47c6-9b42-28ac10d3c4e9",
+      "guid": "https://gondola.hu/hirek/322370",
+      "source_md5": "c8b1c6afc869f7e84eebf561a2829549"
+    },
+    {
+      "id": "d762a3e5-2d3b-4d35-a4db-44bc456e8c8b",
+      "guid": "https://gondola.hu/cikkek/157679",
+      "source_md5": "0ae150c57bc79f63bc13ffe66ad43e4e"
+    },
+    {
+      "id": "d7f42072-30bc-4793-ad67-e8ca6edbee74",
+      "guid": "https://gondola.hu/hirek/322532",
+      "source_md5": "169c298b78051564648d8acb0702e9d7"
+    },
+    {
+      "id": "d808e358-8acc-4434-96c0-4f423783c9a8",
+      "guid": "https://gondola.hu/hirek/322125",
+      "source_md5": "f44e32e347682b44e5f89e96b38647c0"
+    },
+    {
+      "id": "d86227f9-d2a3-41a4-a948-e08cbc0542fb",
+      "guid": "https://gondola.hu/hirek/322378",
+      "source_md5": "a6b368690f0c8c630ed2fe866cc5a583"
+    },
+    {
+      "id": "d913784d-88fe-4610-961b-d687ca7617f0",
+      "guid": "https://gondola.hu/hirek/322463",
+      "source_md5": "f892da6acdd8f876ab2746e0af40f44c"
+    },
+    {
+      "id": "d94df88d-9eb8-48ef-a25e-616f74b002c3",
+      "guid": "https://gondola.hu/hirek/322136",
+      "source_md5": "1f5df31807b8a1f13213ba0f36ef72a1"
+    },
+    {
+      "id": "d95f2f5b-d7d9-4137-a3a9-2ab375bbf019",
+      "guid": "https://gondola.hu/hirek/322360",
+      "source_md5": "c6616ea4a9a0587c08e1306e2f515c7e"
+    },
+    {
+      "id": "d9c7a604-e72b-4ad4-aad4-3da026284b35",
+      "guid": "https://gondola.hu/hirek/322304",
+      "source_md5": "e3a386ce30fdb62444da06d0527f346f"
+    },
+    {
+      "id": "dab703d1-503c-43be-8753-fc7eb28b3f06",
+      "guid": "https://gondola.hu/hirek/322036",
+      "source_md5": "afc6f38e1c593888b819c1497f4f88d3"
+    },
+    {
+      "id": "dafeacaa-d53a-4448-b97c-5285199b19a3",
+      "guid": "https://gondola.hu/hirek/322065",
+      "source_md5": "10603ee33f9e662f0a852d9b0bfc844a"
+    },
+    {
+      "id": "dafffd56-b751-4b40-a7f0-29743ea29aec",
+      "guid": "https://gondola.hu/hirek/322403",
+      "source_md5": "84bf7f966a3e47af46fb809920fc9402"
+    },
+    {
+      "id": "db2bf522-a037-4f81-ab55-87b40c4701df",
+      "guid": "https://gondola.hu/hirek/322274",
+      "source_md5": "620375ed7b9463a9e866801ae77317d7"
+    },
+    {
+      "id": "db8cd425-5ce0-44cf-9d32-1b922fb51357",
+      "guid": "https://gondola.hu/hirek/322526",
+      "source_md5": "6c9d4d0ff5eb6d59c8295dfef5f0bc68"
+    },
+    {
+      "id": "dbf54205-1e8c-4766-ba1a-241a7f9722f8",
+      "guid": "https://gondola.hu/hirek/322201",
+      "source_md5": "f4aae1744ed155649f3f3d65c1a6fd35"
+    },
+    {
+      "id": "dc39018e-e497-4bbc-a3b2-bfb925ab1736",
+      "guid": "https://gondola.hu/hirek/322040",
+      "source_md5": "b71e92f8e474eb5a035b96ac370c6987"
+    },
+    {
+      "id": "dc3b7d7a-c04d-4e54-b864-b9bea4905934",
+      "guid": "https://gondola.hu/cikkek/157643",
+      "source_md5": "f126e57709412b4b67e26105b8e0f9b9"
+    },
+    {
+      "id": "dd0f156a-2c6b-41d1-b30b-a1e8545499f5",
+      "guid": "https://gondola.hu/hirek/322422",
+      "source_md5": "ae7a85b2324d11fbe0209cb84818ef98"
+    },
+    {
+      "id": "dd97f5d1-880c-4bc0-b71b-c99439698c69",
+      "guid": "https://gondola.hu/cikkek/157747",
+      "source_md5": "cb47313ff1ca72e83c2bd790aa66581d"
+    },
+    {
+      "id": "dda4e17d-f50b-4ad2-8718-8643ea36a066",
+      "guid": "https://gondola.hu/cikkek/157659",
+      "source_md5": "16481dba6477498f3221d8f9c57e7479"
+    },
+    {
+      "id": "de10a4aa-6c56-4c23-889f-465003833e34",
+      "guid": "https://gondola.hu/hirek/322484",
+      "source_md5": "850f92d20565db860cfaf84b01601daa"
+    },
+    {
+      "id": "de6db16f-fcef-41e3-961e-6abe6bedc876",
+      "guid": "https://gondola.hu/hirek/322239",
+      "source_md5": "586483a377c64e5c5013be88705625f9"
+    },
+    {
+      "id": "deaed275-e470-4068-a16d-539a509ec009",
+      "guid": "https://gondola.hu/hirek/322434",
+      "source_md5": "d49ec2ba18a931c8f8ffb4728144adff"
+    },
+    {
+      "id": "ded40067-6711-4a3f-96d3-a8f06ca74d72",
+      "guid": "https://gondola.hu/hirek/322522",
+      "source_md5": "b57345ad6e8025d009e13c92a0d7bd88"
+    },
+    {
+      "id": "dfa1de9b-e68c-4f00-bdad-1d4874a39444",
+      "guid": "https://gondola.hu/cikkek/157600",
+      "source_md5": "8e847ffd04f04ba3505ffa4a2f5b94fb"
+    },
+    {
+      "id": "dfaf47d3-1ca7-429a-9bb1-29b30ddeb084",
+      "guid": "https://gondola.hu/hirek/322285",
+      "source_md5": "89b021fa803788664a1e4e07bfae994b"
+    },
+    {
+      "id": "dfb11ed4-01b5-4474-99a7-859cc74bbc31",
+      "guid": "https://gondola.hu/hirek/322219",
+      "source_md5": "7a28d217a4e5bbd7281a000b00c060f5"
+    },
+    {
+      "id": "dfe11f5d-9bee-40fc-b385-b0edae2a1fe5",
+      "guid": "https://gondola.hu/hirek/322400",
+      "source_md5": "9de44daf2e37810007fbd6a853eb61cb"
+    },
+    {
+      "id": "dffb5af0-95d5-4fe6-b56d-caf9d1d42151",
+      "guid": "https://gondola.hu/cikkek/157744",
+      "source_md5": "aec1659001f38c91e59ba516a0d0af8f"
+    },
+    {
+      "id": "e04cedf7-fb47-4af8-a561-a18e8c3ffbae",
+      "guid": "https://gondola.hu/hirek/322539",
+      "source_md5": "2ac63a63c3583824ef931e67aa542f64"
+    },
+    {
+      "id": "e0e62a7d-abcb-4dff-ac3e-539f59352b56",
+      "guid": "https://gondola.hu/hirek/322562",
+      "source_md5": "ae2d077633895f3b77816a354a747d88"
+    },
+    {
+      "id": "e1dcadbb-6cbd-476b-98c1-a5becc84d2dd",
+      "guid": "https://gondola.hu/hirek/322090",
+      "source_md5": "901e5351b7caf014970def27d218273e"
+    },
+    {
+      "id": "e237e44b-2dfa-41fd-b10a-fc1d93fc670f",
+      "guid": "https://gondola.hu/hirek/322397",
+      "source_md5": "1ee3a4f0fbb7c1ecccbb14cabaa7dc25"
+    },
+    {
+      "id": "e24a8759-7c72-4b45-90a2-5432647400c3",
+      "guid": "https://gondola.hu/hirek/322130",
+      "source_md5": "baa3bbf4a59576a0610837f3c076aa1f"
+    },
+    {
+      "id": "e2db7e62-360c-4534-84db-8213da4abe7e",
+      "guid": "https://gondola.hu/hirek/322299",
+      "source_md5": "b580a0f9a207a5d71fcb746aa92f4d4b"
+    },
+    {
+      "id": "e3d097e7-03af-477f-9c4e-4dcc14c60865",
+      "guid": "https://gondola.hu/hirek/322407",
+      "source_md5": "b1c09d5549ad5ba646e089324f174614"
+    },
+    {
+      "id": "e495dc70-8320-45c7-bf0e-3e0c0fb414a4",
+      "guid": "https://gondola.hu/hirek/322364",
+      "source_md5": "e470f4059bf228f1f38430d7850a3231"
+    },
+    {
+      "id": "e4bf2a41-ad2d-433f-9687-f0ec30c63f00",
+      "guid": "https://gondola.hu/hirek/322035",
+      "source_md5": "8fa1df8714b72841d6e0c44e6ccd26fc"
+    },
+    {
+      "id": "e50a9b76-bfc2-4c1b-82aa-a4c15a99e367",
+      "guid": "https://gondola.hu/hirek/322296",
+      "source_md5": "3cf95dc94e9a8b0561d6cb1c53171105"
+    },
+    {
+      "id": "e688d89c-deca-46aa-aa63-811ef347b228",
+      "guid": "https://gondola.hu/hirek/322371",
+      "source_md5": "0d60dc654fb0f892956aaab952111039"
+    },
+    {
+      "id": "e6cf93ba-8017-4d08-bb22-715f2b7baa5e",
+      "guid": "https://gondola.hu/hirek/322384",
+      "source_md5": "336310da5649ed286c882a9768d694c7"
+    },
+    {
+      "id": "e7502e1f-d350-42d9-a538-d11bac81b88e",
+      "guid": "https://gondola.hu/hirek/322505",
+      "source_md5": "27f942860b1a01fe786e088c8b02d831"
+    },
+    {
+      "id": "e76144de-c16f-4e0c-b2e8-0767de0c45aa",
+      "guid": "https://gondola.hu/hirek/322414",
+      "source_md5": "94d51287d7685e28b497207ad8d1c4a9"
+    },
+    {
+      "id": "e76d0010-c7cb-4dc9-b008-5e2fd208de05",
+      "guid": "https://gondola.hu/hirek/322226",
+      "source_md5": "4ec295afc6e22034c325c720091b60e0"
+    },
+    {
+      "id": "e8137b1c-f3e9-4463-b4cf-33efd21e874d",
+      "guid": "https://gondola.hu/hirek/322096",
+      "source_md5": "f897becd805a755e63edebdc72c0d38d"
+    },
+    {
+      "id": "e816d913-2b22-4e94-8e54-549f85bd8dd5",
+      "guid": "https://gondola.hu/hirek/322433",
+      "source_md5": "6a72b9694637af1b4bdff2fb47d1ce70"
+    },
+    {
+      "id": "e8420200-67a4-4d6f-9fc8-dc9c2c7279af",
+      "guid": "https://gondola.hu/cikkek/157742",
+      "source_md5": "55ca25e67d76412598fb2d9116b24a40"
+    },
+    {
+      "id": "e8454707-8385-4aa6-815f-3ec3511641fa",
+      "guid": "https://gondola.hu/hirek/322487",
+      "source_md5": "7efd7d5adbac23d95d3088e5a177c73c"
+    },
+    {
+      "id": "e85e6fa0-cf33-4957-b9c4-4f890152269b",
+      "guid": "https://gondola.hu/cikkek/157657",
+      "source_md5": "3f732e0432671f80352a95eb32d476bf"
+    },
+    {
+      "id": "e87e8cae-717c-4f00-8853-96fb186f6272",
+      "guid": "https://gondola.hu/cikkek/157703",
+      "source_md5": "b0c9dfdf8a99edee9b9df5752cd04d86"
+    },
+    {
+      "id": "e919a2ee-72dc-4b1a-9aca-071af936bd04",
+      "guid": "https://gondola.hu/hirek/322386",
+      "source_md5": "6de4ec8645e0ddc995ff3d5e28e58b84"
+    },
+    {
+      "id": "e97dcc93-9acb-4a34-a4ce-469a6db13ddf",
+      "guid": "https://gondola.hu/hirek/322055",
+      "source_md5": "1cc9bada168474f43df201c60b4dd609"
+    },
+    {
+      "id": "e9cb0626-e40f-4afe-bc27-1fdbac99cd34",
+      "guid": "https://gondola.hu/cikkek/157637",
+      "source_md5": "eef5b2ddf33f05fcdf535a07d13c52f1"
+    },
+    {
+      "id": "ea147d2c-1a9e-4ef7-8370-910647ed4753",
+      "guid": "https://gondola.hu/hirek/322098",
+      "source_md5": "b3c2801fc9f2225ccdd5d56f6be2f9e2"
+    },
+    {
+      "id": "ea34e3c6-aedc-4260-bfbf-e95bd18f3926",
+      "guid": "https://gondola.hu/cikkek/157669",
+      "source_md5": "b1697ae645b878a034a519d06874adf4"
+    },
+    {
+      "id": "ea51b3aa-8687-4d5c-abfa-aed8b915cc71",
+      "guid": "https://gondola.hu/hirek/322525",
+      "source_md5": "68c5ac8195039058e2e6c76cdc8c01b6"
+    },
+    {
+      "id": "ea92b75a-75ff-46e8-a70f-4c818597eb84",
+      "guid": "https://gondola.hu/hirek/322558",
+      "source_md5": "6f8cd8bce6bc08194b9db3605d14528e"
+    },
+    {
+      "id": "eaaf009f-b5c7-4e59-80a1-1dc404b550c7",
+      "guid": "https://gondola.hu/hirek/322446",
+      "source_md5": "82d7d4f937723a3a678eb274fbb135ca"
+    },
+    {
+      "id": "eae9590b-acbd-42d3-bd61-be5e06ca65d4",
+      "guid": "https://gondola.hu/hirek/322373",
+      "source_md5": "7febe46716ad248134c2c65eb2c092c2"
+    },
+    {
+      "id": "eb6982f8-5483-45ca-9ee3-f24fee4833ce",
+      "guid": "https://gondola.hu/hirek/322489",
+      "source_md5": "15df4e69b2605e847a2e017583b29e0d"
+    },
+    {
+      "id": "ebbdbf5a-7398-4aa1-9225-32b4f922ede0",
+      "guid": "https://gondola.hu/cikkek/157663",
+      "source_md5": "483c72cdd268f3d09bcf41896f372627"
+    },
+    {
+      "id": "ebdec2b1-8ac6-4a73-a7c7-312d777a222f",
+      "guid": "https://gondola.hu/cikkek/157665",
+      "source_md5": "95983dcee418ef2f17399d0a92927f17"
+    },
+    {
+      "id": "ec5da8ac-c195-41a9-9c8d-16115c094d04",
+      "guid": "https://gondola.hu/hirek/322428",
+      "source_md5": "30e9a9e16f6efb5f01f66508ad7be258"
+    },
+    {
+      "id": "ecb2e441-197e-4317-a3f1-7746ee16124b",
+      "guid": "https://gondola.hu/hirek/322392",
+      "source_md5": "89cca16dafb192af0a6aad7427482cd5"
+    },
+    {
+      "id": "ed133cfa-7981-4f39-b52b-eeed7578856d",
+      "guid": "https://gondola.hu/cikkek/157608",
+      "source_md5": "88ee11729e94c9d56f8de8947765d96c"
+    },
+    {
+      "id": "ed478554-d3de-412b-8a84-db1b40c9d74b",
+      "guid": "https://gondola.hu/hirek/322187",
+      "source_md5": "83932ec623b8cc6b46c61372dddfc3c7"
+    },
+    {
+      "id": "ed6b6843-dcfe-4295-8d7c-1a4eecebf7b2",
+      "guid": "https://gondola.hu/cikkek/157767",
+      "source_md5": "784e8a023ac0d6ee7b445924a7ef928f"
+    },
+    {
+      "id": "ed8b7a00-3786-4839-bc52-02a67ccd82fd",
+      "guid": "https://gondola.hu/hirek/322513",
+      "source_md5": "6ff873f35d506e729a2278a26fbb8530"
+    },
+    {
+      "id": "edb7caa4-d0f9-422e-b8b9-7c595b577d79",
+      "guid": "https://gondola.hu/hirek/322193",
+      "source_md5": "b0254cd5c58d3cd7a720c3d308edbb09"
+    },
+    {
+      "id": "ee610786-5887-4b80-a860-30681010d919",
+      "guid": "https://gondola.hu/cikkek/157675",
+      "source_md5": "2ba95d44f70dbe842ab4fc93df26659c"
+    },
+    {
+      "id": "ee7a595b-dbf0-4342-82d6-3c9eaced13ea",
+      "guid": "https://gondola.hu/hirek/322356",
+      "source_md5": "6db17c0ccba5efaeabdb834bffa0236f"
+    },
+    {
+      "id": "ee867b3b-600a-481e-b5c9-44994457a6ac",
+      "guid": "https://gondola.hu/hirek/322448",
+      "source_md5": "7f2114c28208d873edad823b872f7007"
+    },
+    {
+      "id": "eeb25a7c-a725-4f39-9335-7970bbfa907a",
+      "guid": "https://gondola.hu/hirek/322154",
+      "source_md5": "7f186e4d9b9fd7b11b46c81ec62654b4"
+    },
+    {
+      "id": "eee45a3e-a726-4fa3-868e-94fc450c08e7",
+      "guid": "https://gondola.hu/hirek/322254",
+      "source_md5": "4a085f6963ae65a3fc07f6f7de89c2fe"
+    },
+    {
+      "id": "ef00a8d2-0eeb-4124-8c72-faa758aa4599",
+      "guid": "https://gondola.hu/hirek/322032",
+      "source_md5": "7a1e7bbdcda6762d61ffc12ca85b81b3"
+    },
+    {
+      "id": "efa386a7-834f-424d-b993-ab73ee0865b4",
+      "guid": "https://gondola.hu/hirek/322102",
+      "source_md5": "804ed8dccf0d58bff8c63820fd3463f1"
+    },
+    {
+      "id": "efe6eb72-7f84-42ec-a330-13c3dc2c583b",
+      "guid": "https://gondola.hu/hirek/322141",
+      "source_md5": "6bce579ef1e79b06441852782a24e2ec"
+    },
+    {
+      "id": "f0245aae-d6ed-48ee-9be0-fd43f41c348a",
+      "guid": "https://gondola.hu/hirek/322279",
+      "source_md5": "ecdf0a7bd44584060c2aa35997bd449e"
+    },
+    {
+      "id": "f0d12480-cbf2-4096-903e-51555f0dfe4e",
+      "guid": "https://gondola.hu/hirek/322041",
+      "source_md5": "07749c7b59c84642651f8ceddb4321d3"
+    },
+    {
+      "id": "f0f8d4a9-d363-4c06-8dc2-9efaa2d65148",
+      "guid": "https://gondola.hu/hirek/322250",
+      "source_md5": "f2ff4cf82d4060f5351bd46df8607d83"
+    },
+    {
+      "id": "f115c0d4-4be8-4b55-a29a-fb48bd987086",
+      "guid": "https://gondola.hu/hirek/322515",
+      "source_md5": "8e7f1015b1983ea71d26c4c192b37ae9"
+    },
+    {
+      "id": "f13d6a80-45e7-436f-840d-e9af6868336a",
+      "guid": "https://gondola.hu/hirek/322537",
+      "source_md5": "77b93bb3d80a7d5cc3e3d10a03a012b3"
+    },
+    {
+      "id": "f15d80b4-656c-4546-82a8-2dcff0d577f6",
+      "guid": "https://gondola.hu/hirek/322033",
+      "source_md5": "c994dce28543bec2c6a7a014a912e01d"
+    },
+    {
+      "id": "f1fcd574-0e3d-4471-b2d4-dad4113cd63e",
+      "guid": "https://gondola.hu/hirek/322298",
+      "source_md5": "1f4f412b0bcd610d282138ac32ce2a81"
+    },
+    {
+      "id": "f201a432-bb50-4b12-9201-3fe74255aa65",
+      "guid": "https://gondola.hu/hirek/322153",
+      "source_md5": "602533ea7a867e8a7dc31b210d2cc8ab"
+    },
+    {
+      "id": "f266f191-26a7-4cba-9e33-605a730766c8",
+      "guid": "https://gondola.hu/hirek/322431",
+      "source_md5": "3fb96d808de6608a1ab6fed23956f076"
+    },
+    {
+      "id": "f28b5380-d6b5-410a-b069-677d36bb64ae",
+      "guid": "https://gondola.hu/hirek/322503",
+      "source_md5": "267f58e94f8fd4e366b7d8617a226572"
+    },
+    {
+      "id": "f3578be9-59ef-4bad-9ce3-3a2e71822057",
+      "guid": "https://gondola.hu/hirek/322495",
+      "source_md5": "28de743483dee1fe7e32e10521fa7afd"
+    },
+    {
+      "id": "f3a5c5e3-f5ca-4cbf-b42f-d8dca14c2a5d",
+      "guid": "https://gondola.hu/hirek/322439",
+      "source_md5": "6d5e31da12219ebfd9c47b0289b1bbd8"
+    },
+    {
+      "id": "f437679c-3ce3-4d7b-82fc-a9d5ebd896c4",
+      "guid": "https://gondola.hu/hirek/322170",
+      "source_md5": "c1165767b33c47975fd5df6a7dc2498d"
+    },
+    {
+      "id": "f4b94dd0-dc4d-4d00-b947-6ce79d5c708d",
+      "guid": "https://gondola.hu/hirek/322358",
+      "source_md5": "30e5d2e0887500d55d407f8abbfdc0cb"
+    },
+    {
+      "id": "f5fadeed-9eea-4eb5-8c11-f8fed66332bc",
+      "guid": "https://gondola.hu/cikkek/157749",
+      "source_md5": "adb89f4aff46cc299cade287d572296b"
+    },
+    {
+      "id": "f6696aed-0aaf-440e-b5c5-7272743d76c1",
+      "guid": "https://gondola.hu/hirek/322045",
+      "source_md5": "28db6a2691dc3bdb1ffb7c41f48739cd"
+    },
+    {
+      "id": "f6ae895e-ef9f-4262-95ab-3e97c97ef683",
+      "guid": "https://gondola.hu/hirek/322547",
+      "source_md5": "5ff771183abf3ff6bbf319bbba26e131"
+    },
+    {
+      "id": "f763dc58-efea-496b-815e-21153ee02c1e",
+      "guid": "https://gondola.hu/cikkek/157723",
+      "source_md5": "0ec41d761f483038902b0ea78ed70329"
+    },
+    {
+      "id": "f7b6509d-f111-4ba6-8084-bc971f180531",
+      "guid": "https://gondola.hu/hirek/322396",
+      "source_md5": "6cbce42354eb7f2cef7538497d506ee9"
+    },
+    {
+      "id": "f818069c-f6a4-4b61-bac5-f8cad9d4cf5a",
+      "guid": "https://gondola.hu/hirek/322151",
+      "source_md5": "20446fd70aa7e69debf4967bc80df867"
+    },
+    {
+      "id": "f9307002-a92f-4d37-92aa-4bd60d5c01c3",
+      "guid": "https://gondola.hu/hirek/322161",
+      "source_md5": "12e64b1420b653925687e373ee13cf76"
+    },
+    {
+      "id": "fa7764a0-dd78-469d-85a0-abac2d049a62",
+      "guid": "https://gondola.hu/cikkek/157770",
+      "source_md5": "9e5c40ffe5e1cfe062e22c4917aec833"
+    },
+    {
+      "id": "fca8cfc1-5969-4998-83ee-3875dc50bef6",
+      "guid": "https://gondola.hu/hirek/322237",
+      "source_md5": "96503e87aa8362a1e9bab59e59b80999"
+    },
+    {
+      "id": "fd584f52-8f7a-4310-9547-25b6778f1040",
+      "guid": "https://gondola.hu/hirek/322269",
+      "source_md5": "f65b0d0ac709896e5f343039688077db"
+    },
+    {
+      "id": "fd9de188-89f3-4241-aa46-1a85195aedac",
+      "guid": "https://gondola.hu/cikkek/157646",
+      "source_md5": "294baaa1dfdf7b271e376d2c6d4f68ba"
+    },
+    {
+      "id": "fdb8d4b7-d7c1-4d73-a0e8-a5ed5a1f7397",
+      "guid": "https://gondola.hu/hirek/322132",
+      "source_md5": "dfacabc2f34255111cdeb09658b0d0b1"
+    },
+    {
+      "id": "fed8fcf0-786b-488a-9be7-e4ed8823138d",
+      "guid": "https://gondola.hu/hirek/322466",
+      "source_md5": "0da6b40e70cdcf82fe924c7eb6a08234"
+    },
+    {
+      "id": "fee5adbe-ccc4-4950-82f2-1de7f63ed3a8",
+      "guid": "https://gondola.hu/hirek/322060",
+      "source_md5": "d504b2f77dee3bf91f4bb62ca691c9aa"
+    },
+    {
+      "id": "fef28aa0-4f1c-40b4-a6e2-59f3d1bdbc98",
+      "guid": "https://gondola.hu/hirek/322212",
+      "source_md5": "8f5cb7998bd9f59a84aac58e00a869a1"
+    },
+    {
+      "id": "ff0efa69-838f-4b63-8679-c47f979ba8d5",
+      "guid": "https://gondola.hu/hirek/322499",
+      "source_md5": "5f50a757bf2b414408a8c25622271ff2"
+    },
+    {
+      "id": "ff9c8c81-bd5c-4bf2-b474-7e27db881dc8",
+      "guid": "https://gondola.hu/hirek/322088",
+      "source_md5": "43a3c34ea97fc11487fad12688731263"
+    },
+    {
+      "id": "ffd708b0-4e31-4fa3-8b7c-e3eceef94dd3",
+      "guid": "https://gondola.hu/hirek/322222",
+      "source_md5": "df270b449bbb9375dad323fc6b7bc77f"
+    },
+    {
+      "id": "ffde0120-9361-42b9-ba55-e6946f3a693e",
+      "guid": "https://gondola.hu/cikkek/157677",
+      "source_md5": "f33e79824d72cbe0cad30ded17baf184"
+    }
+  ]
+}
