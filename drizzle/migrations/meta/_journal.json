@@ -1737,6 +1737,13 @@
       "when": 1798499354924,
       "tag": "0247_rss_wave2_24h15_credit_deadline",
       "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1798501558153,
+      "tag": "0248_promo_support_verified_credit_expiry",
+      "breakpoints": true
     }
   ]
 }
