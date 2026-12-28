@@ -19,7 +19,7 @@ export type Snapshot={lane:"episode"|"show",id:string,fingerprint:string,source:
 const bytes=(s:string)=>new TextEncoder().encode(s).length;
 export function buildLine(s:Snapshot) {
  if(!/^[a-f0-9]{64}$/.test(s.fingerprint)||!s.source.title||!s.source.description)throw Error("bad_source");
- const body={model:MODEL,store:false,reasoning:{effort:"none"},max_output_tokens:MAX_OUTPUT_TOKENS,
+ const body={model:MODEL,store:false,reasoning:{effort:"low"},max_output_tokens:MAX_OUTPUT_TOKENS,
   instructions,input:JSON.stringify(s),text:{format:{type:"json_schema",name:"rss_editorial_review",strict:true,schema}}};
  const inputBytes=bytes(JSON.stringify(body))+1024;
  if(inputBytes>MAX_INPUT_BYTES)throw Error("bounded_source_exceeds_request");
