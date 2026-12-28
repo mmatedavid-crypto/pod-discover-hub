@@ -103,3 +103,61 @@ export async function wave2Poll(db:any,api:Transport,org:string,id:unknown){
 export async function wave2Status(db:any){
  return rpc(db,"rss_wave2_status_v1",{});
 }
+
+// Read-only diagnosis of one already-recorded Wave2 job. Never return raw
+// source, response output, provider error messages, file IDs, custom IDs or
+// keys. Do not retry, update, re-upload, cancel or settle anything.
+const allowedCodes=new Set(["invalid_request_error","invalid_request","unsupported_value","unsupported_parameter","invalid_value","invalid_parameter","invalid_json_schema","invalid_schema","model_not_found","rate_limit_exceeded","insufficient_quota","batch_expired","batch_cancelled","server_error","context_length_exceeded","invalid_prompt","content_policy_violation","authentication_error","invalid_api_key","permission_denied","bad_request","invalid_request_body","max_output_tokens","content_filter"]);
+const allowedParams=new Set(["reasoning","reasoning.effort","reasoning_effort","model","max_output_tokens","text.format","text.format.schema","text.format.type","response_format","input","instructions","store"]);
+const allowedTypes=new Set(["invalid_request_error","authentication_error","permission_error","rate_limit_error","server_error","invalid_api_key","insufficient_quota","invalid_request"]);
+const exactLabel=(value:unknown,allow:Set<string>)=>value===undefined||value===null||value===""?null:typeof value==="string"&&allow.has(value)?value:"other";
+const safeCount=(x:unknown)=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0&&x<=MAX_JOB_ITEMS?x:null;
+const statusCode=(x:unknown)=>typeof x==="number"&&Number.isInteger(x)&&x>=100&&x<=599?x:null;
+type ErrorBucket={kind:string;http_status:number|null;code:string|null;type:string|null;param:string|null;count:number};
+function bump(map:Map<string,ErrorBucket>,kind:string,error:any,http:unknown=null) {
+ const base={kind,http_status:statusCode(http),code:exactLabel(error?.code,allowedCodes),type:exactLabel(error?.type,allowedTypes),param:exactLabel(error?.param,allowedParams)};
+ const k=JSON.stringify(base);
+ const prev=map.get(k);
+ if(prev)prev.count++;else map.set(k,{...base,count:1});
+}
+export async function wave2ErrorDiagnostics(db:any,api:Transport,org:string,id:unknown){
+ if(!validId(id))return {blocked:"invalid_job"};
+ const j=check(await db.from(jobs).select("id,status,organization_id,input_file,batch_id").eq("id",id).maybeSingle());
+ if(!j||j.organization_id!==org||!["submitted","ingested"].includes(j.status)||typeof j.batch_id!=="string"||!/^batch_[A-Za-z0-9_-]+$/.test(j.batch_id)||typeof j.input_file!=="string"||!/^file-[A-Za-z0-9_-]+$/.test(j.input_file))return {blocked:"job_or_org_mismatch"};
+ // Explicit GET only; IDs come from exact persisted job and verified provider batch.
+ const r=await api("/batches/"+encodeURIComponent(j.batch_id),{method:"GET"});
+ if(!r.ok||!validBatch(r.data,j)||r.data.id!==j.batch_id)return {blocked:"batch_identity_unverified"};
+ const status=terminal.has(r.data.status)?r.data.status:["validating","in_progress","finalizing","cancelling"].includes(r.data.status)?r.data.status:"other";
+ const request_counts={total:safeCount(r.data.request_counts?.total),completed:safeCount(r.data.request_counts?.completed),failed:safeCount(r.data.request_counts?.failed)};
+ const batchErrors=new Map<string,ErrorBucket>();
+ if(Array.isArray(r.data.errors?.data)){
+  if(r.data.errors.data.length>MAX_JOB_ITEMS)return {blocked:"batch_error_bound"};
+  for(const error of r.data.errors.data)bump(batchErrors,"batch_error",error);
+ }
+ const counts=()=>[...batchErrors.values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+ if(!terminal.has(status))return {job:id,status,request_counts,batch_errors:counts(),terminal:false};
+ const manifest=check(await db.from(items).select("custom_id").eq("job_id",id).limit(MAX_JOB_ITEMS+1));
+ if(!Array.isArray(manifest)||!manifest.length||manifest.length>MAX_JOB_ITEMS||manifest.some((i:any)=>typeof i.custom_id!=="string"))return {blocked:"manifest_unavailable"};
+ const expected=new Set(manifest.map((i:any)=>i.custom_id));if(expected.size!==manifest.length)return {blocked:"manifest_mismatch"};
+ const seen=new Set<string>(),buckets=new Map<string,ErrorBucket>();let completed=0,bytes=0;
+ const files=[r.data.error_file_id,r.data.output_file_id].filter(x=>x!=null);
+ if(files.some(x=>typeof x!=="string"||!/^file-[A-Za-z0-9_-]+$/.test(x))||new Set(files).size!==files.length)return {blocked:"file_identity_invalid"};
+ for(const file of files){
+  const res=await api("/files/"+encodeURIComponent(file)+"/content",{method:"GET"});
+  if(!res.ok||!res.res)return {job:id,status,request_counts,batch_errors:counts(),blocked:"terminal_file_unavailable"};
+  const raw=await res.res.text();bytes+=new TextEncoder().encode(raw).length;
+  if(bytes>12*1024*1024)return {blocked:"output_size"};
+  for(const line of raw.split("\n").filter((x:string)=>x.trim())){
+   let x;try{x=JSON.parse(line)}catch{return {blocked:"malformed_output"}}
+   if(typeof x?.custom_id!=="string"||!expected.has(x.custom_id)||seen.has(x.custom_id))return {blocked:"duplicate_or_unknown_output"};
+   seen.add(x.custom_id);
+   const body=x.response?.body;const http=x.response?.status_code;
+   if(http===200&&body?.status==="completed"&&!x.error&&!body.error){completed++;continue}
+   if(http===200&&body?.status==="incomplete"){bump(buckets,"incomplete",{code:body.incomplete_details?.reason},http);continue}
+   const error=x.error||body?.error;
+   bump(buckets,"request_error",error,http);
+  }
+ }
+ return {job:id,status,request_counts,batch_errors:counts(),terminal:true,manifest_count:expected.size,observed_lines:seen.size,completed_lines:completed,missing_lines:expected.size-seen.size,
+  error_buckets:[...buckets.values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))};
+}
