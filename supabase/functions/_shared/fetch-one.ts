@@ -275,7 +275,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
 
   const guids = Array.from(new Set(candidates.map((c) => c.it.guid).filter(Boolean) as string[]));
   const links = Array.from(new Set(candidates.filter((c) => linkIdentifiesItem(c.it, linkCounts)).map((c) => c.it.link) as string[]));
-  const pubDates = Array.from(new Set(candidates.map((c) => c.it.published).filter(Boolean) as string[]));
+  const pubDates = infostartNews ? [] : Array.from(new Set(candidates.map((c) => c.it.published).filter(Boolean) as string[]));
 
   const dedupQueries: Promise<any>[] = [];
   if (guids.length) dedupQueries.push(supabase.from("episodes").select("guid, slug").eq("podcast_id", podcast.id).in("guid", guids));
