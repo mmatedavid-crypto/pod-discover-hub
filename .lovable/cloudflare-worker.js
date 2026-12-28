@@ -11,6 +11,45 @@
  * No environment variables required — origin and prerender URL are constants.
  */
 
+// Standalone mirror of _shared/category-labels.ts, checked by test-seo-growth.
+// Covers legacy prerender responses until the backend uses the shared labels.
+const categoryNames = new Map([
+  ["News & Politics", "Hírek és politika"],
+  ["Business & Finance", "Üzlet és gazdaság"],
+  ["Finance", "Pénzügy és befektetés"],
+  ["Technology", "Technológia"],
+  ["Science & Ideas", "Tudomány"],
+  ["Self-Improvement", "Önfejlesztés"],
+  ["Psychology & Relationships", "Önfejlesztés"],
+  ["Relationships", "Párkapcsolat"],
+  ["Health, Fitness & Longevity", "Egészség"],
+  ["Religion & Spirituality", "Vallás és spiritualitás"],
+  ["Education & Explainer", "Oktatás"],
+  ["History", "Történelem"],
+  ["Society & Culture", "Kultúra és társadalom"],
+  ["Food", "Gasztronómia"],
+  ["Books & Literature", "Könyvek és irodalom"],
+  ["Fiction & Audio Drama", "Rádiószínház"],
+  ["Film, TV & Pop Culture", "Film, tévé és popkultúra"],
+  ["Music", "Zene"],
+  ["Arts", "Művészet"],
+  ["Sports", "Sport"],
+  ["Comedy", "Humor"],
+  ["True Crime & Paranormal", "Bűnügyek és rejtélyek"],
+  ["Kids & Family", "Gyerek és család"]
+]);
+
+function localizeCatalogHtml(html, show) {
+  // Only category slots in show headers and chart rows, never editorial copy.
+  const slot = show
+    ? /(<header><h1>[^<]*<\/h1><p><em>)([^<]+)<\/em>/
+    : /(<\/strong><\/a> <em>· )([^<]+)<\/em>/g;
+  return html.replace(slot, (whole, prefix, name) => {
+    const label = categoryNames.get(name.replaceAll("&amp;", "&"));
+    return label ? prefix + label + "</em>" : whole;
+  });
+}
+
 const PRERENDER_ENDPOINT =
   "https://yoxewklaybougzpmzvkg.supabase.co/functions/v1/prerender";
 const PODCAST_REDIRECT_RPC =
@@ -430,7 +469,7 @@ export default {
     {
       const legacy = url.pathname.match(/^\/(topic|tema|person|szemely|company|szervezetek|part)\/(.+)$/);
       const TARGET = { topic: "temak", tema: "temak", person: "szemelyek", szemely: "szemelyek", company: "ceg", szervezetek: "ceg", part: "ceg" };
-      if (legacy) {
+      if (legacy && !/^\/szervezetek\/abc\/?$/.test(url.pathname)) {
         return new Response(null, { status: 301, headers: {
           Location: `https://podiverzum.hu/${TARGET[legacy[1]]}/${legacy[2].replace(/\/+$/, "")}`,
           "Cache-Control": "public, max-age=86400", "X-Redirect": "legacy-entity-301" } });
@@ -480,7 +519,9 @@ export default {
       [/^\/szervezetek\/([^/]+)\/temak\/([^/]+)\/?$/, "/ceg/$1/temak/$2"],
       [/^\/part\/([^/]+)\/temak\/([^/]+)\/?$/, "/ceg/$1/temak/$2"],
       [/^\/company\/([^/]+)\/?$/, "/ceg/$1"],
-      [/^\/cegek\/([^/]+)\/?$/, "/ceg/$1"],
+      // The directory is a real route. /ceg/abc remains the individual organization.
+      [/^\/szervezetek\/abc\/?$/, "/cegek/abc"],
+      [/^\/cegek\/(?!abc\/?$)([^/]+)\/?$/, "/ceg/$1"],
       [/^\/szervezetek\/([^/]+)\/?$/, "/ceg/$1"],
       [/^\/part\/([^/]+)\/?$/, "/ceg/$1"],
       [/^\/partok\/([^/]+)\/?$/, "/ceg/$1"],
@@ -801,10 +842,11 @@ export default {
     const isSearch = url.pathname === "/kereses" || url.pathname === "/kereses/";
     const searchQ = isSearch ? normalizeSearchQ(url.searchParams.get("q")) : "";
     const searchTier = isSearch && isAiAssistant(ua) ? "ai" : "basic";
+    const hasCategorySlots = !!podcastShowMatch || /^\/toplista\/?$/.test(url.pathname);
     const cacheKey = new Request(
       isSearch
         ? `${url.origin}/kereses?__podi_prerender=20261024-search&tier=${searchTier}&q=${encodeURIComponent(searchQ.toLowerCase())}`
-        : `${url.origin}${url.pathname}?__podi_prerender=${cacheNs}`,
+        : `${url.origin}${url.pathname}?__podi_prerender=${cacheNs}${hasCategorySlots ? "-hu-labels-v1" : ""}`,
       { method: "GET" },
     );
     const cache = caches.default;
@@ -851,8 +893,14 @@ export default {
       return originFallback(request, url);
     }
 
-    const body = await upstream.text();
+    const html = await upstream.text();
+    const body = hasCategorySlots && upstream.status === 200
+      ? localizeCatalogHtml(html, !!podcastShowMatch) : html;
     const headers = new Headers(upstream.headers);
+    if (body !== html) {
+      headers.delete("Content-Length");
+      headers.delete("ETag");
+    }
     headers.set("Content-Type", "text/html; charset=utf-8");
     // Search pages keep the prerender's own shorter TTL (6h results / 1h empty).
     if (!isSearch) headers.set("Cache-Control", resolvedMissing ? "public, max-age=60" : "public, max-age=86400");

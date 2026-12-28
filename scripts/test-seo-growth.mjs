@@ -3,11 +3,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { CATEGORY_TO_HU } from "../supabase/functions/_shared/category-labels.ts";
 import worker from "../infra/cloudflare-worker/worker.js";
 import { categoryHeading, categoryIntro, categoryMetaDescription } from "../supabase/functions/_shared/category-copy.ts";
 import { discoveryCategories, DISCOVERY_LINKS } from "../supabase/functions/_shared/discovery-navigation.ts";
 
-async function exerciseWorker({ status = 200, marked = false, networkError = false, path = "/podcast/test/test-episode", ua = "Googlebot", originHtml = null } = {}) {
+async function exerciseWorker({ fixture = "<h1>prerender fixture</h1>", status = 200, marked = false, networkError = false, path = "/podcast/test/test-episode", ua = "Googlebot", originHtml = null } = {}) {
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
   const calls = { upstream: 0, origin: 0, cached: [] };
@@ -20,7 +21,7 @@ async function exerciseWorker({ status = 200, marked = false, networkError = fal
     if (typeof request === "string" && request.includes("/functions/v1/prerender")) {
       calls.upstream++;
       if (networkError) throw new Error("synthetic upstream outage");
-      return new Response("<h1>prerender fixture</h1>", { status, headers: {
+      return new Response(fixture, { status, headers: {
         "Content-Type": "text/html", "X-Prerendered": "1",
         ...(marked ? { "X-Prerender-Missing": "1" } : {}),
       } });
@@ -139,4 +140,33 @@ for (const [ua, expectBot] of CRAWLER_UA_CASES) test(`Crawler detection: ${expec
   assert.equal(calls.upstream, expectBot ? 1 : 0);
   if (expectBot) assert.match(body, /prerender fixture/);
   else assert.equal(body, "origin fixture");
+});
+
+test("A–Z stays a directory and distinct from ABC on bot and human requests", async () => {
+  for (const ua of ["Googlebot", "Mozilla/5.0"]) {
+    for (const path of ["/cegek/abc", "/cegek/abc/", "/ceg/abc"]) {
+      const { response, calls } = await exerciseWorker({ path, ua });
+      assert.equal(response.status, 200);
+      assert.equal(calls.upstream, ua === "Googlebot" ? 1 : 0);
+    }
+    for (const [path, expected] of [["/szervezetek/abc", "/cegek/abc"], ["/cegek/abc-tv", "/ceg/abc-tv"]]) {
+      const { response } = await exerciseWorker({ path: path + "?q=x", ua });
+      assert.equal(response.status, 301);
+      assert.equal(response.headers.get("Location"), "https://podiverzum.hu" + expected + "?q=x");
+    }
+  }
+});
+
+test("Crawler labels match the entire shared taxonomy and preserve other content", async () => {
+  for (const [key, { label }] of Object.entries(CATEGORY_TO_HU)) {
+    const raw = key.replaceAll("&", "&amp;");
+    for (const [path, prefix] of [["/podcast/demo", "<header><h1>Comedy</h1><p><em>"], ["/toplista", "<li><a><strong>Comedy</strong></a> <em>· "]]) {
+      const sample = name => prefix + name + "</em><p><em>Comedy</em></p>";
+      for (const name of [raw, label, "New Category"]) {
+        const { body, calls } = await exerciseWorker({ path, fixture: sample(name) });
+        assert.equal(body, sample(name === raw ? label : name));
+        assert.match(calls.cached[0].key, /-hu-labels-v1$/);
+      }
+    }
+  }
 });
