@@ -298,3 +298,7 @@
 - [x] Live: zero controls/jobs/items/wave-ledger/probes; anon/auth no RPC execution, service allowed, RLS on. Five outside requests (anon, wrong token, wrong trigger, anon bearer) returned 403. Legacy 4 ingested, promo 30 ingested. No provider request, settings write, frontend, purge or Release14 deployment.
 - [ ] Root: use the existing trusted scheduler credential server-side to call rss_wave2_status and rss_wave2_provider_preflight with exact trigger rss_wave2_scheduler. No valid scheduler caller was available in this sandbox; GET /models and funded-org/model match remain unverified. No credential was read or extracted.
 - [x] Independent code review completed clean with zero findings.
+
+## Wave2 Sol "low" contract + first-canary gate (PR72, 2026-12-28)
+- [x] 0243_rss_wave2_sol_low_canary applied byte-identical to 20261228202500 (SHA-256 23abe6db…54df); only reserve/transition bodies changed. Only person-relevance-openai-batch deployed (submitted source SHA-256 e8b9d8e8…e571). Rolled-back real-PG rehearsal: 0 failures, 0 findings, 83/83 denied calls with identical state. Lane left OFF; no provider call.
+- [ ] Root: scheduler-scoped `rss_wave2_status` and `rss_wave2_error_diagnostics` (no trusted scheduler caller in this sandbox), then decide the 3–5 row canary.
