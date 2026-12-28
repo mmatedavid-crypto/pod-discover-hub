@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Apple, Brain, Music, Youtube, ExternalLink, Play, Pause, Globe, CalendarDays, ArrowLeft, Sparkles, Clock } from "lucide-react";
 import { setSeo, breadcrumbJsonLd } from "@/lib/seo";
 import { selectEpisodeEditorialImage } from "../../supabase/functions/_shared/episode-editorial-image";
-import { formatEpisodeSearchIntentSeo } from "../../supabase/functions/_shared/episode-search-intent-seo";
+import { formatEpisodeSearchIntentSeo, resolveEpisodeIntentNavigation, type EpisodeIntentNavigationLink } from "../../supabase/functions/_shared/episode-search-intent-seo";
 import { dailySeriesSeo } from "@/lib/dailySeriesSeo";
 import { PERSON_JSONLD_SELECT, isSafeIndexablePerson, buildPersonJsonLd, personMentionRef } from "@/lib/personSchema";
 import { formatDurationHu, toIsoDuration } from "@/lib/duration";
@@ -58,6 +58,17 @@ export default function EpisodeDetail() {
   const [moreFromPod, setMoreFromPod] = useState<EpisodeLite[]>([]);
   const [personLinks, setPersonLinks] = useState<{ name: string; slug: string }[]>([]);
   const [cleanDesc, setCleanDesc] = useState<PublicCleanDescription | null>(null);
+  const [intentNavigation, setIntentNavigation] = useState<{episodeId:string; links:EpisodeIntentNavigationLink[]} | null>(null);
+  useEffect(() => {
+    setIntentNavigation(null);
+    if (!data?.e || !data?.p) return;
+    let alive = true;
+    const sourceId = data.e.id;
+    resolveEpisodeIntentNavigation(data.e,data.p,supabase as any)
+      .then(links => { if (alive && links.length) setIntentNavigation({episodeId:sourceId,links}); })
+      .catch(() => { /* no unverified link */ });
+    return () => { alive=false; };
+  }, [data?.e,data?.p]);
   const episodeIdForClean: string | undefined = data?.e?.id;
   useEffect(() => {
     setCleanDesc(null);
@@ -438,6 +449,18 @@ export default function EpisodeDetail() {
                 <p className="mx-auto mt-4 max-w-3xl text-base leading-relaxed text-foreground/85 sm:mx-0 sm:text-lg">
                   {summary}
                 </p>
+              )}
+              {intentNavigation && intentNavigation.episodeId === e.id && intentNavigation.links.length > 0 && (
+                <nav aria-label="Kapcsolódó adások és források" className="mt-4 rounded-lg border border-border p-3 text-sm sm:text-left">
+                  <h2 className="font-medium">Kapcsolódó adások és források</h2>
+                  <ul className="mt-2 space-y-2">
+                    {intentNavigation.links.map(link => <li key={link.href}>
+                      {link.external
+                        ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">{link.label}</a>
+                        : <Link to={link.href} className="font-medium text-primary underline-offset-4 hover:underline">{link.label}</Link>}
+                    </li>)}
+                  </ul>
+                </nav>
               )}
               <div className="mt-4 flex justify-center sm:justify-start">
                 <EpisodeClusterChips episodeId={e.id} limit={6} />
