@@ -543,7 +543,7 @@ async function handleWave2Action(db: any, body: any): Promise<Response> {
   // controls read can silently change the target organization.
   const api=(path: string, init: RequestInit = {})=>openai(path,{...init,headers:explicitOrganizationHeaders(init.headers,org)});
   if(body.action==="rss_wave2_provider_preflight") return json(await wave2Preflight(api,org));
-  if(body.action==="rss_wave2_error_diagnostics") return json(await wave2ErrorDiagnostics(db,api,org,body.job_id));
+  if(body.action==="rss_wave2_error_diagnostics") return json(await wave2ErrorDiagnostics(db,api,org,body.job_id,body.validation_reasons===true));
   if(body.action==="rss_wave2_submit") return json(await wave2Submit(db,api,org,body.lane,body.ids));
   return json(await wave2Poll(db,api,org,body.job_id));
 }

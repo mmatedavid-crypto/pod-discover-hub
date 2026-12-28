@@ -1,4 +1,4 @@
-import { buildLine,parseOutput,billedUsage,MODEL,VERSION,MAX_JOB_ITEMS,type Snapshot } from "./rss-wave2-review.ts";
+import { buildLine,parseOutput,billedUsage,diagnoseValidationOutput,MODEL,VERSION,MAX_JOB_ITEMS,type Snapshot } from "./rss-wave2-review.ts";
 type Transport=(path:string,init?:RequestInit)=>Promise<any>;
 const check=(x:any)=>{if(x.error)throw Error(x.error.message);return x.data;};
 const rpc=async(db:any,n:string,a:any)=>check(await db.rpc(n,a));
@@ -120,7 +120,16 @@ function bump(map:Map<string,ErrorBucket>,kind:string,error:any,http:unknown=nul
  const prev=map.get(k);
  if(prev)prev.count++;else map.set(k,{...base,count:1});
 }
-export async function wave2ErrorDiagnostics(db:any,api:Transport,org:string,id:unknown){
+// Only an explicitly requested, ingested tiny corrected-cap canary is examined. The
+// fetched historical snapshot/request is used server-side and never returned.
+const canonicalJSON=(v:any):string=>v===null||typeof v!=="object"?(JSON.stringify(v)??"undefined"):Array.isArray(v)?"["+v.map(canonicalJSON).join(",")+"]":"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonicalJSON(v[k])).join(",")+"}";
+function exactDiagnosticManifestRow(row:any,expected:Set<string>){
+ const s=row?.snapshot,b=row?.request_line?.body;
+ if(!s||!b||!expected.has(row.custom_id)||row.request_line.custom_id!==row.custom_id||!validId(s.id)||s.id!==row.target_id||s.lane!==row.lane||!['episode','show'].includes(s.lane)||s.fingerprint!==row.fingerprint||!/^[a-f0-9]{64}$/.test(s.fingerprint)||row.custom_id!==[VERSION,s.lane,s.id,s.fingerprint].join("|")||
+  b.model!==MODEL||b.reasoning?.effort!=="low"||b.max_output_tokens!==2400||b.store!==false||row.request_line.method!=="POST"||row.request_line.url!=="/v1/responses"||typeof b.input!=="string"||new TextEncoder().encode(b.input).length>16000||typeof s.source?.title!=="string"||typeof s.source?.description!=="string"||!s.current||typeof s.current!=="object"||Array.isArray(s.current))return false;
+ try{return canonicalJSON(JSON.parse(b.input))===canonicalJSON(s);}catch{return false;}
+}
+export async function wave2ErrorDiagnostics(db:any,api:Transport,org:string,id:unknown,inspectValidation=false){
  if(!validId(id))return {blocked:"invalid_job"};
  const j=check(await db.from(jobs).select("id,status,organization_id,input_file,batch_id").eq("id",id).maybeSingle());
  if(!j||j.organization_id!==org||!["submitted","ingested"].includes(j.status)||typeof j.batch_id!=="string"||!/^batch_[A-Za-z0-9_-]+$/.test(j.batch_id)||typeof j.input_file!=="string"||!/^file-[A-Za-z0-9_-]+$/.test(j.input_file))return {blocked:"job_or_org_mismatch"};
@@ -139,6 +148,17 @@ export async function wave2ErrorDiagnostics(db:any,api:Transport,org:string,id:u
  const manifest=check(await db.from(items).select("custom_id").eq("job_id",id).limit(MAX_JOB_ITEMS+1));
  if(!Array.isArray(manifest)||!manifest.length||manifest.length>MAX_JOB_ITEMS||manifest.some((i:any)=>typeof i.custom_id!=="string"))return {blocked:"manifest_unavailable"};
  const expected=new Set(manifest.map((i:any)=>i.custom_id));if(expected.size!==manifest.length)return {blocked:"manifest_mismatch"};
+ // Historical manifest is read only after explicit request and strict tiny-job scope.
+ let analysisRows:Map<string,any>|null=null;
+ if(inspectValidation){
+  if(j.status!=="ingested"||status!=="completed"||manifest.length<3||manifest.length>5)return {blocked:"validation_analysis_not_tiny_ingested_canary"};
+  let rows:any;try{rows=check(await db.from(items).select("custom_id,target_id,lane,fingerprint,snapshot,request_line,status").eq("job_id",id).limit(6));}catch{return {blocked:"validation_manifest_unavailable"};}
+  if(!Array.isArray(rows)||rows.length!==manifest.length||rows.some(row=>!exactDiagnosticManifestRow(row,expected))||new Set(rows.map(row=>row.custom_id)).size!==rows.length)return {blocked:"validation_manifest_contract_mismatch"};
+  analysisRows=new Map(rows.map(row=>[row.custom_id,row]));
+ }
+ const rejectionCounts=new Map<string,number>(),individualCounts=new Map<string,number>();
+ const countReason=(m:Map<string,number>,reason:string)=>m.set(reason,(m.get(reason)??0)+1);
+ let acceptedRows=0,rejectedRows=0,modelMismatchRows=0,storedDisagreement=0,examined=0,individualPass=0,individualReject=0,truncatedRows=0;
  const seen=new Set<string>(),buckets=new Map<string,ErrorBucket>();let completed=0,bytes=0;
  const files=[r.data.error_file_id,r.data.output_file_id].filter(x=>x!=null);
  if(files.some(x=>typeof x!=="string"||!/^file-[A-Za-z0-9_-]+$/.test(x))||new Set(files).size!==files.length)return {blocked:"file_identity_invalid"};
@@ -152,12 +172,33 @@ export async function wave2ErrorDiagnostics(db:any,api:Transport,org:string,id:u
    if(typeof x?.custom_id!=="string"||!expected.has(x.custom_id)||seen.has(x.custom_id))return {blocked:"duplicate_or_unknown_output"};
    seen.add(x.custom_id);
    const body=x.response?.body;const http=x.response?.status_code;
-   if(http===200&&body?.status==="completed"&&!x.error&&!body.error){completed++;continue}
+   if(http===200&&body?.status==="completed"&&!x.error&&!body.error){
+    completed++;
+    if(analysisRows){
+     const row=analysisRows.get(x.custom_id);
+     if(typeof body.model!=="string"||(body.model!==MODEL&&!body.model.startsWith(MODEL+"-"))){modelMismatchRows++;}
+     else{
+      const d=diagnoseValidationOutput(row.snapshot,body);
+      if(d.accepted){acceptedRows++;if(!["proposed","no_change","insufficient_source"].includes(row.status))storedDisagreement++;}
+      else{rejectedRows++;countReason(rejectionCounts,d.reason??"unclassified_validator_rejection");if(row.status!=="invalid")storedDisagreement++;}
+      examined+=d.corrections_examined;individualPass+=d.individual_structural_pass;individualReject+=d.individual_structural_reject;truncatedRows+=d.corrections_truncated?1:0;
+      for(const reason of d.individual_reasons)countReason(individualCounts,reason);
+     }
+    }
+    continue;
+   }
    if(http===200&&body?.status==="incomplete"){bump(buckets,"incomplete",{code:body.incomplete_details?.reason},http);continue}
    const error=x.error||body?.error;
    bump(buckets,"request_error",error,http);
   }
  }
+ const aggregate=(m:Map<string,number>)=>[...m].sort(([a],[b])=>a.localeCompare(b)).map(([reason,count])=>({reason,count}));
+ // Incomplete manifests never yield partial validation claims. Original provider
+ // diagnostics remain available, with only a fixed unsupported reason.
+ const validation_analysis=analysisRows?(seen.size!==expected.size?{available:false,reason:"validation_manifest_missing_output"}:{available:true,
+  parser_accepted_rows:acceptedRows,parser_rejected_rows:rejectedRows,provider_model_mismatch_rows:modelMismatchRows,not_analyzed_provider_rows:expected.size-acceptedRows-rejectedRows-modelMismatchRows,
+  stored_status_disagreements:storedDisagreement,rejection_buckets:aggregate(rejectionCounts),invalid_row_corrections_examined:examined,individual_structural_pass:individualPass,individual_structural_reject:individualReject,
+  individual_rejection_buckets:aggregate(individualCounts),corrections_truncated_rows:truncatedRows,independently_fact_validated:0}):undefined;
  return {job:id,status,request_counts,batch_errors:counts(),terminal:true,manifest_count:expected.size,observed_lines:seen.size,completed_lines:completed,missing_lines:expected.size-seen.size,
-  error_buckets:[...buckets.values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))};
+  error_buckets:[...buckets.values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),...(analysisRows?{validation_analysis}:{})};
 }
