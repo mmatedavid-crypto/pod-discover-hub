@@ -8,7 +8,7 @@ const audio2="https://dts.podtrac.com/redirect.mp3/audio.infostart.hu/archive/au
 const direct="https://audio.infostart.hu/archive/audio/512AD/512AD367.mp3";
 const article=n=>"https://infostart.hu/belfold/2026/12/25/cikk-"+n;
 function item(n, extra="",content="") {
- return '<item><title>Minta '+n+'</title><guid>'+article(n)+'</guid><link>'+article(n)+'</link><pubDate>Fri, 25 Dec 2026 07:40:00 GMT</pubDate><description><![CDATA[<p>forráscikk</p>'+content+']]></description>'+extra+'</item>';
+ return '<item><title>Minta '+n+'</title><guid>'+article(n)+'</guid><link>'+article(n)+'</link><pubDate>Wed, 01 Jan 2025 07:40:00 GMT</pubDate><description><![CDATA[<p>forráscikk</p>'+content+']]></description>'+extra+'</item>';
 }
 const enclosure=(url,type="audio/mpeg")=>'<enclosure type="'+type+'" url="'+url+'" length="6762072"/>';
 const feed=(items)=>'<rss version="2.0"><channel><title>Infostart</title><language>hu</language>'+items.join("")+'</channel></rss>';
