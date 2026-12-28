@@ -1730,6 +1730,13 @@
       "when": 1798496741441,
       "tag": "0246_rss_wave2_exact_quarantine_proof",
       "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1798499354924,
+      "tag": "0247_rss_wave2_24h15_credit_deadline",
+      "breakpoints": true
     }
   ]
 }
