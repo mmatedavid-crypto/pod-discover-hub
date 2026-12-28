@@ -296,6 +296,17 @@ export default function PodcastYearArchivePage() {
           </div>
         </header>
 
+        {copy.sourceLinks && (
+          <section aria-label="Kiadói források" className="mt-4 rounded-lg border border-border p-3 text-sm text-muted-foreground">
+            <h2 className="font-medium text-foreground">Kiadói források</h2>
+            <ul className="mt-2 space-y-2">
+              {copy.sourceLinks.map(({url, label}) => (
+                <li key={url}><a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">{label}</a></li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {availableYears.length > 1 && (
           <nav aria-label="Évek választása" className="mt-6 flex flex-wrap gap-2">
             {availableYears.map((y) => (

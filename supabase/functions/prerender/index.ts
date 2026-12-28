@@ -2807,6 +2807,7 @@ async function buildPodcastYear(
     jsonLd: [itemList, breadcrumbs],
     bodyHtml: `<header><h1>${esc(copy.heading)}</h1>
 <p>${esc(copy.intro)} <a href="/podcast/${esc(pod.slug)}">${esc(podTitle)} főoldala</a>.</p></header>
+${copy.sourceLinks ? `<section aria-label="Kiadói források"><h2>Kiadói források</h2><ul>${copy.sourceLinks.map(({url, label}) => `<li><a href="${esc(url)}">${esc(label)}</a></li>`).join("")}</ul></section>` : ""}
 ${paginationLinksHtml}
 <main><h2>Epizódok (${pagination.startIndex}–${pagination.endIndex} / ${totalCount})</h2><ul>${html}</ul></main>
 ${paginationLinksHtml}
