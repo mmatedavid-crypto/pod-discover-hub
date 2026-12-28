@@ -12,8 +12,10 @@ export type EpisodeIntentTrial = Readonly<{
   // New reviewed entries pin the original release timestamp and summary origin.
   // The actual copy uses publisher title/RSS description only, never AI/transcript text.
   sourcePublishedAt?: string;
-  expectedSummarySource?: "description" | "transcript" | null;
-  oldSeoTitle: string;
+  expectedSummarySource?: "description" | "transcript" | "prefetch_bible_plan_v1" | null;
+  expectedPodcastId?: string;
+  requireRealEpisode?: boolean;
+  oldSeoTitle: string | null;
   oldSeoDescription: string;
   title: string;
   description: string;
@@ -269,6 +271,118 @@ export const EPISODE_INTENT_TRIALS: readonly EpisodeIntentTrial[] = [
     "title": "APUTEST Awards 2024: Az év játékai és díjazottjai",
     "description": "Az APUTEST Podcast Awards 2024. december 18-i adása: a 2024-es játékdíjak, zene, grafika, történet, meglepetések és az év játéka."
   },
+  {
+    "id": "b8dbbdc6-85ad-45a8-96ec-5b8a8e9ac90e",
+    "podcastSlug": "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval",
+    "slug": "334-nap",
+    "sourceTitle": "334. nap: Mit jelent böjtölni? – Biblia egy év alatt podcast Fábry Kornél püspök atyával",
+    "sourceUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/334--nap-Mit-jelent-bjtlni---Biblia-egy-v-alatt-podcast-Fbry-Kornl-pspk-atyval-e3t7lk7",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "sourcePublishedAt": "2026-11-30T00:00:00.000Z",
+    "expectedSummarySource": "prefetch_bible_plan_v1",
+    "expectedPodcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "requireRealEpisode": true,
+    "oldSeoTitle": null,
+    "oldSeoDescription": "334. nap: ApCsel 13, 1 Kor 7–8, Péld 28:4–6. Hallgasd meg Fábry Kornél napi biblia elmélkedését — Az Egyház korszak.",
+    "title": "Fábry Kornél 334. nap: Mit jelent böjtölni?",
+    "description": "Biblia egy év alatt, 2026. november 30. Fábry Kornél 334. napi elmélkedése. Olvasmányok: ApCsel 13; 1Kor 7–8; Péld 28,4–6."
+  },
+  {
+    "id": "b67f3f25-7597-43db-ba59-7a0b80a70516",
+    "podcastSlug": "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval",
+    "slug": "338-nap",
+    "sourceTitle": "338. nap: A halál legyőzetett! – Biblia egy év alatt podcast Fábry Kornél püspök atyával",
+    "sourceUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/338--nap-A-hall-legyzetett---Biblia-egy-v-alatt-podcast-Fbry-Kornl-pspk-atyval-e3tgq17",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "sourcePublishedAt": "2026-12-04T00:00:00.000Z",
+    "expectedSummarySource": "prefetch_bible_plan_v1",
+    "expectedPodcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "requireRealEpisode": true,
+    "oldSeoTitle": null,
+    "oldSeoDescription": "338. nap: ApCsel 17, 1 Kor 15, Péld 28:16–18. Hallgasd meg Fábry Kornél napi biblia elmélkedését — Az Egyház korszak.",
+    "title": "Fábry Kornél 338. nap: A halál legyőzetett!",
+    "description": "Biblia egy év alatt, 2026. december 4. Fábry Kornél 338. napi elmélkedése. Olvasmányok: ApCsel 17; 1Kor 15; Péld 28,16–18."
+  },
+  {
+    "id": "4139176a-dc46-4afc-8284-9e9b0c0aa2ca",
+    "podcastSlug": "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval",
+    "slug": "341-nap",
+    "sourceTitle": "341. nap: Az örök dicsőség túláradó mértéke – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "sourceUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/341--nap-Az-rk-dicssg-tlrad-mrtke--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tmd3g",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "sourcePublishedAt": "2026-12-07T00:00:00.000Z",
+    "expectedSummarySource": "prefetch_bible_plan_v1",
+    "expectedPodcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "requireRealEpisode": true,
+    "oldSeoTitle": null,
+    "oldSeoDescription": "341. nap: ApCsel 20, 2 Kor 3–5, Péld 28:25–28. Hallgasd meg Fábry Kornél napi biblia elmélkedését — Az Egyház korszak.",
+    "title": "Fábry Kornél 341. nap: Az örök dicsőség túláradó mértéke",
+    "description": "Biblia egy év alatt, 2026. december 7. Fábry Kornél 341. napi elmélkedése. Olvasmányok: ApCsel 20; 2Kor 3–5; Péld 28,25–28."
+  },
+  {
+    "id": "8fa9b6c5-4bc9-4b75-beb1-7e3922a15d4a",
+    "podcastSlug": "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval",
+    "slug": "342-nap",
+    "sourceTitle": "342. nap: Nagylelkű szívek – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "sourceUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/342--nap-Nagylelk-szvek--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tohnh",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "sourcePublishedAt": "2026-12-08T00:00:00.000Z",
+    "expectedSummarySource": "prefetch_bible_plan_v1",
+    "expectedPodcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "requireRealEpisode": true,
+    "oldSeoTitle": null,
+    "oldSeoDescription": "342. nap: ApCsel 21, 2 Kor 6–8, Péld 29:1–4. Hallgasd meg Fábry Kornél napi biblia elmélkedését — Az Egyház korszak.",
+    "title": "Fábry Kornél 342. nap: Nagylelkű szívek",
+    "description": "Biblia egy év alatt, 2026. december 8. Fábry Kornél 342. napi elmélkedése. Olvasmányok: ApCsel 21; 2Kor 6–8; Péld 29,1–4."
+  },
+  {
+    "id": "ffce3e0e-cefe-4f79-a1c9-adf6d9666d58",
+    "podcastSlug": "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval",
+    "slug": "345-nap",
+    "sourceTitle": "345. nap: Krisztusban egyek – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "sourceUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/345--nap-Krisztusban-egyek--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tvhup",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "sourcePublishedAt": "2026-12-11T00:00:00.000Z",
+    "expectedSummarySource": "prefetch_bible_plan_v1",
+    "expectedPodcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "requireRealEpisode": true,
+    "oldSeoTitle": null,
+    "oldSeoDescription": "345. nap: ApCsel 24, Gal 1–3, Péld 29:12–14. Hallgasd meg Fábry Kornél napi biblia elmélkedését — Az Egyház korszak.",
+    "title": "Fábry Kornél 345. nap: Krisztusban egyek",
+    "description": "Biblia egy év alatt, 2026. december 11. Fábry Kornél 345. napi elmélkedése. Olvasmányok: ApCsel 24; Gal 1–3; Péld 29,12–14."
+  },
+  {
+    "id": "27751fb0-2558-4046-9bd3-1268db089018",
+    "podcastSlug": "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval",
+    "slug": "346-nap",
+    "sourceTitle": "346. nap: A Lélek gyümölcsei – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "sourceUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/346--nap-A-Llek-gymlcsei--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3u24j3",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "sourcePublishedAt": "2026-12-12T00:00:00.000Z",
+    "expectedSummarySource": "prefetch_bible_plan_v1",
+    "expectedPodcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "requireRealEpisode": true,
+    "oldSeoTitle": null,
+    "oldSeoDescription": "346. nap: ApCsel 25, Gal 4–6, Péld 29:15–17. Hallgasd meg Fábry Kornél napi biblia elmélkedését — Az Egyház korszak.",
+    "title": "Fábry Kornél 346. nap: A Lélek gyümölcsei",
+    "description": "Biblia egy év alatt, 2026. december 12. Fábry Kornél 346. napi elmélkedése. Olvasmányok: ApCsel 25; Gal 4–6; Péld 29,15–17."
+  },
+  {
+    "id": "a3819a77-48ef-46ef-b549-23580e8d9223",
+    "podcastSlug": "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval",
+    "slug": "350-nap",
+    "sourceTitle": "350. nap: Hit és cselekedetek – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "sourceUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/350--nap-Hit-s-cselekedetek--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3ua1un",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "sourcePublishedAt": "2026-12-16T00:00:00.000Z",
+    "expectedSummarySource": "prefetch_bible_plan_v1",
+    "expectedPodcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "requireRealEpisode": true,
+    "oldSeoTitle": null,
+    "oldSeoDescription": "350. nap: Jak 1–2, Fil 3–4, Péld 30:1–6. Hallgasd meg Fábry Kornél napi biblia elmélkedését — Az Egyház korszak.",
+    "title": "Fábry Kornél 350. nap: Hit és cselekedetek",
+    "description": "Biblia egy év alatt, 2026. december 16. Fábry Kornél 350. napi elmélkedése. Olvasmányok: Jak 1–2; Fil 3–4; Péld 30,1–6."
+  },
 ];
 
 type Episode = {
@@ -289,6 +403,9 @@ export async function matchesEpisodeIntentTrial(
       episode.slug !== trial.slug || episode.title !== trial.sourceTitle ||
       episode.episode_url !== trial.sourceUrl || podcast.slug !== trial.podcastSlug ||
       podcast.language_decision !== "accept_hungarian" ||
+      (trial.expectedPodcastId !== undefined && podcast.id !== trial.expectedPodcastId) ||
+      (trial.requireRealEpisode === true && (episode.is_prefetch_placeholder !== false ||
+        typeof episode.published_at !== "string" || !Number.isFinite(Date.parse(episode.published_at)) || Date.parse(episode.published_at)>now)) ||
       podcast.rss_status === "inactive" || podcast.rss_status === "failed" ||
       (episode.is_prefetch_placeholder !== false && episode.is_prefetch_placeholder !== null) ||
       episode.ai_summary_source !== (trial.expectedSummarySource === undefined ? "description" : trial.expectedSummarySource) ||
@@ -343,8 +460,212 @@ const BALAZSEK_FULL_TARGETS = [
 const BALAZSEK_2025_PARTS = new Set(["367618cd-ade1-40f5-9a61-806ab5d36d78","98c3fc83-8da7-47b1-b0d7-b339409844f9"]);
 const APUTEST_OLD_AWARDS = new Set(["e6d18a8a-ad02-4d65-94c3-b3a835d86690","6675205a-c7d4-445c-bf67-fbf96bbd4da0"]);
 
+const BIBLE_PODCAST_ID = "b9b62713-d314-4da2-a69a-0b0dd2749df3";
+const BIBLE_PODCAST_SLUG = "biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval";
+// Reviewed official reading headings and exact current public neighbour episode identities.
+const BIBLE_DAY_SOURCES = [
+  {
+    "id": "b8dbbdc6-85ad-45a8-96ec-5b8a8e9ac90e",
+    "day": 334,
+    "sourceUrl": "https://zarandok.ma/334-nap-mit-jelent-bojtolni/",
+    "readingRefs": "ApCsel 13; 1Kor 7–8; Péld 28,4–6"
+  },
+  {
+    "id": "b67f3f25-7597-43db-ba59-7a0b80a70516",
+    "day": 338,
+    "sourceUrl": "https://zarandok.ma/338-nap-a-halal-legyozetett/",
+    "readingRefs": "ApCsel 17; 1Kor 15; Péld 28,16–18"
+  },
+  {
+    "id": "4139176a-dc46-4afc-8284-9e9b0c0aa2ca",
+    "day": 341,
+    "sourceUrl": "https://zarandok.ma/341-nap-az-orok-dicsoseg-tularado-merteke/",
+    "readingRefs": "ApCsel 20; 2Kor 3–5; Péld 28,25–28"
+  },
+  {
+    "id": "8fa9b6c5-4bc9-4b75-beb1-7e3922a15d4a",
+    "day": 342,
+    "sourceUrl": "https://zarandok.ma/342-nap-nagylelku-szivek/",
+    "readingRefs": "ApCsel 21; 2Kor 6–8; Péld 29,1–4"
+  },
+  {
+    "id": "ffce3e0e-cefe-4f79-a1c9-adf6d9666d58",
+    "day": 345,
+    "sourceUrl": "https://zarandok.ma/345-nap-krisztusban-egyek/",
+    "readingRefs": "ApCsel 24; Gal 1–3; Péld 29,12–14"
+  },
+  {
+    "id": "27751fb0-2558-4046-9bd3-1268db089018",
+    "day": 346,
+    "sourceUrl": "https://zarandok.ma/346-nap-a-lelek-gyumolcsei/",
+    "readingRefs": "ApCsel 25; Gal 4–6; Péld 29,15–17"
+  },
+  {
+    "id": "a3819a77-48ef-46ef-b549-23580e8d9223",
+    "day": 350,
+    "sourceUrl": "https://zarandok.ma/350-nap-hit-es-cselekedetek/",
+    "readingRefs": "Jak 1–2; Fil 3–4; Péld 30,1–6"
+  }
+] as const;
+const BIBLE_DAY_TARGETS = [
+  {
+    "day": 333,
+    "id": "be6ebfe5-6bba-4ae9-95c1-c8eb3385f3f2",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "333-nap",
+    "title": "333. nap: Péter kiszabadul a börtönből – Biblia egy év alatt podcast Fábry Kornél püspök atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/333--nap-Pter-kiszabadul-a-brtnbl--Biblia-egy-v-alatt-podcast-Fbry-Kornl-pspk-atyval-e3t6b3v",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-11-29T00:00:00.000Z",
+    "label": "333. nap: Péter kiszabadul a börtönből"
+  },
+  {
+    "day": 335,
+    "id": "9978ecb2-9344-4570-8e49-481e429376dd",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "335-nap",
+    "title": "335. nap: Fuss a cél felé! – Biblia egy év alatt podcast Fábry Kornél püspök atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/335--nap-Fuss-a-cl-fel---Biblia-egy-v-alatt-podcast-Fbry-Kornl-pspk-atyval-e3t94jm",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-01T00:00:00.000Z",
+    "label": "335. nap: Fuss a cél felé!"
+  },
+  {
+    "day": 337,
+    "id": "5e92dcb5-a5d7-4a09-a4a6-41e69bc43950",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "337-nap",
+    "title": "337. nap: A szeretet fontossága – Biblia egy év alatt podcast Fábry Kornél püspök atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/337--nap-A-szeretet-fontossga--Biblia-egy-v-alatt-podcast-Fbry-Kornl-pspk-atyval-e3tdq33",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-03T00:00:00.000Z",
+    "label": "337. nap: A szeretet fontossága"
+  },
+  {
+    "day": 339,
+    "id": "a2252d94-c8a6-4c8c-bad8-73cd0be0e1fb",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "339-nap",
+    "title": "339. nap: Priszcilla és Aquila – Biblia egy év alatt podcast Fábry Kornél püspök atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/339--nap-Priszcilla-s-Aquila--Biblia-egy-v-alatt-podcast-Fbry-Kornl-pspk-atyval-e3timbp",
+    "descriptionSha256": "341544496d5224f50619cdd7adf79830e3f19af2d606f8652551bf424f146907",
+    "publishedAt": "2026-12-05T00:00:00.000Z",
+    "label": "339. nap: Priszcilla és Aquila"
+  },
+  {
+    "day": 340,
+    "id": "aa0690c1-f87f-4d6e-97ba-b1e8704bac31",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "340-nap",
+    "title": "340. nap: A Szentlélek ereje – Biblia egy év alatt podcast Fábry Kornél püspök atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/340--nap-A-Szentllek-ereje--Biblia-egy-v-alatt-podcast-Fbry-Kornl-pspk-atyval-e3tkp9v",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-06T00:00:00.000Z",
+    "label": "340. nap: A Szentlélek ereje"
+  },
+  {
+    "day": 341,
+    "id": "4139176a-dc46-4afc-8284-9e9b0c0aa2ca",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "341-nap",
+    "title": "341. nap: Az örök dicsőség túláradó mértéke – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/341--nap-Az-rk-dicssg-tlrad-mrtke--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tmd3g",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-07T00:00:00.000Z",
+    "label": "341. nap: Az örök dicsőség túláradó mértéke"
+  },
+  {
+    "day": 342,
+    "id": "8fa9b6c5-4bc9-4b75-beb1-7e3922a15d4a",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "342-nap",
+    "title": "342. nap: Nagylelkű szívek – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/342--nap-Nagylelk-szvek--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tohnh",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-08T00:00:00.000Z",
+    "label": "342. nap: Nagylelkű szívek"
+  },
+  {
+    "day": 343,
+    "id": "378dbaea-63df-4512-b136-0f8ab138388c",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "343-nap",
+    "title": "343. nap: Isten felhasználja Pál múltját – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/343--nap-Isten-felhasznlja-Pl-mltjt--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tqjef",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-09T00:00:00.000Z",
+    "label": "343. nap: Isten felhasználja Pál múltját"
+  },
+  {
+    "day": 344,
+    "id": "1c53a2fb-06a9-4614-a8b2-2223e5c2200e",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "344-nap",
+    "title": "344. nap: A tövis Pál testében – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/344--nap-A-tvis-Pl-testben--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tsqub",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-10T00:00:00.000Z",
+    "label": "344. nap: A tövis Pál testében"
+  },
+  {
+    "day": 345,
+    "id": "ffce3e0e-cefe-4f79-a1c9-adf6d9666d58",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "345-nap",
+    "title": "345. nap: Krisztusban egyek – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/345--nap-Krisztusban-egyek--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3tvhup",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-11T00:00:00.000Z",
+    "label": "345. nap: Krisztusban egyek"
+  },
+  {
+    "day": 346,
+    "id": "27751fb0-2558-4046-9bd3-1268db089018",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "346-nap",
+    "title": "346. nap: A Lélek gyümölcsei – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/346--nap-A-Llek-gymlcsei--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3u24j3",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-12T00:00:00.000Z",
+    "label": "346. nap: A Lélek gyümölcsei"
+  },
+  {
+    "day": 347,
+    "id": "f8f574db-8eee-4a09-9368-873dc5352072",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "347-nap",
+    "title": "347. nap: Tanúságtétel a nem hívők felé – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/347--nap-Tansgttel-a-nem-hvk-fel--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3u49ot",
+    "descriptionSha256": "51701571b96956b3b46e5648bff9c5b77704a448637688d1fa02e8f95eb58e65",
+    "publishedAt": "2026-12-13T00:00:00.000Z",
+    "label": "347. nap: Tanúságtétel a nem hívők felé"
+  },
+  {
+    "day": 349,
+    "id": "03da2678-3ce1-4491-b906-91fe2beb6b95",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "349-nap",
+    "title": "349. nap: Mindenre készen Jézusért – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/349--nap-Mindenre-kszen-Jzusrt--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3u7mkn",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-15T00:00:00.000Z",
+    "label": "349. nap: Mindenre készen Jézusért"
+  },
+  {
+    "day": 351,
+    "id": "6e130984-f0a2-4be0-88df-618bd80575b7",
+    "podcastId": "b9b62713-d314-4da2-a69a-0b0dd2749df3",
+    "slug": "351-nap",
+    "title": "351. nap: Közeledj Istenhez – Biblia egy év alatt podcast Fábry Kornél atyával",
+    "episodeUrl": "https://podcasters.spotify.com/pod/show/harasztovics-arnold/episodes/351--nap-Kzeledj-Istenhez--Biblia-egy-v-alatt-podcast-Fbry-Kornl-atyval-e3ucdvi",
+    "descriptionSha256": "ca4c7ce95fbb2b670fba6ec4737b135f3dc448204bcacdfdd9aaeca4865dafe0",
+    "publishedAt": "2026-12-17T00:00:00.000Z",
+    "label": "351. nap: Közeledj Istenhez"
+  }
+] as const;
+
 // The two read-only DB operations are the existing public episode and alias lookups.
-// No provider, write or arbitrary destination. We only query on four reviewed source pages.
+// No provider, write or arbitrary destination. Only reviewed source pages may query.
 type IntentNavigationDb = Pick<{
   from: (table: string) => any;
   rpc: (name: string, args: Record<string, unknown>) => any;
@@ -359,7 +680,8 @@ export async function resolveEpisodeIntentNavigation(
   const id = typeof episode?.id === "string" ? episode.id : "";
   const balazsek = BALAZSEK_2025_PARTS.has(id);
   const aputest = APUTEST_OLD_AWARDS.has(id);
-  if (!balazsek && !aputest) return [];
+  const bible = BIBLE_DAY_SOURCES.find(t=>t.id===id);
+  if (!balazsek && !aputest && !bible) return [];
   // Same exact source and current old-field CAS as the metadata. Drift disables
   // both; no navigation from a stale or rejected/aliased source page.
   const trial = EPISODE_INTENT_TRIALS.find(t=>t.id===id);
@@ -367,34 +689,40 @@ export async function resolveEpisodeIntentNavigation(
   if (aputest) {
     return [{ href: "https://apa.aputest.gg/archivum/2026", label: "APUTEST Podcast Awards 2026 – a kiadó hivatalos eredményei", external: true }];
   }
-  if (podcast.id !== BALAZSEK_FULL_TARGETS[0].podcastId) return [];
+  if (podcast.id !== (bible ? BIBLE_PODCAST_ID : BALAZSEK_FULL_TARGETS[0].podcastId)) return [];
+  const targetPodcastSlug = bible ? BIBLE_PODCAST_SLUG : "balazsek";
+  const targets = bible ? BIBLE_DAY_TARGETS.filter(t=>Math.abs(t.day-bible.day)===1) : BALAZSEK_FULL_TARGETS;
+  // The explicitly reviewed publisher link remains useful even if a neighbour disappeared.
+  const sourceLinks: EpisodeIntentNavigationLink[] = bible ? [{href:bible.sourceUrl,
+    label:`${bible.day}. nap – ${bible.readingRefs} (kiadói olvasmányok)`,external:true}] : [];
   try {
     const { data, error } = await db.from("episodes")
       .select("id,podcast_id,slug,title,published_at,is_prefetch_placeholder,episode_url,description")
       .eq("podcast_id",podcast.id)
-      .in("id",BALAZSEK_FULL_TARGETS.map(t=>t.id));
-    if (error || !Array.isArray(data)) return [];
+      .in("id",targets.map(t=>t.id));
+    if (error || !Array.isArray(data)) return sourceLinks;
     const links: EpisodeIntentNavigationLink[] = [];
-    for (const t of BALAZSEK_FULL_TARGETS) {
+    for (const t of targets) {
       const row = data.find((e:any)=>e.id===t.id);
       if (!row || row.podcast_id !== t.podcastId || row.slug !== t.slug || row.title !== t.title ||
           row.episode_url !== t.episodeUrl || typeof row.published_at !== "string" ||
           Date.parse(row.published_at) !== Date.parse(t.publishedAt) || Date.parse(row.published_at)>now ||
-          (row.is_prefetch_placeholder !== false && row.is_prefetch_placeholder !== null) ||
+          (bible ? row.is_prefetch_placeholder !== false : (row.is_prefetch_placeholder !== false && row.is_prefetch_placeholder !== null)) ||
           typeof row.description !== "string") continue;
       const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(row.description)))]
         .map(b=>b.toString(16).padStart(2,"0")).join("");
       if (hash !== t.descriptionSha256) continue;
       const redirect = await db.rpc("resolve_podcast_redirect_v1",{
-        p_podcast_slug: "balazsek",p_episode_slug:t.slug,p_year:null,p_page:null
+        p_podcast_slug: targetPodcastSlug,p_episode_slug:t.slug,p_year:null,p_page:null
       });
       if (redirect.error) continue;
       const redirectRow=Array.isArray(redirect.data)?redirect.data[0]:redirect.data;
       if (redirectRow?.redirect_path) continue;
-      links.push({href:`/podcast/balazsek/${t.slug}`,label:t.label,external:false});
+      const label = bible && "day" in t ? `${t.day < bible.day ? "Előző nap" : "Következő nap"} – ${t.label}` : t.label;
+      links.push({href:`/podcast/${targetPodcastSlug}/${t.slug}`,label,external:false});
     }
-    return links;
+    return [...links,...sourceLinks];
   } catch {
-    return [];
+    return sourceLinks;
   }
 }
