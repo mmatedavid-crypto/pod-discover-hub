@@ -2741,6 +2741,7 @@ async function buildPodcastYear(
     totalPages: pagination.totalPages,
     startIndex: pagination.startIndex,
     endIndex: pagination.endIndex,
+    episodeTitles: eps.map(e => e.title),
   });
 
   const html = eps.map((e, index) => {
