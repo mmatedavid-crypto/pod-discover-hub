@@ -297,4 +297,4 @@
 - [x] Local tests 6/6 + scheduler auth 2/2, Deno check clean. Real-PG rollback trial: fails=[], findings_count=0, 81/81 adverse calls denied with identical jobs/items/ledger; 66 other checks passed. Normal chain, conservative unknown-cost settlement, live RSS sources, expiry/cap/CAS guards and original ACL/RLS verified.
 - [x] Live: zero controls/jobs/items/wave-ledger/probes; anon/auth no RPC execution, service allowed, RLS on. Five outside requests (anon, wrong token, wrong trigger, anon bearer) returned 403. Legacy 4 ingested, promo 30 ingested. No provider request, settings write, frontend, purge or Release14 deployment.
 - [ ] Root: use the existing trusted scheduler credential server-side to call rss_wave2_status and rss_wave2_provider_preflight with exact trigger rss_wave2_scheduler. No valid scheduler caller was available in this sandbox; GET /models and funded-org/model match remain unverified. No credential was read or extracted.
-- [ ] Independent code review started; report pending at handoff.
+- [x] Independent code review completed clean with zero findings.
