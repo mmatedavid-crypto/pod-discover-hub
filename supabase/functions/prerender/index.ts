@@ -1044,8 +1044,8 @@ async function buildEpisode(
 
   const textArticle = await resolveVerifiedTextArticle(ep, pod);
   if (textArticle) {
-    const { data: imageAudit } = await supabase.from("episode_image_audit").select("checks").eq("episode_id", ep.id).maybeSingle();
-    const image = selectEpisodeEditorialImage({ episodeImage: ep.image_url, podcastImage: pod.image_url, checks: imageAudit?.checks });
+    const { data: imageAudit } = await supabase.from("episode_image_audit").select("checks").eq("episode_id", ep.id as string).maybeSingle();
+    const image = selectEpisodeEditorialImage({ episodeImage: ep.image_url as string | null, podcastImage: pod.image_url as string | null, checks: imageAudit?.checks });
     return new Response(new TextEncoder().encode(shell({
       title: textArticle.title, description: textArticle.description, canonical: textArticle.canonical,
       noindex: false, ogType: "article", ogImage: image.url, ogImageWidth: image.width, ogImageHeight: image.height,
@@ -1057,7 +1057,7 @@ async function buildEpisode(
           { "@type": "ListItem", position: 3, name: textArticle.heading, item: textArticle.canonical },
         ],
       }],
-      bodyHtml: `<article><header><p><a href="${SITE}/podcast/${pod.slug}">${esc(pod.display_title || pod.title)}</a></p><p>Infostart · Szöveges hír</p><h1>${esc(textArticle.heading)}</h1>
+      bodyHtml: `<article><header><p><a href="${SITE}/podcast/${pod.slug}">${esc(pod.display_title as string || pod.title as string)}</a></p><p>Infostart · Szöveges hír</p><h1>${esc(textArticle.heading)}</h1>
       <time datetime="${esc(textArticle.publishedDate)}">${esc(textArticle.publishedLabel)}</time>
       ${image.url ? `<img src="${esc(image.url)}" alt="${esc(textArticle.heading)}"${image.width && image.height ? ` width="${image.width}" height="${image.height}"` : ""} />` : ""}</header>
       <p>${esc(textArticle.context)}</p><section><h2>Eredeti forrás</h2><p>${esc(textArticle.notice)}</p><p>${esc(textArticle.sourceTitle)}</p><p><a href="${esc(textArticle.sourceUrl)}" rel="noopener noreferrer">${esc(textArticle.sourceLabel)}</a></p></section></article>`,
