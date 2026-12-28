@@ -350,3 +350,63 @@ test("managed rehearsal file is executable and deliberately rolls back all fixtu
  assert.deepEqual(await q(db,"SELECT * FROM app_settings"),controls);assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_jobs"),[]);assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_items"),[]);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),[]);
  assert((await q(db,"SELECT prosrc FROM pg_proc WHERE proname='rss_wave2_reserve_v1'"))[0].prosrc.includes('wave_first_low_canary_3_to_5'));await db.close();
 });
+
+const QUARANTINE_SQL=readFileSync(new URL("../supabase/migrations/20261228222000_rss_wave2_exact_quarantine_proof.sql",import.meta.url),"utf8");
+test("exact owner-approved quarantine proof for three valid and two quarantined invalid rows, no other relaxation",async()=>{
+ const db=new PGlite();await db.exec(stub);await db.exec(SQL+CONTRACT_SQL+CAP_SQL);
+ const extra=Array.from({length:5},(_,i)=>`99999999-9999-9999-9999-99999999999${i}`);
+ for(const [i,eid] of extra.entries())await db.exec(`INSERT INTO episodes SELECT '${eid}',podcast_id,'Forrás ${i}',description||' Egyedi forrás ${i}.',episode_url,ai_summary,ai_summary_source,seo_title,seo_description,people,companies,topics,published_at-interval '${i+4} days',false,audio_url,NULL,NULL,NULL,'{}' FROM episodes WHERE id='${id}'; INSERT INTO episode_clean_text SELECT id,description,encode(sha256(convert_to('deterministic_v4::'||description,'UTF8')),'hex'),'rss','valid','deterministic_v4','v1' FROM episodes WHERE id='${eid}';`);
+ const ids=[id,"55555555-5555-5555-5555-555555555555","66666666-6666-6666-6666-666666666666",...extra];
+ const lines=await Promise.all(ids.map(async eid=>buildCurrentLine((await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[eid]))[0].s)));
+ const reserve=(job,ls)=>q(db,"SELECT rss_wave2_reserve_v1($1,'episode',$2,$3) AS amount",[job,org,JSON.stringify(ls)]);
+ const tr=(job,from,to,file=null,batch=null)=>q(db,"SELECT rss_wave2_transition_v1($1,$2,$3,$4,$5,$6) AS ok",[job,org,from,to,file,batch]);
+ await reserve(j,lines.slice(0,5));assert.equal((await tr(j,'reserved','uploading'))[0].ok,true);assert.equal((await tr(j,'uploading','submitting','file-verified'))[0].ok,true);assert.equal((await tr(j,'submitting','submitted',null,'batch_verified'))[0].ok,true);
+ for(const [i,l] of lines.slice(0,5).entries())assert.equal((await q(db,"SELECT rss_wave2_import_v1($1,$2,NULL,$3,0.008) AS ok",[j,l.custom_id,i<3?'no_change':'invalid']))[0].ok,true);
+ assert.equal(Number((await q(db,"SELECT rss_wave2_settle_v1($1) AS amount",[j]))[0].amount),0.04);
+ const originalJobs=await q(db,"SELECT * FROM rss_wave2_jobs");const originalItems=await q(db,"SELECT * FROM rss_wave2_items ORDER BY target_id");const originalLedger=await q(db,"SELECT * FROM external_ai_budget_ledger");
+ await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":false}' WHERE key='rss_wave2_review_controls'");
+ const controlBefore=await q(db,"SELECT * FROM app_settings");
+ const rehearsal=readFileSync(new URL("../supabase/ops/rss_wave2_quarantine_rollback_rehearsal.sql",import.meta.url),"utf8");
+ await db.exec('BEGIN');await assert.rejects(db.exec(QUARANTINE_SQL+'\n'+rehearsal),/WAVE2400_QUARANTINE_REHEARSAL_PASSED_ROLLBACK_REQUIRED/);await db.exec('ROLLBACK');
+ assert.deepEqual(await q(db,"SELECT * FROM app_settings"),controlBefore);
+ await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":true}' WHERE key='rss_wave2_review_controls'");
+ await db.exec(QUARANTINE_SQL);
+ assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_jobs"),originalJobs);assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_items ORDER BY target_id"),originalItems);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),originalLedger);
+ const testNext=()=>reserve(j2,[lines[5]]);const blocked=()=>assert.rejects(testNext(),/wave_first_2400_canary_not_verified/);
+ await blocked();
+ const digest=(await q(db,`SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_object('target_id',target_id,'fingerprint',fingerprint,'status',status,'actual_usd',actual_usd,'result_sha256',CASE WHEN result IS NULL THEN NULL ELSE encode(sha256(convert_to(result::text,'UTF8')),'hex') END) ORDER BY target_id)::text,'UTF8')),'hex') AS sha FROM rss_wave2_items WHERE job_id=$1`,[j]))[0].sha;
+ const proof={scope:'dec28_rss_review_only_v1',purpose:'review_only_per_row_quarantine',contract:'gpt-6.2-sol:low:2400',job_id:j,batch_id:'batch_verified',organization_id:org,manifest_sha256:digest,authorization_ref:'synthetic-explicit-owner',diagnostic_ref:'synthetic-GET-diagnostic',verified_at:new Date().toISOString(),total_count:5,completed_count:5,http_200_count:5,accepted_count:3,invalid_count:2,provider_error_count:0,missing_count:0,incomplete_count:0,actual_usd:0.04};
+ const setProof=async p=>q(db,"UPDATE app_settings SET value=jsonb_set(value,'{canary_quarantine_proof}',$1::jsonb) WHERE key='rss_wave2_review_controls'",[JSON.stringify(p)]);
+ // The proof is one concrete canary only; missing fields, wrong identity, missing/error/invalid provider status, or stale proof fail closed.
+ for(const [k,v] of Object.entries({authorization_ref:'',diagnostic_ref:null,job_id:j2,batch_id:'batch_other',organization_id:'org-other',manifest_sha256:'0'.repeat(64),completed_count:4,http_200_count:4,provider_error_count:1,missing_count:1,incomplete_count:1,accepted_count:2,invalid_count:3,actual_usd:0.05,verified_at:'bad-date'})){await setProof({...proof,[k]:v});await blocked();}
+ await setProof({...proof,verified_at:new Date(Date.now()-7200000).toISOString()});await blocked();
+ await setProof({...proof,verified_at:new Date(Date.now()+3600000).toISOString()});await blocked();
+ await setProof(proof);
+ for(const status of ['provider_error','missing_output','stale','pending']){await q(db,"UPDATE rss_wave2_items SET status=$2 WHERE target_id=$1",[ids[3],status]);await blocked();}
+ await q(db,"UPDATE rss_wave2_items SET status='invalid',actual_usd=NULL WHERE target_id=$1",[ids[3]]);await blocked();
+ await q(db,"UPDATE rss_wave2_items SET actual_usd=0.008,result='{}'::jsonb WHERE target_id=$1",[ids[3]]);await blocked();
+ await q(db,"UPDATE rss_wave2_items SET result=NULL WHERE target_id=$1",[ids[3]]);
+ await q(db,"UPDATE episodes SET seo_title='drift' WHERE id=$1",[ids[3]]);await blocked();
+ await q(db,"UPDATE episodes SET seo_title=NULL WHERE id=$1",[ids[3]]);
+ assert.equal((await q(db,"SELECT rss_wave2_canary_gate_v2($1,$2) AS ok",[j,org]))[0].ok,true);
+ // No real provider requests in fixtures. Existing budget and cutoff remain active.
+ await db.exec("UPDATE app_settings SET value=value||'{\"authorized_cap_usd\":0.041}' WHERE key='rss_wave2_review_controls'");await assert.rejects(testNext(),/wave_budget_cap/);
+ await db.exec("UPDATE app_settings SET value=value||'{\"authorized_cap_usd\":120}' WHERE key='rss_wave2_review_controls'");
+ await db.exec("UPDATE external_ai_budget_grants SET expires_at=now()+interval '24 hours'");await assert.rejects(testNext(),/wave_gate/);
+ await db.exec("UPDATE external_ai_budget_grants SET expires_at=now()+interval '38 hours'");
+ assert(Number((await testNext())[0].amount)>0);
+ // At pre-upload and pre-POST, proof revocation or source drift denies advancement.
+ await setProof({...proof,diagnostic_ref:''});assert.equal((await tr(j2,'reserved','uploading'))[0].ok,false);
+ await setProof(proof);assert.equal((await tr(j2,'reserved','uploading'))[0].ok,true);
+ await setProof({...proof,missing_count:1});assert.equal((await tr(j2,'uploading','submitting','file-new'))[0].ok,false);
+ await setProof(proof);assert.equal((await tr(j2,'uploading','submitting','file-new'))[0].ok,true);
+ await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":false}' WHERE key='rss_wave2_review_controls'");
+ assert.equal((await tr(j2,'submitting','submitted',null,'batch_new'))[0].ok,true);
+ await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":true}' WHERE key='rss_wave2_review_controls'");
+ await assert.rejects(reserve('88888888-8888-8888-8888-888888888888',lines.slice(3,5)),/invalid_or_stale_input/);
+ assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_items WHERE job_id=$1 ORDER BY target_id",[j]),originalItems);
+ assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_jobs WHERE id=$1",[j]),originalJobs);
+ assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger WHERE ref=$1",['rss_wave2:'+j]),originalLedger);
+ assert.equal((await q(db,"SELECT has_function_privilege('anon','rss_wave2_canary_gate_v2(uuid,text)','EXECUTE') AS ok"))[0].ok,false);assert.equal((await q(db,"SELECT has_function_privilege('service_role','rss_wave2_canary_gate_v2(uuid,text)','EXECUTE') AS ok"))[0].ok,true);
+ await db.close();
+});
