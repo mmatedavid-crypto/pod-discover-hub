@@ -69,7 +69,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     return { ok: false, error: gate.data?.language_decision === "reject_foreign" ? "foreign_show" : "language_state_unavailable", new: 0, duplicates: 0, items: 0 };
   }
   const infostartNews = isInfostartNewsSource(podcast.id, podcast.rss_url, gate.data.rss_url);
-  if (infostartNews && !isInfostartNewsFeed(podcast.rss_url)) {
+  if (infostartNews && (!isInfostartNewsFeed(podcast.rss_url) || !isInfostartNewsFeed(gate.data.rss_url))) {
     return {ok:false,error:"infostart_news_source_changed",new:0,duplicates:0,items:0};
   }
   const episodeCap = Math.max(1, Math.min(500, opts.episodeCap ?? 30));
@@ -234,14 +234,24 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   // An owner-registered native full-episode playlist supplements (never replaces)
   // the primary audio feed. No visitor URL, platform audio extraction or paid call.
   const videoOnlyGuids = new Set<string>();
-  const supplementalFeed = verifiedNativePlaylistFeed(podcast.publisher_feed_url);
-  let supplementalStatus: string | null = null;
-  if (podcast.publisher_feed_url) {
+  // A news feed registered as supplemental is never an episode playlist.
+  // Check both the caller's selected value and the authoritative current value;
+  // do not reject the legitimate primary show or interpret this as a failed feed.
+  const authoritativeSupplemental=gate.data.publisher_feed_url !== undefined ? gate.data.publisher_feed_url : podcast.publisher_feed_url;
+  const normalizedSupplemental=verifiedNativePlaylistFeed(authoritativeSupplemental);
+  const ignoredNewsSupplemental=[podcast.publisher_feed_url,gate.data.publisher_feed_url,normalizedSupplemental].some(isInfostartNewsFeed);
+  const supplementalFeed=ignoredNewsSupplemental ? null : normalizedSupplemental;
+  let supplementalStatus: string | null = ignoredNewsSupplemental ? "ignored_mixed_news" : null;
+  if (authoritativeSupplemental && !ignoredNewsSupplemental) {
     supplementalStatus = "unavailable";
     if (supplementalFeed && !infostartNews) {
       try {
         const response = await fetch(supplementalFeed, { redirect: "error", signal: AbortSignal.timeout(fetchTimeoutMs) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (isInfostartNewsFeed(response.url)) {
+          supplementalStatus = "ignored_mixed_news";
+          throw new Error("mixed news supplemental redirect");
+        }
         const publisherItems = parseFeed(await response.text(), podcast.image_url || undefined);
         for (const item of publisherItems.slice(0, 60)) {
           if (!/^yt:video:[A-Za-z0-9_-]{11}$/.test(item.guid) || item.audio_url) continue;
