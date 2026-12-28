@@ -1,0 +1,11 @@
+# Wave2 credit-only timing exception (explicit owner authorization)
+
+Existing actual grant expiry is Dec30 00:00 UTC, conservatively hard capped by `promo_editorial_expiry_v1`. Existing default 25h buffer closes Dec28 23:00 UTC. Owner specifically asked to allow the remaining expiring credit window. New narrow scope is strict 24h15m before actual expiry, i.e. Dec28 23:45 UTC cutoff (not inclusive). This is still a full provider Batch 24h completion window plus 15m safety cushion; provider completion is never guaranteed. No further extension or change to grant expiration, cap, queue, rate, source, canary proof, review-only policy or existing job settlement.
+
+The 25h default remains. Only after owner approval, managed deployment, real verified credit/rate/queue proof and current exact quarantine proof, root can add this scoped value to the existing Wave2 controls (leave disabled until all verified):
+
+```json
+{"scope":"dec28_wave2_24h15_credit_only","grant_id":"openai_promo_editorial_review_2026_12_27","organization_id":"<exact existing verified org>","expires_at_utc":"2026-12-30T00:00:00Z","completion_window_hours":24,"buffer_minutes":15,"authorization_ref":"<owner's new explicit approval message reference>"}
+```
+
+Use key `deadline_extension_proof` in `rss_wave2_review_controls`. The stored expiry must exactly match actual `promo_editorial_expiry_v1()` UTC timestamp; if expiry is earlier, the deadline is correspondingly earlier, and a mismatched proof fails closed. Never alter the grant to match proof. `rss_wave2_allowed_v1` rechecks actual cutoff before reserve/upload/pre-POST as existing worker transitions do. No new submission after cutoff, regardless of available credit. Close the switch at cutoff and continue existing GET-only reconciliation. Do not retry failed IDs or perform public apply. No cash, ever. The root must confirm provider's actual completion window remains 24h and balance/queue checks remain fresh; do not assume completion before expiry beyond the specified completion window and safety cushion. The managed rollback script changes only temporary settings and asserts deliberate failure ending `WAVE24H15_REHEARSAL_PASSED_ROLLBACK_REQUIRED`; no grant/ledger mutations or provider requests.
