@@ -457,3 +457,38 @@ test("managed 24h15 rehearsal is executable, deliberate rollback leaves prior se
  await db.exec('BEGIN');await assert.rejects(db.exec(EXTENSION_SQL+'\n'+script),/WAVE24H15_REHEARSAL_PASSED_ROLLBACK_REQUIRED/);await db.exec('ROLLBACK');
  assert.deepEqual(await q(db,"SELECT * FROM app_settings"),prior);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_grants"),grants);assert.deepEqual(await q(db,"SELECT prosrc FROM pg_proc WHERE proname='rss_wave2_allowed_v1'"),fn);await db.close();
 });
+
+const SUPPORT_SQL=readFileSync(new URL('../supabase/migrations/20261228234100_promo_support_verified_credit_expiry.sql',import.meta.url),'utf8');
+const supportProof={scope:'dec28_support_verified_promo_expiry',grant_id:'openai_promo_editorial_review_2026_12_27',organization_id:'org-XiCu9aHgxyjN0Ei1gW1Tdpt2',support_case_id:'24511156',support_message_ref:'gmail:1a2beb33f199382e',support_received_at_utc:'2026-12-28T22:09:06Z',original_credit_usd:200,old_expiry_utc:'2026-12-30T00:00:00Z',verified_expiry_utc:'2026-12-30T21:01:00Z',authorization_ref:'Sentinel_3593896429648191a52c107d30db186d',cash_purchase_authorized:false};
+async function supportFixture(db){
+ await db.exec(stub);await db.exec(SQL+CONTRACT_SQL+CAP_SQL+QUARANTINE_SQL+EXTENSION_SQL);
+ await db.exec(`ALTER TABLE external_ai_budget_grants ADD COLUMN provider text, ADD COLUMN pilot_cap_usd numeric, ADD COLUMN paused_reason text, ADD COLUMN granted_by text, ADD COLUMN baseline jsonb, ADD COLUMN created_at timestamptz, ADD COLUMN updated_at timestamptz;
+ UPDATE external_ai_budget_grants SET provider='openai_promo_editorial_review',pilot_cap_usd=0,granted_by='owner_confirmed_expiring_promo_only',baseline='{"cutoff":"2026-12-30T00:00:00Z","cash_purchase_authorized":false,"combined_cap_usd":190,"verified_promo_balance_usd":199.98}',starts_at='2026-12-27 10:22:57.774457+00',created_at='2026-12-27 10:22:57.774457+00',updated_at='2026-12-27 10:22:57.774457+00',expires_at='2026-12-30 00:00:00+00';
+ CREATE OR REPLACE FUNCTION public.promo_editorial_expiry_v1() RETURNS timestamptz LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$ SELECT least(expires_at,'2026-12-30 00:00:00+00'::timestamptz) FROM external_ai_budget_grants WHERE id='openai_promo_editorial_review_2026_12_27' AND provider='openai_promo_editorial_review' AND status='active' AND now()>=starts_at $$;
+ REVOKE ALL ON FUNCTION public.promo_editorial_expiry_v1() FROM PUBLIC,anon,authenticated; GRANT EXECUTE ON FUNCTION public.promo_editorial_expiry_v1() TO service_role;
+ UPDATE app_settings SET value=value||'{"verified_organization_id":"org-XiCu9aHgxyjN0Ei1gW1Tdpt2"}' WHERE key='promo_editorial_review_controls';
+ UPDATE app_settings SET value=value||'{"organization_id":"org-XiCu9aHgxyjN0Ei1gW1Tdpt2","enabled":false}' WHERE key='rss_wave2_review_controls';`);
+}
+test('support verified exact original grant CAS changes ONLY expiry, immutable history and old fallback proof gate',async()=>{
+ const db=new PGlite();await supportFixture(db);
+ await assert.rejects(db.exec(SUPPORT_SQL),/support_expiry_proof_or_disabled_control_missing/);
+ const setProof=async (p)=>q(db,"UPDATE app_settings SET value=jsonb_set(value,'{support_expiry_correction_proof}',$1::jsonb) WHERE key='rss_wave2_review_controls'",[JSON.stringify(p)]);
+ for(const [k,v] of Object.entries({support_case_id:'fake',support_message_ref:'different',authorization_ref:'other',organization_id:'org-other',cash_purchase_authorized:true,verified_expiry_utc:'2026-12-31T21:01:00Z'})){await setProof({...supportProof,[k]:v});await assert.rejects(db.exec(SUPPORT_SQL),/support_expiry_proof_or_disabled_control_missing/);}
+ await setProof(supportProof);await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":true}' WHERE key='rss_wave2_review_controls'");await assert.rejects(db.exec(SUPPORT_SQL),/support_expiry_proof_or_disabled_control_missing/);await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":false}' WHERE key='rss_wave2_review_controls'");
+ await db.exec("UPDATE external_ai_budget_grants SET total_cap_usd=184");await assert.rejects(db.exec(SUPPORT_SQL),/support_expiry_exact_original_grant_cas_failed/);await db.exec("UPDATE external_ai_budget_grants SET total_cap_usd=185");
+ const before=(await q(db,"SELECT to_jsonb(g)-'expires_at' AS row FROM external_ai_budget_grants g"))[0];const acl=await q(db,"SELECT proacl::text,prosecdef,provolatile,proconfig FROM pg_proc WHERE proname='promo_editorial_expiry_v1'");const other=await q(db,"SELECT proname,prosrc FROM pg_proc WHERE proname LIKE 'rss_wave2_%' ORDER BY proname");const controls=await q(db,"SELECT * FROM app_settings");
+ await db.exec(SUPPORT_SQL);assert.deepEqual((await q(db,"SELECT to_jsonb(g)-'expires_at' AS row FROM external_ai_budget_grants g"))[0],before);assert.deepEqual(await q(db,"SELECT * FROM app_settings"),controls);assert.deepEqual(await q(db,"SELECT proname,prosrc FROM pg_proc WHERE proname LIKE 'rss_wave2_%' ORDER BY proname"),other);assert.deepEqual(await q(db,"SELECT proacl::text,prosecdef,provolatile,proconfig FROM pg_proc WHERE proname='promo_editorial_expiry_v1'"),acl);
+ const getExpiry=async()=> (await q(db,"SELECT to_char(promo_editorial_expiry_v1() AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS expiry"))[0].expiry;
+ assert.equal(await getExpiry(),'2026-12-30 21:01:00');assert.equal((await q(db,"SELECT to_char((promo_editorial_expiry_v1()-interval '24 hours 15 minutes') AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS cutoff"))[0].cutoff,'2026-12-29 20:46:00');
+ assert.equal((await q(db,"SELECT rss_wave2_allowed_v1($1) AS ok",[supportProof.organization_id]))[0].ok,false);
+ await setProof({...supportProof,support_case_id:'invalid'});assert.equal(await getExpiry(),'2026-12-30 00:00:00');await setProof(supportProof);assert.equal(await getExpiry(),'2026-12-30 21:01:00');
+ await db.exec("UPDATE external_ai_budget_grants SET expires_at='2026-12-31 00:00:00+00'");assert.equal(await getExpiry(),'2026-12-30 21:01:00');await db.exec("UPDATE external_ai_budget_grants SET expires_at='2026-12-30 20:00:00+00'");assert.equal(await getExpiry(),'2026-12-30 20:00:00');
+ assert.equal((await q(db,"SELECT count(*)::int AS n FROM external_ai_budget_ledger"))[0].n,0);assert.equal((await q(db,"SELECT count(*)::int AS n FROM rss_wave2_jobs"))[0].n,0);await db.close();
+});
+test('actual support expiry managed before/migration/after rehearsal deliberately rolls back all settings/grant/functions',async()=>{
+ const db=new PGlite();await supportFixture(db);await q(db,"UPDATE app_settings SET value=jsonb_set(value,'{support_expiry_correction_proof}',$1::jsonb) WHERE key='rss_wave2_review_controls'",[JSON.stringify(supportProof)]);
+ const settings=await q(db,"SELECT * FROM app_settings");const grants=await q(db,"SELECT * FROM external_ai_budget_grants");const resolver=await q(db,"SELECT prosrc FROM pg_proc WHERE proname='promo_editorial_expiry_v1'");
+ const before=readFileSync(new URL('../supabase/ops/rss_wave2_support_expiry_rollback_before.sql',import.meta.url),'utf8'),after=readFileSync(new URL('../supabase/ops/rss_wave2_support_expiry_rollback_after.sql',import.meta.url),'utf8');
+ await db.exec('BEGIN');await assert.rejects(db.exec(before+'\n'+SUPPORT_SQL+'\n'+after),/SUPPORT_EXPIRY_REHEARSAL_PASSED_ROLLBACK_REQUIRED/);await db.exec('ROLLBACK');
+ assert.deepEqual(await q(db,"SELECT * FROM app_settings"),settings);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_grants"),grants);assert.deepEqual(await q(db,"SELECT prosrc FROM pg_proc WHERE proname='promo_editorial_expiry_v1'"),resolver);await db.close();
+});
