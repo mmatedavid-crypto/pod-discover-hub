@@ -2,6 +2,7 @@
 // Crawler features: ETag/Last-Modified caching, 301 + <itunes:new-feed-url> following,
 // repeated-failure → quarantine/dead, crawl_state transitions.
 import { parseFeed } from "./rss.ts";
+import { filterGondolaNewsCandidates } from "./rss-recovery-media-evidence.ts";
 import { isInfostartNewsFeed, isInfostartNewsSource, parseInfostartNewsMediaFeed, type InfostartMediaItem } from "./infostart-news-media-admission.ts";
 import { slugify as slugifyShared } from "./slug.ts";
 import { countLinks, linkIdentifiesItem } from "./feed-item-policy.ts";
@@ -270,6 +271,9 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   // protects other writers/backfills and a rule added during this fetch.
   // Ordinary polls inspect a bounded wider window, then insert only their
   // existing new-item cap: older missing items cannot be trapped behind known ones.
+  const beforeGondolaFilterCount = items.length;
+  items = filterGondolaNewsCandidates(podcast.id, items);
+  const excludedGondolaNewsItems = beforeGondolaFilterCount - items.length;
   const sliced = releasedFeedItems(items, exclusions || [], podcast.id)
     .slice(0, upsertDuplicates ? episodeCap : Math.max(60, episodeCap));
   const linkCounts = countLinks(items);
@@ -570,6 +574,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     publisher_latest_title: sliced[0]?.title || null, publisher_latest_at: sliced[0]?.published || null,
     last_full_check_at: new Date().toISOString(),
     ...(infostartNews ? {media_admission:"positive_publisher_media_only",unproved_media_items:unprovedMediaItems} : {}),
+    ...(excludedGondolaNewsItems > 0 ? {excluded_gondola_news_items: excludedGondolaNewsItems} : {}),
   };
   const update: any = {
     rss_status: "active",

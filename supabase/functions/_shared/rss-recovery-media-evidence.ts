@@ -25,3 +25,12 @@ export function hasPodcastMediaEvidence(xml: string): boolean {
 export function canAutoRecoverFeed(confidence: number, mediaEvidence: boolean): boolean {
   return Number.isFinite(confidence) && confidence >= .85 && mediaEvidence;
 }
+
+// Mirror the exact Gondola SQL fence in the normal RSS candidate path so an
+// article cannot abort an entire mixed-media upsert chunk or starve valid audio.
+// This helper operates on the writer's actual parsed media representation only.
+export const GONDOLA_NEWS_PODCAST_ID = "d96406cc-ea69-44b6-8ef8-d3bd2a401a34";
+export function filterGondolaNewsCandidates<T extends { guid?: string | null; audio_url?: string | null }>(podcastId: unknown, items: T[]): T[] {
+  if (podcastId !== GONDOLA_NEWS_PODCAST_ID) return items;
+  return items.filter(item => !(/^https?:\/\/gondola[.]hu\/(hirek|cikkek)\/[0-9]+$/.test(item.guid || "") && !item.audio_url?.trim()));
+}

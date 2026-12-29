@@ -144,3 +144,12 @@ test("exact scoped parent fails closed on selected/authoritative main source mis
   }
  }finally{globalThis.fetch=original;}
 });
+
+test("actual fetchOne skips article-only Gondola items before the cap and writes genuine audio",async()=>{
+ const p={...officialPod(null),id:"d96406cc-ea69-44b6-8ef8-d3bd2a401a34",rss_url:"https://gondola.hu/gondola.rss",title:"Gondola"};
+ const raw=(n,extra="")=>'<item><title>Gondola '+n+'</title><guid>https://gondola.hu/hirek/'+n+'</guid><link>https://gondola.hu/hirek/'+n+'</link><pubDate>Wed, 01 Jan 2025 07:40:00 GMT</pubDate>'+extra+'</item>';
+ const inputs=feed([...Array.from({length:61},(_,i)=>raw(i+1)),raw(99,enclosure("https://gondola.hu/podcast/99.mp3"))]);
+ const mock=mockSupabase(p),original=globalThis.fetch;globalThis.fetch=async()=>new Response(inputs,{status:200});
+ try{const r=await fetchOne(mock,p,{episodeCap:1});assert.equal(r.ok,true);assert.equal(r.new,1);assert.equal(mock.written.length,1);assert.equal(mock.written[0].guid,"https://gondola.hu/hirek/99");assert.equal(r.feed_reconciliation.excluded_gondola_news_items,61);assert.equal(r.feed_reconciliation.missing_items,0);assert.equal(mock.notifications.length,0);assert(!mock.updates.some(x=>x.v?.rss_status==="failed"));}
+ finally{globalThis.fetch=original;}
+});
