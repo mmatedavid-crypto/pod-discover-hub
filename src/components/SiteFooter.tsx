@@ -14,6 +14,7 @@ const EXPLORE = [
 ];
 
 const RESEARCH = [
+  { to: "/kutatas/magyar-podcastok-2026.html", label: "Magyar podcastok számokban 2026" },
   { to: "/jelentes/magyar-podcast-piac-2026", label: "Magyar podcast piac 2026" },
   { to: "/jelentes/haboru-mint-tema-2026", label: "Háború mint téma 2026" },
 ];
@@ -65,7 +66,7 @@ export function SiteFooter() {
               <p className="text-[11px] uppercase tracking-wider text-foreground/70">Kutatásaink</p>
               <nav className="flex flex-col gap-1.5 text-xs">
                 {RESEARCH.map((l) => (
-                  <Link key={l.to} to={l.to} className="hover:text-foreground transition-colors">
+                  <Link key={l.to} to={l.to} reloadDocument={l.to.endsWith(".html")} className="hover:text-foreground transition-colors">
                     {l.label}
                   </Link>
                 ))}
@@ -93,7 +94,7 @@ export function SiteFooter() {
             <p className="text-xs uppercase tracking-wider text-foreground/70">Kutatásaink</p>
             <nav className="flex flex-col gap-1.5 text-sm">
               {RESEARCH.map((l) => (
-                <Link key={l.to} to={l.to} className="hover:text-foreground transition-colors">
+                <Link key={l.to} to={l.to} reloadDocument={l.to.endsWith(".html")} className="hover:text-foreground transition-colors">
                   {l.label}
                 </Link>
               ))}
@@ -112,7 +113,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="mt-10 pt-6 border-t border-border/70 flex flex-col gap-2 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <span>© {new Date().getFullYear()} Podiverzum</span>
+          <span>© {new Date().getFullYear()} Podiverzum.hu</span>
           <span className="opacity-70">
             Kiadó: {SITE_PUBLISHER.displayName}. Cg. {SITE_PUBLISHER.companyRegisterNumber}. Nyilvános RSS-csatornákból indexelve.
           </span>

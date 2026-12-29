@@ -128,17 +128,17 @@ const PRESS_ITEMS = [
 export default function PressPage() {
   useEffect(() => {
     setSeo({
-      title: "Rólunk a sajtóban — Podiverzum",
+      title: "Rólunk a sajtóban — Podiverzum.hu",
       description:
-        "A Podiverzumról írt cikkek, hírek és sajtómegjelenések.",
+        "A Podiverzum.hu-ról írt cikkek, hírek és sajtómegjelenések.",
       canonical: "https://podiverzum.hu/sajto",
       jsonLd: {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
-        name: "Rólunk a sajtóban — Podiverzum",
+        name: "Rólunk a sajtóban — Podiverzum.hu",
         url: "https://podiverzum.hu/sajto",
         description:
-          "A Podiverzumról írt cikkek, hírek és sajtómegjelenések.",
+          "A Podiverzum.hu-ról írt cikkek, hírek és sajtómegjelenések.",
         publisher: sitePublisherJsonLd(),
         hasPart: PRESS_ITEMS.map((item) => ({
           "@type": "NewsArticle",
@@ -163,8 +163,16 @@ export default function PressPage() {
         </div>
         <h1 className="text-3xl font-semibold mb-3">Rólunk a sajtóban</h1>
         <p className="text-muted-foreground max-w-xl">
-          Cikkek, hírek és megjelenések, amelyekben a Podiverzumról írtak.
+          Cikkek, hírek és megjelenések, amelyekben a Podiverzum.hu-ról írtak.
         </p>
+
+        <a href="/kutatas/magyar-podcastok-2026.html" className="mt-8 block rounded-xl border border-primary/30 bg-card p-6 hover:border-primary">
+          <span className="text-xs font-semibold uppercase tracking-wider text-primary">Podiverzum.hu · Év végi körkép</span>
+          <h2 className="mt-2 text-xl font-bold">Ennyit podcastoltunk 2026-ban</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            35 735 epizód 1110 magyar csatornán. A teljes összesítés és a letölthető, egyoldalas PDF →
+          </p>
+        </a>
 
         <div className="mt-10 space-y-6">
           {PRESS_ITEMS.map((item) => (
