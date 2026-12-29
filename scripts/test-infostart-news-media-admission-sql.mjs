@@ -12,7 +12,7 @@ INSERT INTO episodes(podcast_id,guid,episode_url,title,ai_summary) VALUES('${id}
 INSERT INTO episodes(podcast_id,guid,episode_url,title,audio_url) VALUES('${id}','${guid(9)}','${guid(9)}','existing audio','${audio}');`);
 const digest=()=>db.query("SELECT md5(string_agg((to_jsonb(e)-'publisher_media_admission_v1')::text,',' ORDER BY id)) h FROM episodes e").then(x=>x.rows[0].h);
 const before=await digest();
-await db.exec(readFileSync(new URL("../supabase/migrations/20261228084500_infostart_positive_media_admission.sql",import.meta.url),"utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261229145500_r32_prospective_news_media_fences.sql",import.meta.url),"utf8").split("-- R32 INFOSTART EXACT SOURCE BODY\n")[1]);
 assert.equal(await digest(),before);
 const proof=(n,kind,url,evidence)=>({source:"infostart_news_item_v1",source_feed:"https://infostart.hu/24ora/rss",article_guid:guid(n),media_kind:kind,media_url:url,evidence});
 const insert=(pid,n,a=null,y=null,yid=null,p=null,s=null)=>db.query("INSERT INTO episodes(podcast_id,guid,episode_url,title,audio_url,youtube_url,youtube_video_id,publisher_media_admission_v1,spotify_url) VALUES($1,$2,$2,'test',$3,$4,$5,$6,$7)",[pid,guid(n),a,y,yid,p,s]);
