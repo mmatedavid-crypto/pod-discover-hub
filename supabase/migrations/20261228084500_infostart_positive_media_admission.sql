@@ -51,4 +51,4 @@ END $$;
 CREATE TRIGGER require_infostart_news_media_admission_v1
 BEFORE INSERT OR UPDATE OF podcast_id ON public.episodes
 FOR EACH ROW EXECUTE FUNCTION public.require_infostart_news_media_admission_v1();
-REVOKE ALL ON FUNCTION public.require_infostart_news_media_admission_v1() FROM PUBLIC,anon,authenticated,readonly_codex,sandbox_exec;
+REVOKE ALL ON FUNCTION public.require_infostart_news_media_admission_v1() FROM PUBLIC,anon,authenticated,readonly_codex;
