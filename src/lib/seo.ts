@@ -5,6 +5,8 @@ import { SITE_PUBLISHER } from "@/lib/sitePublisher";
 type SeoOpts = {
   title: string;
   description?: string;
+  /** Episode-only opt-in; other routes keep the existing 160-character cap. */
+  descriptionMaxLength?: 160 | 165;
   canonical?: string;
   jsonLd?: Record<string, any> | Record<string, any>[];
   noindex?: boolean;
@@ -70,7 +72,7 @@ export function setSeo(opts: SeoOpts) {
 
   upsertMeta('meta[name="citation_title"]', { name: "citation_title", content: finalTitle });
   if (opts.description) {
-    const desc = opts.description.slice(0, 160);
+    const desc = opts.description.slice(0, opts.descriptionMaxLength ?? 160);
     upsertMeta('meta[name="description"]', { name: "description", content: desc });
     upsertMeta('meta[property="og:description"]', { property: "og:description", content: desc });
     upsertMeta('meta[name="twitter:description"]', { name: "twitter:description", content: desc });

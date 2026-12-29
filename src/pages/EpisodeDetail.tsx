@@ -24,6 +24,7 @@ import { freshnessOf, relativeTime } from "@/lib/freshness";
 import { categoryHref, categoryLabel } from "@/lib/categoryLabels";
 import { recordVisit } from "@/lib/recentlyPlayed";
 import { extractKeyMoments } from "@/lib/keyMoments";
+import { EPISODE_META_DESCRIPTION_MAX, resolveEpisodeMetaDescription } from "../../supabase/functions/_shared/episode-meta-description";
 import { KeyMoments } from "@/components/KeyMoments";
 import { InlineAudioPlayer } from "@/components/InlineAudioPlayer";
 import { EpisodeAudioPlayer } from "@/components/smart-player/EpisodeAudioPlayer";
@@ -204,19 +205,12 @@ export default function EpisodeDetail() {
       // day number into <title>/description so we rank #1 on "<host> <N>" queries.
       const isPlaceholder = !!e.is_prefetch_placeholder;
       const dailySeries = dailySeriesSeo(p.slug, p.title, e.title, { isPlaceholder });
-      const snippetPeople = Array.isArray(e.people)
-        ? (e.people as unknown[])
-            .filter((name): name is string => typeof name === "string" && name.trim().length >= 2)
-            .map((name) => name.trim())
-            .filter((name, index, all) => all.indexOf(name) === index)
-            .slice(0, 4)
-        : [];
-      const snippetBase = dailySeries?.description || safeSeoDescription || bestDesc || `${p.display_title || p.title} podcast epizódja — Podiverzum.`;
-      const snippetPeopleLabel = `Szereplők: ${snippetPeople.join(", ")}.`;
-      const fallbackMetaDesc = snippetPeople.length && !snippetPeople.some((name) => snippetBase.toLocaleLowerCase("hu-HU").includes(name.toLocaleLowerCase("hu-HU")))
-        ? `${snippetBase.slice(0, Math.max(40, 160 - snippetPeopleLabel.length - 1)).trimEnd()} ${snippetPeopleLabel}`.slice(0, 160)
-        : snippetBase.slice(0, 160);
-      const metaDesc = intentSeo?.description || fallbackMetaDesc;
+      const metaDesc = resolveEpisodeMetaDescription({
+        intentDescription: intentSeo?.description,
+        dailyDescription: dailySeries?.description,
+        storedDescription: safeSeoDescription,
+        fallbackDescriptions: [bestDesc, `${p.display_title || p.title} podcast epizódja — Podiverzum.`],
+      });
       const moments = extractKeyMoments(desc || summary);
 
       const canonical = typeof window !== "undefined" ? `https://podiverzum.hu/podcast/${p.slug}/${e.slug}` : undefined;
@@ -255,6 +249,7 @@ export default function EpisodeDetail() {
       setSeo({
         title: intentSeo?.title || dailySeries?.title || safeSeoTitle || `${e.display_title || e.title} — ${p.display_title || p.title} | Podiverzum`,
         description: metaDesc,
+        descriptionMaxLength: intentSeo?.description ? 160 : EPISODE_META_DESCRIPTION_MAX,
         canonical,
         noindex: !isAcceptedHungarian,
         ogType: "article",
