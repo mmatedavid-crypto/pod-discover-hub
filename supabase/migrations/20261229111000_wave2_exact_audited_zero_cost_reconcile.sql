@@ -58,5 +58,5 @@ BEGIN
  RETURN jsonb_build_object('outcome',CASE WHEN v_log_count=jsonb_array_length(p_manifest) THEN 'already_reconciled' WHEN p_dry_run THEN 'eligible_no_write' ELSE 'reconciled_atomic' END,'jobs',jsonb_array_length(p_manifest),'failed_requests',p_proof->'confirmed_failed_requests','prior_accounting_usd',p_proof->'prior_accounted_usd','provider_charge_usd',0);
 END
 $$;
-REVOKE ALL ON FUNCTION public.wave2_reconcile_zero_cost_exact_v2(jsonb,jsonb,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.wave2_reconcile_zero_cost_exact_v2(jsonb,jsonb,boolean) FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.wave2_reconcile_zero_cost_exact_v2(jsonb,jsonb,boolean) TO service_role;
