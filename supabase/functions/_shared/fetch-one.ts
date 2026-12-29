@@ -2,6 +2,8 @@
 // Crawler features: ETag/Last-Modified caching, 301 + <itunes:new-feed-url> following,
 // repeated-failure → quarantine/dead, crawl_state transitions.
 import { parseFeed } from "./rss.ts";
+import { filterGondolaNewsCandidates } from "./rss-recovery-media-evidence.ts";
+import { isInfostartNewsFeed, isInfostartNewsSource, parseInfostartNewsMediaFeed, type InfostartMediaItem } from "./infostart-news-media-admission.ts";
 import { slugify as slugifyShared } from "./slug.ts";
 import { countLinks, linkIdentifiesItem } from "./feed-item-policy.ts";
 import { parseChannelMeta, parseChannelText } from "./podcast-channel-meta.ts";
@@ -63,9 +65,13 @@ export function languageEpisodeSample<T extends { title: string; description?: s
 
 export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?: number; fetchTimeoutMs?: number; upsertDuplicates?: boolean } = {}) {
   // Read authoritative current show state even when a caller selected a legacy column subset.
-  const gate = await supabase.from("podcasts").select("language_decision").eq("id", podcast.id).maybeSingle();
+  const gate = await supabase.from("podcasts").select("language_decision,rss_url,publisher_feed_url").eq("id", podcast.id).maybeSingle();
   if (gate.error || !gate.data || gate.data.language_decision === "reject_foreign") {
     return { ok: false, error: gate.data?.language_decision === "reject_foreign" ? "foreign_show" : "language_state_unavailable", new: 0, duplicates: 0, items: 0 };
+  }
+  const infostartNews = isInfostartNewsSource(podcast.id, podcast.rss_url, gate.data.rss_url);
+  if (infostartNews && (!isInfostartNewsFeed(podcast.rss_url) || !isInfostartNewsFeed(gate.data.rss_url))) {
+    return {ok:false,error:"infostart_news_source_changed",new:0,duplicates:0,items:0};
   }
   const episodeCap = Math.max(1, Math.min(500, opts.episodeCap ?? 30));
   const fetchTimeoutMs = Math.max(3_000, Math.min(20_000, opts.fetchTimeoutMs ?? 20_000));
@@ -120,6 +126,11 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     });
 
     finalUrl = normalizeFeedUrlConservative(res.url || finalUrl) || finalUrl;
+    // A redirect into or out of this reviewed mixed-news feed must not silently
+    // replace another podcast identity or acquire an unreviewed content policy.
+    if (infostartNews !== isInfostartNewsFeed(finalUrl)) {
+      return {ok:false,error:"infostart_news_redirect_requires_review",new:0,duplicates:0,items:0};
+    }
     if (finalUrl !== podcast.rss_url) {
       await recordRssUrlChange(supabase, podcast.id, podcast.rss_url, finalUrl, "http_redirect");
       podcast.rss_url = finalUrl;
@@ -170,7 +181,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     if (langM?.[1]) channelLanguage = normalizeRssLanguage(langM[1]);
   } catch { /* noop */ }
 
-  if (newFeedUrl && newFeedUrl !== podcast.rss_url) {
+  if (newFeedUrl && newFeedUrl !== podcast.rss_url && !infostartNews && !isInfostartNewsFeed(newFeedUrl)) {
     await recordRssUrlChange(supabase, podcast.id, podcast.rss_url, newFeedUrl, "itunes_new_feed_url");
   }
 
@@ -185,9 +196,14 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     }
   } catch { /* telemetry-grade: never blocks ingestion */ }
 
-  let items: ReturnType<typeof parseFeed> = [];
+  let items: (ReturnType<typeof parseFeed>[number] & Partial<Pick<InfostartMediaItem,"publisherMediaAdmission"|"sourceYoutubeId">>)[] = [];
+  let unprovedMediaItems=0;
   try {
-    items = parseFeed(xml, podcast.image_url || channelImage || undefined);
+    if (infostartNews) {
+      const admitted=parseInfostartNewsMediaFeed(xml,podcast.image_url || channelImage || undefined);
+      items=admitted.items;
+      unprovedMediaItems=admitted.unproved;
+    } else items = parseFeed(xml, podcast.image_url || channelImage || undefined);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "parse error";
     await markFailure(supabase, podcast, `parse: ${msg}`, false);
@@ -219,14 +235,24 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   // An owner-registered native full-episode playlist supplements (never replaces)
   // the primary audio feed. No visitor URL, platform audio extraction or paid call.
   const videoOnlyGuids = new Set<string>();
-  const supplementalFeed = verifiedNativePlaylistFeed(podcast.publisher_feed_url);
-  let supplementalStatus: string | null = null;
-  if (podcast.publisher_feed_url) {
+  // A news feed registered as supplemental is never an episode playlist.
+  // Check both the caller's selected value and the authoritative current value;
+  // do not reject the legitimate primary show or interpret this as a failed feed.
+  const authoritativeSupplemental=gate.data.publisher_feed_url !== undefined ? gate.data.publisher_feed_url : podcast.publisher_feed_url;
+  const normalizedSupplemental=verifiedNativePlaylistFeed(authoritativeSupplemental);
+  const ignoredNewsSupplemental=[podcast.publisher_feed_url,gate.data.publisher_feed_url,normalizedSupplemental].some(isInfostartNewsFeed);
+  const supplementalFeed=ignoredNewsSupplemental ? null : normalizedSupplemental;
+  let supplementalStatus: string | null = ignoredNewsSupplemental ? "ignored_mixed_news" : null;
+  if (authoritativeSupplemental && !ignoredNewsSupplemental) {
     supplementalStatus = "unavailable";
-    if (supplementalFeed) {
+    if (supplementalFeed && !infostartNews) {
       try {
         const response = await fetch(supplementalFeed, { redirect: "error", signal: AbortSignal.timeout(fetchTimeoutMs) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (isInfostartNewsFeed(response.url)) {
+          supplementalStatus = "ignored_mixed_news";
+          throw new Error("mixed news supplemental redirect");
+        }
         const publisherItems = parseFeed(await response.text(), podcast.image_url || undefined);
         for (const item of publisherItems.slice(0, 60)) {
           if (!/^yt:video:[A-Za-z0-9_-]{11}$/.test(item.guid) || item.audio_url) continue;
@@ -245,6 +271,9 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
   // protects other writers/backfills and a rule added during this fetch.
   // Ordinary polls inspect a bounded wider window, then insert only their
   // existing new-item cap: older missing items cannot be trapped behind known ones.
+  const beforeGondolaFilterCount = items.length;
+  items = filterGondolaNewsCandidates(podcast.id, items);
+  const excludedGondolaNewsItems = beforeGondolaFilterCount - items.length;
   const sliced = releasedFeedItems(items, exclusions || [], podcast.id)
     .slice(0, upsertDuplicates ? episodeCap : Math.max(60, episodeCap));
   const linkCounts = countLinks(items);
@@ -260,7 +289,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
 
   const guids = Array.from(new Set(candidates.map((c) => c.it.guid).filter(Boolean) as string[]));
   const links = Array.from(new Set(candidates.filter((c) => linkIdentifiesItem(c.it, linkCounts)).map((c) => c.it.link) as string[]));
-  const pubDates = Array.from(new Set(candidates.map((c) => c.it.published).filter(Boolean) as string[]));
+  const pubDates = infostartNews ? [] : Array.from(new Set(candidates.map((c) => c.it.published).filter(Boolean) as string[]));
 
   const dedupQueries: Promise<any>[] = [];
   if (guids.length) dedupQueries.push(supabase.from("episodes").select("guid, slug").eq("podcast_id", podcast.id).in("guid", guids));
@@ -352,18 +381,18 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     const matchedSlug =
       (trimmedGuid && existingSlugByGuid.get(trimmedGuid)) ||
       (linkIdentifiesItem(it, linkCounts) && it.link && existingSlugByLink.get(it.link)) ||
-      (it.published && existingSlugByTitlePub.get(titlePublishedKey(it.title, it.published))) ||
+      (!infostartNews && it.published && existingSlugByTitlePub.get(titlePublishedKey(it.title, it.published))) ||
       null;
     const isDup =
       (trimmedGuid && existingGuids.has(trimmedGuid)) ||
       (linkIdentifiesItem(it, linkCounts) && existingLinks.has(it.link)) ||
-      (it.published && existingTitlePub.has(titlePublishedKey(it.title, it.published)));
+      (!infostartNews && it.published && existingTitlePub.has(titlePublishedKey(it.title, it.published)));
     expectedSlugs.add(matchedSlug || slug);
     if (!isDup && newCount >= episodeCap) continue;
 
     // Check placeholder match by day number BEFORE dedupe (placeholder guid intentionally
     // differs from the real RSS guid, so the guid-based dedupe would miss it).
-    const dayMatch = it.title.match(dayRe);
+    const dayMatch = infostartNews ? null : it.title.match(dayRe);
     const dayNum = dayMatch ? parseInt(dayMatch[1], 10) : null;
     const ph = dayNum != null ? placeholderByDay.get(dayNum) : undefined;
     if (ph && !consumedPlaceholderIds.has(ph.id)) {
@@ -409,7 +438,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     }
 
     if (isDup) duplicates++; else newCount++;
-    if (isDup && (!upsertDuplicates || videoOnlyGuids.has(trimmedGuid))) continue;
+    if (isDup && (infostartNews || !upsertDuplicates || videoOnlyGuids.has(trimmedGuid))) continue;
 
     // Preserve the existing canonical/reassigned slug when reconciling an already-known item
     // (e.g. a reassigned unique episode later re-emitted by the canonical feed) so upserting
@@ -426,6 +455,13 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
       guid: it.guid || null,
     };
     if (videoOnlyGuids.has(trimmedGuid)) row.youtube_url = it.link;
+    if (infostartNews && it.publisherMediaAdmission) {
+      row.publisher_media_admission_v1=it.publisherMediaAdmission;
+      if (it.sourceYoutubeId) {
+        row.youtube_url=it.publisherMediaAdmission.media_url;
+        row.youtube_video_id=it.sourceYoutubeId;
+      }
+    }
     // Only write duration when the feed actually provides itunes:duration —
     // otherwise an upsert would wipe out values we already backfilled from
     // Spotify / YouTube / transcript sources.
@@ -501,7 +537,7 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
             const dup =
               (it.guid && existingGuids.has(it.guid)) ||
               (it.link && existingLinks.has(it.link)) ||
-              (it.published && existingTitlePub.has(titlePublishedKey(it.title, it.published)));
+              (!infostartNews && it.published && existingTitlePub.has(titlePublishedKey(it.title, it.published)));
             return !dup;
           })
           .map((c) => c.slug);
@@ -537,6 +573,8 @@ export async function fetchOne(supabase: any, podcast: any, opts: { episodeCap?:
     scope: "bounded_registered_feed_items", checked_items: candidates.length, missing_items: missingItems,
     publisher_latest_title: sliced[0]?.title || null, publisher_latest_at: sliced[0]?.published || null,
     last_full_check_at: new Date().toISOString(),
+    ...(infostartNews ? {media_admission:"positive_publisher_media_only",unproved_media_items:unprovedMediaItems} : {}),
+    ...(excludedGondolaNewsItems > 0 ? {excluded_gondola_news_items: excludedGondolaNewsItems} : {}),
   };
   const update: any = {
     rss_status: "active",
