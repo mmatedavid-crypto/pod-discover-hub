@@ -22513,6 +22513,10 @@ export type Database = {
         Args: { p_approval_ref: string; p_dry_run?: boolean }
         Returns: Json
       }
+      wave2_reconcile_zero_cost_exact_v2: {
+        Args: { p_dry_run: boolean; p_manifest: Json; p_proof: Json }
+        Returns: Json
+      }
       wave2_rollback_exact_two_canary_v1: {
         Args: { p_episode: string; p_rollback_ref: string }
         Returns: string
