@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const {PGlite}=await import(process.env.PGLITE_MODULE);
+const db=new PGlite(),id="0ea2df6e-2c58-4b86-8125-26e03af56467",other="11111111-1111-4111-8111-111111111111",alias="22222222-2222-4222-8222-222222222222",audio="https://dts.podtrac.com/redirect.mp3/audio.infostart.hu/archive/audio/N2612/N261226.mp3";
+const guid=n=>"https://infostart.hu/belfold/2026/12/25/cikk-"+n;
+await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE readonly_codex; CREATE ROLE sandbox_exec;
+CREATE FUNCTION public.feed_url_key_v1(p_url text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO public AS $$ SELECT nullif(regexp_replace(lower(btrim(coalesce(p_url,''))), '/+$', ''), '') $$;
+CREATE TABLE podcasts(id uuid primary key,rss_url text,publisher_feed_url text);
+CREATE TABLE episodes(id uuid primary key DEFAULT gen_random_uuid(),podcast_id uuid,guid text,episode_url text,audio_url text,youtube_url text,youtube_video_id text,spotify_url text,apple_url text,title text,ai_summary text);
+INSERT INTO podcasts VALUES('${id}','https://infostart.hu/24ora/rss',NULL),('${other}','https://infostart.hu/magazin/adoinfo/rss','https://infostart.hu/24ora/rss'),('${alias}',' HTTPS://INFOSTART.HU/24ora/rss/ ',NULL);
+INSERT INTO episodes(podcast_id,guid,episode_url,title,ai_summary) VALUES('${id}','${guid(0)}','${guid(0)}','existing article','old ai');
+INSERT INTO episodes(podcast_id,guid,episode_url,title,audio_url) VALUES('${id}','${guid(9)}','${guid(9)}','existing audio','${audio}');`);
+const digest=()=>db.query("SELECT md5(string_agg((to_jsonb(e)-'publisher_media_admission_v1')::text,',' ORDER BY id)) h FROM episodes e").then(x=>x.rows[0].h);
+const before=await digest();
+await db.exec(readFileSync(new URL("../supabase/migrations/20261228084500_infostart_positive_media_admission.sql",import.meta.url),"utf8"));
+assert.equal(await digest(),before);
+const proof=(n,kind,url,evidence)=>({source:"infostart_news_item_v1",source_feed:"https://infostart.hu/24ora/rss",article_guid:guid(n),media_kind:kind,media_url:url,evidence});
+const insert=(pid,n,a=null,y=null,yid=null,p=null,s=null)=>db.query("INSERT INTO episodes(podcast_id,guid,episode_url,title,audio_url,youtube_url,youtube_video_id,publisher_media_admission_v1,spotify_url) VALUES($1,$2,$2,'test',$3,$4,$5,$6,$7)",[pid,guid(n),a,y,yid,p,s]);
+const blocked=/infostart_news_requires_positive_publisher_media_evidence/;
+await assert.rejects(insert(id,1),blocked);
+await assert.rejects(insert(alias,2),blocked);
+await assert.rejects(insert(id,3,audio),blocked);
+await assert.rejects(insert(id,4,"https://evil.test/a.mp3",null,null,proof(4,"audio","https://evil.test/a.mp3","rss_enclosure")),blocked);
+await assert.rejects(insert(id,5,audio,null,null,proof(99,"audio",audio,"rss_enclosure")),blocked);
+await assert.rejects(insert(id,6,null,"https://www.youtube.com.evil.test/watch?v=AbCdEf_1234","AbCdEf_1234",proof(6,"youtube","https://www.youtube.com.evil.test/watch?v=AbCdEf_1234","rss_html_youtube_embed")),blocked);
+await assert.rejects(insert(id,7,audio,null,null,proof(7,"audio",audio,"rss_enclosure"),"https://evil.test/spotify"),blocked);
+await insert(id,8,audio,null,null,proof(8,"audio",audio,"rss_enclosure"));
+await insert(id,10,"https://infostart.hu/assets/static/a.mp4",null,null,proof(10,"video_file","https://infostart.hu/assets/static/a.mp4","rss_html_media"));
+await insert(id,11,null,"https://www.youtube.com/watch?v=AbCdEf_1234","AbCdEf_1234",proof(11,"youtube","https://www.youtube.com/watch?v=AbCdEf_1234","rss_html_youtube_embed"));
+await insert(other,12); // independent official feed still admits legitimate link-only episodes
+await db.exec(`UPDATE episodes SET ai_summary='new ai' WHERE guid='${guid(0)}'; UPDATE episodes SET title='old audio edited' WHERE guid='${guid(9)}';`);
+await assert.rejects(db.exec(`UPDATE episodes SET podcast_id='${id}' WHERE guid='${guid(12)}'`),blocked);
+assert.equal((await db.query("SELECT count(*)::int n FROM episodes")).rows[0].n,6);
+assert.equal((await db.query("SELECT ai_summary FROM episodes WHERE guid=$1",[guid(0)])).rows[0].ai_summary,"new ai");
+for(const role of ["anon","authenticated","readonly_codex","sandbox_exec"])
+ assert.equal((await db.query("SELECT has_function_privilege($1,'public.require_infostart_news_media_admission_v1()','EXECUTE') allowed",[role])).rows[0].allowed,false);
+await db.close();
+console.log("PASS exact prospective Infostart guard, old article/audio unchanged at migration, ordinary updates allowed, scoped new/reassign no evidence/spoof blocked, exact media and other feeds accepted");
