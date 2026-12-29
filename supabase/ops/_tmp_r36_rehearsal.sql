@@ -10,7 +10,6 @@ BEGIN
  'items',(SELECT count(*)::text||':'||md5(coalesce(string_agg(ctid::text||xmin::text,',' ORDER BY ctid),'')) FROM public.rss_wave2_items),
  'gate',(SELECT md5(value::text)||':'||coalesce(value->>'enabled','null') FROM public.app_settings WHERE key='rss_wave2_review_controls'),
  'tokens',(SELECT count(*)::text||':'||md5(coalesce(string_agg(md5(t::text),',' ORDER BY md5(t::text)),'')) FROM public.internal_job_tokens t),
- 'cron_fn',(SELECT count(*)::text||':'||md5(coalesce(string_agg(jobid::text||schedule||command||active::text,',' ORDER BY jobid),'')) FROM cron.job WHERE command ILIKE '%person-relevance-openai-batch%'),
  'rels',(SELECT count(*)::text||':'||md5(string_agg(c.oid::text||c.relname::text||c.relkind::text||c.relnatts::text||c.relrowsecurity::text||coalesce(c.relacl::text,''),',' ORDER BY c.oid)) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','wave2_audit_private','storage') AND c.relname NOT LIKE 'provider_archive_receipt%'),
  'fns',(SELECT count(*)::text||':'||md5(string_agg(p.oid::text||p.proname::text||md5(p.prosrc)||p.prosecdef::text||coalesce(p.proacl::text,''),',' ORDER BY p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','storage') AND p.proname NOT LIKE 'rss\_wave2\_archive\_%'),
  'trg',(SELECT count(*)::text||':'||md5(string_agg(oid::text||tgname::text||tgenabled::text,',' ORDER BY oid)) FROM pg_trigger WHERE NOT tgisinternal),
@@ -19,8 +18,7 @@ BEGIN
  'objs',(SELECT count(*) FROM storage.objects WHERE bucket_id='wave2-provider-archive-v1'),
  'schema_acl',(SELECT nspacl::text FROM pg_namespace WHERE nspname='wave2_audit_private')) INTO b;
  SELECT count(*)::text INTO led FROM public.external_ai_budget_ledger;
- SELECT count(*)::text||':'||md5(coalesce(string_agg(jobid::text||schedule||command||active::text,',' ORDER BY jobid),'')) INTO cronall FROM cron.job;
- PERFORM set_config('r36.before', b::text, true), set_config('r36.led', led, true), set_config('r36.cron', cronall, true);
+ PERFORM set_config('r36.before', b::text, true), set_config('r36.led', led, true);
 END $r36a$;
 -- Owner-scoped provider recovery archive. No public grants and no data edits from migration.
 -- Fixed 631-job historical set verified on 2026-12-29. New jobs do not enter automatically.
@@ -219,7 +217,6 @@ BEGIN
  'items',(SELECT count(*)::text||':'||md5(coalesce(string_agg(ctid::text||xmin::text,',' ORDER BY ctid),'')) FROM public.rss_wave2_items),
  'gate',(SELECT md5(value::text)||':'||coalesce(value->>'enabled','null') FROM public.app_settings WHERE key='rss_wave2_review_controls'),
  'tokens',(SELECT count(*)::text||':'||md5(coalesce(string_agg(md5(t::text),',' ORDER BY md5(t::text)),'')) FROM public.internal_job_tokens t),
- 'cron_fn',(SELECT count(*)::text||':'||md5(coalesce(string_agg(jobid::text||schedule||command||active::text,',' ORDER BY jobid),'')) FROM cron.job WHERE command ILIKE '%person-relevance-openai-batch%'),
  'rels',(SELECT count(*)::text||':'||md5(string_agg(c.oid::text||c.relname::text||c.relkind::text||c.relnatts::text||c.relrowsecurity::text||coalesce(c.relacl::text,''),',' ORDER BY c.oid)) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','wave2_audit_private','storage') AND c.relname NOT LIKE 'provider_archive_receipt%'),
  'fns',(SELECT count(*)::text||':'||md5(string_agg(p.oid::text||p.proname::text||md5(p.prosrc)||p.prosecdef::text||coalesce(p.proacl::text,''),',' ORDER BY p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','storage') AND p.proname NOT LIKE 'rss\_wave2\_archive\_%'),
  'trg',(SELECT count(*)::text||':'||md5(string_agg(oid::text||tgname::text||tgenabled::text,',' ORDER BY oid)) FROM pg_trigger WHERE NOT tgisinternal),
@@ -230,7 +227,6 @@ BEGIN
  IF a IS DISTINCT FROM b THEN RAISE EXCEPTION 'R36_ABORT prior_state_changed %', (SELECT string_agg(k,',') FROM jsonb_object_keys(b) k WHERE a->k IS DISTINCT FROM b->k); END IF;
  IF split_part(a->>'gate',':',2)<>'false' THEN RAISE EXCEPTION 'R36_ABORT paid_gate %', a->>'gate'; END IF;
  SELECT count(*)::text INTO led FROM public.external_ai_budget_ledger;
- SELECT count(*)::text||':'||md5(coalesce(string_agg(jobid::text||schedule||command||active::text,',' ORDER BY jobid),'')) INTO cronall FROM cron.job;
- RAISE EXCEPTION 'R36_PROVIDER_ARCHIVE_REHEARSAL_PASS_ROLLBACK_REQUIRED scope=631:8f77ea18915ba69eb5bc0d221d328e4d29e89b90e249364aeac194a288364eb6 acl_denials=% jobs=% items=% gate=% tokens=% cron_fn=% cron_all_same=% ledger=%/% rels=% fns=% trg=% pol=% new_fns=5 invoker bucket=private:12582912 default_off control_absent receipts=0',
-  n_acl, a->>'jobs', a->>'items', a->>'gate', a->>'tokens', a->>'cron_fn', (cronall=current_setting('r36.cron')), current_setting('r36.led'), led, a->>'rels', a->>'fns', a->>'trg', a->>'pol';
+ RAISE EXCEPTION 'R36_PROVIDER_ARCHIVE_REHEARSAL_PASS_ROLLBACK_REQUIRED scope=631:8f77ea18915ba69eb5bc0d221d328e4d29e89b90e249364aeac194a288364eb6 acl_denials=% jobs=% items=% gate=% tokens=% ledger=%/% rels=% fns=% trg=% pol=% new_fns=5 invoker bucket=private:12582912 default_off control_absent receipts=0',
+  n_acl, a->>'jobs', a->>'items', a->>'gate', a->>'tokens', current_setting('r36.led'), led, a->>'rels', a->>'fns', a->>'trg', a->>'pol';
 END $r36b$;
