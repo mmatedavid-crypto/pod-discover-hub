@@ -35,7 +35,7 @@ BEGIN
  IF ctl->>'enabled' IS DISTINCT FROM 'true' OR ctl->>'scope' IS DISTINCT FROM 'wave2_real_two_v1'
  OR nullif(btrim(p_approval_ref),'') IS NULL OR ctl->>'approval_ref' IS DISTINCT FROM p_approval_ref
  OR ctl->>'reviewer_ref' IS DISTINCT FROM 'pr82_86df6a2f_actual_rollback_source_review'
- OR (ctl->>'expires_at')::timestamptz <= now()
+ OR coalesce((ctl->>'expires_at')::timestamptz,'-infinity'::timestamptz) <= now()
  THEN RETURN 'apply_not_authorized'; END IF;
  SELECT * INTO m FROM (VALUES
  ('9f5974a5-bddd-467a-88d2-6e4ac43492b5'::uuid,'abe85a95-c514-440c-a092-a8038f23f04d'::uuid,'ai_summary',
@@ -94,7 +94,7 @@ BEGIN
  after_input:=rss_wave2_input_v1('episode',p_episode);
  IF after_input IS NULL OR after_input->'source' IS DISTINCT FROM i.snapshot->'source'
  OR after_input->'current'->>m.field IS DISTINCT FROM next_fields->>m.field
- OR after_input->>'fingerprint'=i.fingerprint THEN RAISE EXCEPTION 'apply_readback'; END IF;
+ OR after_input->>'fingerprint' IS NULL OR after_input->>'fingerprint'=i.fingerprint THEN RAISE EXCEPTION 'apply_readback'; END IF;
  INSERT INTO wave2_audit_private.field_canary_log(episode_id,field_name,source_fingerprint,result_sha,clean_hash,before_fields,after_fields,after_fingerprint,before_derivation,original_ai_enriched_at,approval_ref,reviewer_ref)
  VALUES(p_episode,m.field,i.fingerprint,m.result_sha,m.clean_hash,expected,next_fields,after_input->>'fingerprint',d_before,e.ai_enriched_at,p_approval_ref,ctl->>'reviewer_ref');
  RETURN 'applied_field_local_audited';
