@@ -1758,6 +1758,13 @@
       "when": 1798527982834,
       "tag": "0250_wave2_optional_text_credit_reallocation",
       "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "7",
+      "when": 1798539056430,
+      "tag": "0251_wave2_extra_65_credit_only",
+      "breakpoints": true
     }
   ]
 }
