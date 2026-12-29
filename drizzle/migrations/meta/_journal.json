@@ -1744,6 +1744,13 @@
       "when": 1798501558153,
       "tag": "0248_promo_support_verified_credit_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 249,
+      "version": "7",
+      "when": 1798511751644,
+      "tag": "0249_rss_wave2_canary_lookup_index",
+      "breakpoints": true
     }
   ]
 }
