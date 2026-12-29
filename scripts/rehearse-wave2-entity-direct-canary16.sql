@@ -12,7 +12,7 @@ DECLARE
  before_fields jsonb; after_fields jsonb; audit_items jsonb:='[]'; pair_result jsonb; aud bigint; map_id uuid;
  clean_h text; old_orgs text; old_people text; old_topics text; old_deriv jsonb; new_deriv jsonb; old_text jsonb; new_text jsonb;
  old_protected text; new_protected text; ignored text[]:=ARRAY['updated_at','search_text','search_tsv','ai_summary','seo_title','seo_description','ai_enriched_at'];
- n int; np int:=0; no int:=0; nt int:=0; org_entry jsonb; topic_id uuid; map_before jsonb; source_field text;
+ n int; np int:=0; no int:=0; nt int:=0; org_entry jsonb; v_topic_id uuid; map_before jsonb; source_field text;
 BEGIN
  IF run_mode NOT IN ('rollback_rehearsal','apply') OR (run_mode='apply' AND approval_ref='rollback_only') THEN RAISE EXCEPTION 'explicit exact apply authorization missing'; END IF;
  IF jsonb_array_length(manifest)<>16 OR (SELECT count(DISTINCT x->>'id') FROM jsonb_array_elements(manifest) x)<>16 THEN RAISE EXCEPTION 'invalid fixed scope'; END IF;
@@ -122,11 +122,11 @@ BEGIN
    THEN RAISE EXCEPTION 'org card/search evidence sync failed %',eid; END IF;
    ignored:=ignored||ARRAY['companies','organizations','entity_extraction_evidence']; no:=no+1;
   ELSIF m->>'lane'='topic' THEN
-   topic_id:=(m->>'canonical_topic')::uuid;
-   IF topic_id IS NOT NULL THEN
-     IF NOT EXISTS(SELECT 1 FROM topics t JOIN episode_topic_map x ON x.topic_id=t.id WHERE t.id=topic_id AND t.is_public AND x.episode_id=eid AND x.source='title_match' AND x.confidence>=0.85)
-      OR EXISTS(SELECT 1 FROM episode_topic_relevance_reviews r WHERE r.topic_id=topic_id AND r.episode_id=eid AND r.status<>'accepted')
-      OR NOT EXISTS(SELECT 1 FROM v_canonical_topic_aliases t WHERE t.topic_id=topic_id AND t.normalized_alias=person_text_fold_v1(lbl))
+   v_topic_id:=(m->>'canonical_topic')::uuid;
+   IF v_topic_id IS NOT NULL THEN
+     IF NOT EXISTS(SELECT 1 FROM topics t JOIN episode_topic_map x ON x.topic_id=t.id WHERE t.id=v_topic_id AND t.is_public AND x.episode_id=eid AND x.source='title_match' AND x.confidence>=0.85)
+      OR EXISTS(SELECT 1 FROM episode_topic_relevance_reviews r WHERE r.topic_id=v_topic_id AND r.episode_id=eid AND r.status<>'accepted')
+      OR NOT EXISTS(SELECT 1 FROM v_canonical_topic_aliases t WHERE t.topic_id=v_topic_id AND t.normalized_alias=person_text_fold_v1(lbl))
      THEN RAISE EXCEPTION 'existing canonical topic evidence changed %',eid; END IF;
    ELSE
      IF EXISTS(SELECT 1 FROM v_canonical_topic_aliases t WHERE t.normalized_alias=person_text_fold_v1(lbl))
