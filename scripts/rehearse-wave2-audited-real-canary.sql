@@ -18,7 +18,7 @@ CREATE TEMP TABLE wave2_real_canary_ledger ON COMMIT DROP AS
 SELECT (SELECT count(*) FROM public.rss_wave2_jobs) jobs,
        (SELECT count(*) FROM public.rss_wave2_items) items,
        (SELECT count(*) FROM public.external_ai_budget_ledger) ledger,
-       (SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM public.external_ai_budget_ledger WHERE ref LIKE 'rss_wave2:%' AND status<>'released') accounted,
+       (SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM public.external_ai_budget_ledger l WHERE l.ref LIKE 'rss_wave2:%' AND l.status<>'released') accounted,
        (SELECT value FROM public.app_settings WHERE key='rss_wave2_review_controls') wave_control,
        (SELECT proacl::text FROM pg_proc WHERE oid='public.undo_ai_summary_restore_v1(uuid)'::regprocedure) old_undo_acl;
 -- INSERT EXACT MIGRATION HERE
@@ -65,7 +65,7 @@ BEGIN
  OR (SELECT count(*) FROM public.rss_wave2_jobs) IS DISTINCT FROM before_state.jobs
  OR (SELECT count(*) FROM public.rss_wave2_items) IS DISTINCT FROM before_state.items
  OR (SELECT count(*) FROM public.external_ai_budget_ledger) IS DISTINCT FROM before_state.ledger
- OR (SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM public.external_ai_budget_ledger WHERE ref LIKE 'rss_wave2:%' AND status<>'released') IS DISTINCT FROM before_state.accounted
+ OR (SELECT sum(greatest(reserved_usd,coalesce(actual_usd,0))) FROM public.external_ai_budget_ledger l WHERE l.ref LIKE 'rss_wave2:%' AND l.status<>'released') IS DISTINCT FROM before_state.accounted
  OR (SELECT value FROM public.app_settings WHERE key='rss_wave2_review_controls') IS DISTINCT FROM before_state.wave_control THEN RAISE EXCEPTION 'audit_or_unrelated_state_failed'; END IF;
  RAISE EXCEPTION 'WAVE2_EXACT_AUDITED_CANARY_REHEARSAL_PASSED_ROLLBACK_REQUIRED processed=%',n;
 END $test$;
