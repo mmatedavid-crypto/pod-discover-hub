@@ -1751,6 +1751,13 @@
       "when": 1798511751644,
       "tag": "0249_rss_wave2_canary_lookup_index",
       "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "7",
+      "when": 1798527982834,
+      "tag": "0250_wave2_optional_text_credit_reallocation",
+      "breakpoints": true
     }
   ]
 }
