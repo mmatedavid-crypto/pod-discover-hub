@@ -1,5 +1,9 @@
 // RSS publishers use both individual lines and a single run of timestamp–title pairs.
+import { parseFilmbaratokLabelFirst } from "../_shared/filmbaratok-rss-chapters.ts";
+
 export function parseRssChapters(description?: string | null) {
+  const labelFirst = parseFilmbaratokLabelFirst(description);
+  if (labelFirst !== null) return labelFirst.slice(0, 20);
   const lines = (description ?? "")
     .replace(/<\/?(?:br|p|div|li)\b[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
