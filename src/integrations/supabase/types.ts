@@ -22509,6 +22509,10 @@ export type Database = {
         Args: { p_approval_ref: string; p_episode: string }
         Returns: string
       }
+      wave2_apply_show_category_15_v1: {
+        Args: { p_approval: string; p_dry_run: boolean }
+        Returns: Json
+      }
       wave2_apply_title_bulk_v1: {
         Args: { p_approval_ref: string; p_dry_run?: boolean }
         Returns: Json
@@ -22517,13 +22521,35 @@ export type Database = {
         Args: { p_dry_run: boolean; p_manifest: Json; p_proof: Json }
         Returns: Json
       }
+      wave2_refresh_show_category_episode_search_v1: {
+        Args: { p_show: string }
+        Returns: number
+      }
       wave2_rollback_exact_two_canary_v1: {
         Args: { p_episode: string; p_rollback_ref: string }
         Returns: string
       }
+      wave2_rollback_show_category_15_v1: {
+        Args: { p_ref: string }
+        Returns: Json
+      }
       wave2_rollback_title_bulk_v1: {
         Args: { p_rollback_ref: string }
         Returns: Json
+      }
+      wave2_show_category_digest_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      wave2_show_category_manifest_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          fingerprint: string
+          id: string
+          new_category: string
+          old_category: string
+          result_sha: string
+        }[]
       }
       wave2_title_bulk_digest_v1: {
         Args: Record<PropertyKey, never>
