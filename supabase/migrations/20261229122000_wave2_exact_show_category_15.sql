@@ -6,7 +6,7 @@ CREATE TABLE wave2_audit_private.show_category_15_log (
  rolled_back_at timestamptz,rollback_ref text
 );
 ALTER TABLE wave2_audit_private.show_category_15_log ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON wave2_audit_private.show_category_15_log FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON wave2_audit_private.show_category_15_log FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT SELECT,INSERT,UPDATE ON wave2_audit_private.show_category_15_log TO service_role;
 CREATE FUNCTION public.wave2_show_category_manifest_v1()
 RETURNS TABLE(id uuid,old_category text,new_category text,fingerprint text,result_sha text)
@@ -27,12 +27,12 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$ VALUES
  ('f7b55c97-5f8c-4f7b-96af-674c77fb3eea'::uuid,'Self-Improvement','Film, TV & Pop Culture','824d1b006f4db595eaae64f66668f09529e977d1e5de4e99c92ee890d429b1a2','aadcfd07b06cdf304e637a83a48e41cf9727833936883726a6da427e806dd967'),
  ('f8febb5b-caec-4bfb-8d10-265aa16eda9c'::uuid,'Society & Culture','Sports','812c7338593e5dbc1f1a5bc59d242550261c7e963c367bf5c653fb88f5fd8912','a399a2ca2ae8699feae47cf5f8ba06b3b6d9c3ce5455f31656ca902aedd70bc9')
 $$;
-REVOKE ALL ON FUNCTION public.wave2_show_category_manifest_v1() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.wave2_show_category_manifest_v1() FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.wave2_show_category_manifest_v1() TO service_role;
 CREATE FUNCTION public.wave2_show_category_digest_v1() RETURNS text LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
  SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(m) ORDER BY m.id)::text,'UTF8')),'hex') FROM public.wave2_show_category_manifest_v1() m
 $$;
-REVOKE ALL ON FUNCTION public.wave2_show_category_digest_v1() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.wave2_show_category_digest_v1() FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.wave2_show_category_digest_v1() TO service_role;
 CREATE FUNCTION public.wave2_apply_show_category_15_v1(p_approval text,p_dry_run boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
@@ -41,7 +41,7 @@ BEGIN
  IF p_dry_run IS NULL THEN RAISE EXCEPTION 'invalid_dry_run'; END IF;
  digest:=public.wave2_show_category_digest_v1();
  SELECT value INTO ctl FROM public.app_settings WHERE key='rss_wave2_show_category_15_controls' FOR SHARE;
- IF NOT p_dry_run AND (ctl->>'enabled' IS DISTINCT FROM 'true' OR ctl->>'scope' IS DISTINCT FROM 'wave2_show_category_15_v1' OR ctl->>'manifest_sha' IS DISTINCT FROM digest OR nullif(btrim(p_approval),'') IS NULL OR ctl->>'approval_ref' IS DISTINCT FROM p_approval OR coalesce((ctl->>'expires_at')::timestamptz,'-infinity')<=now()) THEN RAISE EXCEPTION 'apply_not_authorized'; END IF;
+ IF NOT p_dry_run AND (ctl->>'enabled' IS DISTINCT FROM 'true' OR ctl->>'scope' IS DISTINCT FROM 'wave2_show_category_15_v1' OR ctl->>'manifest_sha' IS DISTINCT FROM digest OR nullif(btrim(p_approval),'') IS NULL OR ctl->>'approval_ref' IS DISTINCT FROM p_approval OR coalesce((ctl->>'expires_at')::timestamptz,'-infinity')<=now() OR coalesce((ctl->>'expires_at')::timestamptz,'infinity')>now()+interval '15 minutes') THEN RAISE EXCEPTION 'apply_not_authorized'; END IF;
  PERFORM pg_advisory_xact_lock(hashtext('wave2_show_category_15_v1'));
  IF (SELECT count(*) FROM wave2_audit_private.show_category_15_log WHERE manifest_sha=digest)=15 THEN RETURN jsonb_build_object('outcome','already_processed','count',15,'manifest_sha',digest); END IF;
  IF EXISTS(SELECT 1 FROM wave2_audit_private.show_category_15_log l JOIN public.wave2_show_category_manifest_v1() m ON m.id=l.show_id) THEN RAISE EXCEPTION 'partial_or_overlapping_history'; END IF;
@@ -67,7 +67,7 @@ BEGIN
  IF n<>15 THEN RAISE EXCEPTION 'manifest_count_mismatch'; END IF;
  RETURN jsonb_build_object('outcome',CASE WHEN p_dry_run THEN 'eligible_no_write' ELSE 'applied_atomic' END,'count',n,'manifest_sha',digest);
 END $$;
-REVOKE ALL ON FUNCTION public.wave2_apply_show_category_15_v1(text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.wave2_apply_show_category_15_v1(text,boolean) FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.wave2_apply_show_category_15_v1(text,boolean) TO service_role;
 CREATE FUNCTION public.wave2_rollback_show_category_15_v1(p_ref text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
@@ -95,5 +95,5 @@ BEGIN
  IF n<>15 THEN RAISE EXCEPTION 'manifest_count_mismatch'; END IF;
  RETURN jsonb_build_object('outcome','rolled_back_atomic','count',15);
 END $$;
-REVOKE ALL ON FUNCTION public.wave2_rollback_show_category_15_v1(text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.wave2_rollback_show_category_15_v1(text) FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.wave2_rollback_show_category_15_v1(text) TO service_role;
