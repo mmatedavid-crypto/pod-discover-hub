@@ -318,4 +318,5 @@
 - [ ] Remaining 112 set aside by owner: 107 prepared in three groups with private recovery bundles, 5 held because of 7 `person_pair_dispositions` rows outside the documented 23-table scope.
 
 ## R34 episode description + Filmbarátok chapters release (2026-12-29, main e93d02ac, PR93 + PR94)
-- [ ] Deploy only `prerender` and publish the frontend; verify #511 and #341 live for visitors and crawlers.
+- [x] Deployed only `prerender` (submitted source SHA-256 b3a56b0a…1463) and published the frontend (live bundle index-dtDiV1hK.js). Build OK, 60/60 focused tests, Deno check 72 errors before and after (same set). Live: #511 full 159-char description without name suffix, #341 chapters aligned (22:04 Bosszúállók, 2:09:40 Dűne) for crawler and visitor on desktop and phone; `?t=1324` and `?t=7780` seek confirmed.
+- [ ] Not confirmed: a click on a chapter row moving the player (no audio loaded in the headless check; the click handler is unchanged by this release). Pre-existing: 7 `pageConsistencyStatic` and 1 `pipelineRepair20261024` test fail before and after.
