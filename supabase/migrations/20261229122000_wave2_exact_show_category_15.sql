@@ -44,7 +44,7 @@ BEGIN
  IF NOT p_dry_run AND (ctl->>'enabled' IS DISTINCT FROM 'true' OR ctl->>'scope' IS DISTINCT FROM 'wave2_show_category_15_v1' OR ctl->>'manifest_sha' IS DISTINCT FROM digest OR nullif(btrim(p_approval),'') IS NULL OR ctl->>'approval_ref' IS DISTINCT FROM p_approval OR coalesce((ctl->>'expires_at')::timestamptz,'-infinity')<=now() OR coalesce((ctl->>'expires_at')::timestamptz,'infinity')>now()+interval '15 minutes') THEN RAISE EXCEPTION 'apply_not_authorized'; END IF;
  PERFORM pg_advisory_xact_lock(hashtext('wave2_show_category_15_v1'));
  IF (SELECT count(*) FROM wave2_audit_private.show_category_15_log WHERE manifest_sha=digest)=15 THEN RETURN jsonb_build_object('outcome','already_processed','count',15,'manifest_sha',digest); END IF;
- IF EXISTS(SELECT 1 FROM wave2_audit_private.show_category_15_log l JOIN public.wave2_show_category_manifest_v1() m ON m.id=l.show_id) THEN RAISE EXCEPTION 'partial_or_overlapping_history'; END IF;
+ IF EXISTS(SELECT 1 FROM wave2_audit_private.show_category_15_log l JOIN public.wave2_show_category_manifest_v1() mm ON mm.id=l.show_id) THEN RAISE EXCEPTION 'partial_or_overlapping_history'; END IF;
  FOR m IN SELECT * FROM public.wave2_show_category_manifest_v1() ORDER BY id LOOP
   SELECT * INTO p FROM public.podcasts WHERE id=m.id FOR UPDATE;
   IF NOT FOUND OR p.language_decision IS DISTINCT FROM 'accept_hungarian' OR p.rss_status IS DISTINCT FROM 'active' OR p.ai_category_needs_review IS DISTINCT FROM true OR p.category IS DISTINCT FROM m.old_category OR coalesce(p.ai_category_model,'') NOT LIKE 'google/gemini-%' THEN RAISE EXCEPTION 'show_changed:%',m.id; END IF;
