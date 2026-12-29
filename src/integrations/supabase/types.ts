@@ -4946,6 +4946,7 @@ export type Database = {
           people: string[] | null
           podcast_id: string
           published_at: string | null
+          publisher_media_admission_v1: Json | null
           search_text: string | null
           search_tsv: unknown
           seo_description: string | null
@@ -5013,6 +5014,7 @@ export type Database = {
           people?: string[] | null
           podcast_id: string
           published_at?: string | null
+          publisher_media_admission_v1?: Json | null
           search_text?: string | null
           search_tsv?: unknown
           seo_description?: string | null
@@ -5079,6 +5081,7 @@ export type Database = {
           people?: string[] | null
           podcast_id?: string
           published_at?: string | null
+          publisher_media_admission_v1?: Json | null
           search_text?: string | null
           search_tsv?: unknown
           seo_description?: string | null
