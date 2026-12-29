@@ -22505,6 +22505,14 @@ export type Database = {
           sim: number
         }[]
       }
+      wave2_apply_exact_two_canary_v1: {
+        Args: { p_approval_ref: string; p_episode: string }
+        Returns: string
+      }
+      wave2_rollback_exact_two_canary_v1: {
+        Args: { p_episode: string; p_rollback_ref: string }
+        Returns: string
+      }
       wiki_safe_match_candidates_v1: {
         Args: { _kind: string; _limit: number; _policy: string }
         Returns: Json

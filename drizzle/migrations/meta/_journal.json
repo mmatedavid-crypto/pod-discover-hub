@@ -1765,6 +1765,13 @@
       "when": 1798539056430,
       "tag": "0251_wave2_extra_65_credit_only",
       "breakpoints": true
+    },
+    {
+      "idx": 252,
+      "version": "7",
+      "when": 1798539529528,
+      "tag": "0252_wave2_exact_two_field_audit_canary",
+      "breakpoints": true
     }
   ]
 }
