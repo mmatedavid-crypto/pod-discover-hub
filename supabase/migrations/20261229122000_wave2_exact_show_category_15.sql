@@ -37,7 +37,7 @@ GRANT EXECUTE ON FUNCTION public.wave2_show_category_digest_v1() TO service_role
 -- Refresh the dependent episode search columns after a category edit. No episode content,
 -- relationship, source, proposal, or derivation-state change is permitted.
 CREATE FUNCTION public.wave2_refresh_show_category_episode_search_v1(p_show uuid)
-RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $
+RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
 DECLARE before_hash text;after_hash text;before_n integer;after_n integer;changed_n integer;expected_n integer;pt text;pc text;
 BEGIN
  SELECT coalesce(display_title,title,''),coalesce(category,'') INTO pt,pc FROM public.podcasts WHERE id=p_show;
@@ -66,7 +66,7 @@ BEGIN
  OR e.search_tsv IS DISTINCT FROM to_tsvector('simple',e.search_text));
  IF expected_n<>0 THEN RAISE EXCEPTION 'episode_search_refresh_incomplete:%',p_show; END IF;
  RETURN changed_n;
-END $;
+END $$;
 REVOKE ALL ON FUNCTION public.wave2_refresh_show_category_episode_search_v1(uuid) FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.wave2_refresh_show_category_episode_search_v1(uuid) TO service_role;
 
