@@ -34,6 +34,42 @@ CREATE FUNCTION public.wave2_show_category_digest_v1() RETURNS text LANGUAGE sql
 $$;
 REVOKE ALL ON FUNCTION public.wave2_show_category_digest_v1() FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
 GRANT EXECUTE ON FUNCTION public.wave2_show_category_digest_v1() TO service_role;
+-- Refresh the dependent episode search columns after a category edit. No episode content,
+-- relationship, source, proposal, or derivation-state change is permitted.
+CREATE FUNCTION public.wave2_refresh_show_category_episode_search_v1(p_show uuid)
+RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $
+DECLARE before_hash text;after_hash text;before_n integer;after_n integer;changed_n integer;expected_n integer;pt text;pc text;
+BEGIN
+ SELECT coalesce(display_title,title,''),coalesce(category,'') INTO pt,pc FROM public.podcasts WHERE id=p_show;
+ IF NOT FOUND THEN RAISE EXCEPTION 'show_missing_search_refresh'; END IF;
+ PERFORM 1 FROM public.episodes e WHERE e.podcast_id=p_show ORDER BY e.id FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM public.episodes e WHERE e.podcast_id=p_show AND public.episode_ingest_excluded_v1(to_jsonb(e))) THEN RAISE EXCEPTION 'excluded_episode_search_refresh'; END IF;
+ SELECT count(*)::integer,md5(string_agg(md5((to_jsonb(e)-ARRAY['search_text','search_tsv','updated_at'])::text),'|' ORDER BY e.id))
+ INTO before_n,before_hash FROM public.episodes e WHERE e.podcast_id=p_show;
+ WITH expected AS MATERIALIZED (
+ SELECT e.id,lower(public.unaccent(coalesce(e.display_title,e.title,'')||' '||coalesce(e.ai_summary,'')||' '||coalesce(e.summary,'')||' '||
+ coalesce(array_to_string(e.topics,' '),'')||' '||coalesce(array_to_string(e.people,' '),'')||' '||coalesce(array_to_string(e.companies,' '),'')||' '||
+ coalesce(array_to_string(e.ingredients,' '),'')||' '||coalesce(array_to_string(e.tickers,' '),'')||' '||pt||' '||pc)) st
+ FROM public.episodes e WHERE e.podcast_id=p_show
+ ), changed AS (
+ UPDATE public.episodes e SET search_text=x.st,search_tsv=to_tsvector('simple',x.st) FROM expected x
+ WHERE e.id=x.id AND (e.search_text IS DISTINCT FROM x.st OR e.search_tsv IS DISTINCT FROM to_tsvector('simple',x.st))
+ RETURNING e.id
+ ) SELECT count(*)::integer INTO changed_n FROM changed;
+ SELECT count(*)::integer,md5(string_agg(md5((to_jsonb(e)-ARRAY['search_text','search_tsv','updated_at'])::text),'|' ORDER BY e.id))
+ INTO after_n,after_hash FROM public.episodes e WHERE e.podcast_id=p_show;
+ IF after_n<>before_n OR after_hash IS DISTINCT FROM before_hash THEN RAISE EXCEPTION 'episode_search_non_derived_change:%',p_show; END IF;
+ SELECT count(*)::integer INTO expected_n FROM public.episodes e WHERE e.podcast_id=p_show AND
+ (e.search_text IS DISTINCT FROM lower(public.unaccent(coalesce(e.display_title,e.title,'')||' '||coalesce(e.ai_summary,'')||' '||coalesce(e.summary,'')||' '||
+ coalesce(array_to_string(e.topics,' '),'')||' '||coalesce(array_to_string(e.people,' '),'')||' '||coalesce(array_to_string(e.companies,' '),'')||' '||
+ coalesce(array_to_string(e.ingredients,' '),'')||' '||coalesce(array_to_string(e.tickers,' '),'')||' '||pt||' '||pc))
+ OR e.search_tsv IS DISTINCT FROM to_tsvector('simple',e.search_text));
+ IF expected_n<>0 THEN RAISE EXCEPTION 'episode_search_refresh_incomplete:%',p_show; END IF;
+ RETURN changed_n;
+END $;
+REVOKE ALL ON FUNCTION public.wave2_refresh_show_category_episode_search_v1(uuid) FROM PUBLIC,anon,authenticated,service_role,readonly_codex;
+GRANT EXECUTE ON FUNCTION public.wave2_refresh_show_category_episode_search_v1(uuid) TO service_role;
+
 CREATE FUNCTION public.wave2_apply_show_category_15_v1(p_approval text,p_dry_run boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=public,pg_temp AS $$
 DECLARE m record;p podcasts;a podcasts;i rss_wave2_items;ctl jsonb;before_fields jsonb;after_fields jsonb;expected_search text;digest text;n integer:=0;
@@ -60,6 +96,7 @@ BEGIN
     OR a.search_text IS DISTINCT FROM expected_search OR a.search_tsv IS DISTINCT FROM to_tsvector('simple',expected_search)
     OR (to_jsonb(a)-ARRAY['category','ai_category_model','ai_category_at','ai_category_needs_review','updated_at','search_text','search_tsv']) IS DISTINCT FROM (to_jsonb(p)-ARRAY['category','ai_category_model','ai_category_at','ai_category_needs_review','updated_at','search_text','search_tsv']) THEN RAISE EXCEPTION 'unexpected_show_change:%',m.id; END IF;
    after_fields:=jsonb_build_object('category',a.category,'ai_category_model',a.ai_category_model,'ai_category_at',a.ai_category_at,'ai_category_needs_review',a.ai_category_needs_review);
+   PERFORM public.wave2_refresh_show_category_episode_search_v1(m.id);
    INSERT INTO wave2_audit_private.show_category_15_log(show_id,before_fields,after_fields,source_fingerprint,result_sha,approval_ref,manifest_sha) VALUES(m.id,before_fields,after_fields,m.fingerprint,m.result_sha,p_approval,digest);
   END IF;
   n:=n+1;
@@ -89,6 +126,7 @@ BEGIN
   expected_search:=lower(public.unaccent(coalesce(a.display_title,a.title,'')||' '||coalesce(a.seo_description,'')||' '||coalesce(a.summary,'')||' '||coalesce(a.category,'')));
   IF f IS DISTINCT FROM l.before_fields OR a.search_text IS DISTINCT FROM expected_search OR a.search_tsv IS DISTINCT FROM to_tsvector('simple',expected_search)
   OR (to_jsonb(a)-ARRAY['category','ai_category_model','ai_category_at','ai_category_needs_review','updated_at','search_text','search_tsv']) IS DISTINCT FROM (to_jsonb(p)-ARRAY['category','ai_category_model','ai_category_at','ai_category_needs_review','updated_at','search_text','search_tsv']) THEN RAISE EXCEPTION 'unexpected_rollback:%',l.show_id; END IF;
+  PERFORM public.wave2_refresh_show_category_episode_search_v1(l.show_id);
   UPDATE wave2_audit_private.show_category_15_log SET rolled_back_at=now(),rollback_ref=p_ref WHERE show_id=l.show_id;
   n:=n+1;
  END LOOP;
