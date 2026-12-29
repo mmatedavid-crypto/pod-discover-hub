@@ -16,6 +16,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
+import { resolveEpisodeMetaDescription } from "../_shared/episode-meta-description.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
 import { selectEpisodeEditorialImage } from "../_shared/episode-editorial-image.ts";
 import { resolveVerifiedTextArticle } from "../_shared/verified-text-article.ts";
@@ -115,22 +116,6 @@ function firstSentence(value?: string | null): string {
   return sentence || truncate(text, 180);
 }
 
-function peopleAwareEpisodeDescription(baseDesc: string, people: unknown, max = 160): string {
-  const names = Array.isArray(people)
-    ? people
-        .filter((value): value is string => typeof value === "string" && value.trim().length >= 2)
-        .map((value) => value.trim())
-        .filter((value, index, all) => all.indexOf(value) === index)
-        .slice(0, 4)
-    : [];
-  const cleanBase = stripHtml(baseDesc);
-  if (!names.length || names.some((name) => cleanBase.toLocaleLowerCase("hu-HU").includes(name.toLocaleLowerCase("hu-HU")))) {
-    return truncate(cleanBase, max);
-  }
-  const peopleLabel = `Szereplők: ${names.join(", ")}.`;
-  const available = Math.max(40, max - peopleLabel.length - 1);
-  return `${truncate(cleanBase, available)} ${peopleLabel}`.slice(0, max).trim();
-}
 
 function seoTitle(value: string): string {
   const title = stripHtml(value || "Podiverzum");
@@ -1179,10 +1164,11 @@ async function buildEpisode(
   const intentNavigationHtml = intentNavigation.length ? `<nav aria-label="Kapcsolódó adások és források"><h2>Kapcsolódó adások és források</h2><ul>${intentNavigation.map(link=>`<li><a href="${esc(link.href)}">${esc(link.label)}</a></li>`).join("")}</ul></nav>` : "";
   const title = intentSeo?.title || safeSeoTitle || `${ep.display_title || ep.title} — ${pod.display_title || pod.title} | Podiverzum`;
   const aiSummaryText = stripHtml(ep.ai_summary || ep.summary);
-  const desc = intentSeo?.description || peopleAwareEpisodeDescription(
-    ep.seo_description || aiSummaryText || cleanText || rawDescText || ep.title,
-    ep.people,
-  );
+  const desc = resolveEpisodeMetaDescription({
+    intentDescription: intentSeo?.description,
+    storedDescription: ep.seo_description,
+    fallbackDescriptions: [aiSummaryText, cleanText, rawDescText, ep.title],
+  });
   const canonical = `${SITE}/podcast/${pod.slug}/${ep.slug}`;
   // longText remains for structured-data descriptions (short-ish, factual).
   const longText = aiSummaryText || cleanText || rawDescText;
