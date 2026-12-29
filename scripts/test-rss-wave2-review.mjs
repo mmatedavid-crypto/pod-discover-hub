@@ -546,3 +546,89 @@ test("exact tiny ingested manifest diagnostic returns safe aggregate reasons onl
  providerRows.pop();assert.deepEqual((await wave2ErrorDiagnostics(db,transport,org,j,true)).validation_analysis,{available:false,reason:'validation_manifest_missing_output'});
  job.status='submitted';assert.equal((await wave2ErrorDiagnostics(db,transport,org,j,true)).blocked,'validation_analysis_not_tiny_ingested_canary');
 });
+
+const RECOVERY_SQL=readFileSync(new URL('../supabase/migrations/20261229000700_rss_wave2_exact_canary_recovery_queue.sql',import.meta.url),'utf8');
+const {RECOVERY_JOB,RECOVERY_BATCH,RECOVERY_ORG,RECOVERY_DIAGNOSTIC,inspectRejectedRow,selectConflictFreeRecovery,recoveredCandidateSetSha,recoverySha256}=await import('../supabase/functions/_shared/rss-wave2-recovery.ts');
+const {wave2RecoverCanary}=await import('../supabase/functions/_shared/rss-wave2-worker.ts');
+function sampleCanaryResponses(snapshots){
+ const decision=corrections=>({decision:'review_needed',corrections});
+ return snapshots.map((s,i)=>{
+  const base={field:'seo_title',action:'replace',old_value:s.current.seo_title??'',replacement:'Ellenőrzött új cím',evidence_field:'title',evidence:s.source.title,evidence_2:'',evidence_3:'',reason:'Forrás.'};
+  const missingName={...base,field:'person',action:'add',old_value:'',replacement:'Nem szereplő név'};
+  const x=i<3?decision([base]):i===3?decision([base,{...base,field:'seo_description',old_value:s.current.seo_description??'',replacement:'Pontos rövid leírás.'},missingName,{...base,field:'topic',action:'add',old_value:'',replacement:'Kutatás'}]):decision([{...base,field:'ai_summary',old_value:s.current.ai_summary??'',replacement:'Új forrásalapú összefoglaló.'},missingName,{...base,field:'seo_description',old_value:s.current.seo_description??'',replacement:'Másik leírás.',evidence:'x'.repeat(301)}]);
+  return {x,body:{status:'completed',model:MODEL,usage:{input_tokens:i===4?1017:1000,output_tokens:740},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(x)}]}]}};
+ });
+}
+const recoveryManifestSql=`SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_object('target_id',target_id,'fingerprint',fingerprint,'status',status,'actual_usd',actual_usd,'result_sha256',CASE WHEN result IS NULL THEN NULL ELSE encode(sha256(convert_to(result::text,'UTF8')),'hex') END) ORDER BY target_id)::text,'UTF8')),'hex') AS sha FROM rss_wave2_items WHERE job_id=$1`;
+async function recoveryFixture(db){
+ await db.exec(stub);await db.exec(SQL+CONTRACT_SQL+CAP_SQL+QUARANTINE_SQL+EXTENSION_SQL);
+ const extra=['77777777-7777-7777-7777-777777777777','88888888-8888-8888-8888-888888888888'];
+ for(const [i,eid] of extra.entries())await db.exec(`INSERT INTO episodes SELECT '${eid}',podcast_id,'Forrás ${i}',description||' Egyedi forrás ${i}.',episode_url,ai_summary,ai_summary_source,seo_title,seo_description,people,companies,topics,published_at-interval '${i+4} days',false,audio_url,NULL,NULL,NULL,'{}' FROM episodes WHERE id='${id}'; INSERT INTO episode_clean_text SELECT id,description,encode(sha256(convert_to('deterministic_v4::'||description,'UTF8')),'hex'),'rss','valid','deterministic_v4','v1' FROM episodes WHERE id='${eid}';`);
+ const ids=[id,'55555555-5555-5555-5555-555555555555','66666666-6666-6666-6666-666666666666',...extra];
+ const snaps=await Promise.all(ids.map(async eid=>(await q(db,"SELECT rss_wave2_input_v1('episode',$1) AS s",[eid]))[0].s));const responses=sampleCanaryResponses(snaps);const lines=snaps.map(buildCurrentLine);
+ await q(db,"INSERT INTO rss_wave2_jobs(id,lane,status,organization_id,model,reserved_usd,actual_usd,batch_id,input_file) VALUES($1,'episode','ingested',$2,$3,0.10,0.023517,$4,'file-input')",[RECOVERY_JOB,RECOVERY_ORG,MODEL,RECOVERY_BATCH]);
+ await q(db,"INSERT INTO external_ai_budget_ledger(ref,grant_id,lane,reserved_usd,actual_usd,status) VALUES($1,'openai_promo_editorial_review_2026_12_27','legacy',0.023517,0.023517,'settled')",['rss_wave2:'+RECOVERY_JOB]);
+ for(const [i,s] of snaps.entries())await q(db,"INSERT INTO rss_wave2_items(job_id,lane,target_id,fingerprint,snapshot,request_line,custom_id,status,result,actual_usd) VALUES($1,'episode',$2,$3,$4,$5,$6,$7,$8,$9)",[RECOVERY_JOB,s.id,s.fingerprint,JSON.stringify(s),JSON.stringify(lines[i]),lines[i].custom_id,i<3?'proposed':'invalid',i<3?JSON.stringify(responses[i].x):null,billedUsage(responses[i].body)]);
+ const sha=(await q(db,recoveryManifestSql,[RECOVERY_JOB]))[0].sha;
+ const proof={enabled:true,scope:'dec28_wave2_canary_recovery_v1',job_id:RECOVERY_JOB,batch_id:RECOVERY_BATCH,organization_id:RECOVERY_ORG,diagnostic_ref:RECOVERY_DIAGNOSTIC,authorization_ref:'SYNTHETIC owner approval only',expected_invalid_rows:2,expected_corrections_examined:7,expected_individual_pass:4,manifest_sha256:sha};
+ await q(db,"UPDATE app_settings SET value=value||jsonb_build_object('verified_organization_id',$1::text) WHERE key='promo_editorial_review_controls'",[RECOVERY_ORG]);
+ await q(db,"UPDATE app_settings SET value=value||jsonb_build_object('organization_id',$1::text,'enabled',false) WHERE key='rss_wave2_review_controls'",[RECOVERY_ORG]);
+ const selected=selectConflictFreeRecovery(responses.slice(3).flatMap((x,i)=>inspectRejectedRow(snaps[i+3],x.body,String(i+1).repeat(64)).candidates));assert.equal(selected.candidates.length,4);
+ proof.candidate_set_sha256=await recoveredCandidateSetSha(selected.candidates);proof.provider_output_file_sha256=await recoverySha256("file-output");
+ return {snaps,responses,lines,proof,selected};
+}
+test('safe exact review-only salvage: existing individual validator, no raw output, dedupe and conflicts',async()=>{
+ const s={lane:'episode',id,fingerprint:'a'.repeat(64),source:{title:'Kiss Anna kutató',description:'Pontos forrás.'},current:{seo_title:null,seo_description:null,people:[],companies:[],topics:[]}};
+ const base={field:'seo_title',action:'replace',old_value:'',replacement:'Első cím',evidence_field:'title',evidence:'Kiss Anna kutató',evidence_2:'',evidence_3:'',reason:'Forrás.'};
+ const body={status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({decision:'review_needed',corrections:[base,{...base,replacement:'Másik cím'},{...base,field:'person',action:'add',replacement:'Nem szerepel'}]})}]}]};
+ const r=inspectRejectedRow(s,body,'a'.repeat(64));assert.equal(r.diagnosis.individual_structural_pass,2);assert.equal(r.candidates.length,2);assert.equal(selectConflictFreeRecovery(r.candidates).conflictHeld,2);
+ const duplicate=selectConflictFreeRecovery([r.candidates[0],{...r.candidates[0],candidate_index:3}]);assert.equal(duplicate.duplicates,1);assert.equal(duplicate.candidates.length,1);
+ assert.equal(inspectRejectedRow(s,{...body,status:'incomplete'},'a'.repeat(64)),null);
+});
+test('exact recovery SQL requires owner proof/current snapshot, independently checks structural evidence and queues append-only, idempotent',async()=>{
+ const db=new PGlite();const f=await recoveryFixture(db);await db.exec(RECOVERY_SQL);
+ const rows=f.selected.candidates;const queue=rs=>q(db,"SELECT rss_wave2_queue_recovered_canary_v1($1,$2,'file-output',$3) AS result",[RECOVERY_JOB,RECOVERY_ORG,JSON.stringify(rs)]);
+ const setProof=p=>q(db,"UPDATE app_settings SET value=jsonb_set(value,'{canary_recovery_proof}',$1::jsonb) WHERE key='rss_wave2_review_controls'",[JSON.stringify(p)]);
+ await assert.rejects(queue(rows),/recovery_requires_scoped_owner_approval_and_off/);
+ await setProof({...f.proof,authorization_ref:''});await assert.rejects(queue(rows),/recovery_requires_scoped_owner_approval_and_off/);
+ await setProof({...f.proof,manifest_sha256:'bad'});await assert.rejects(queue(rows),/recovery_manifest_or_current_source_mismatch/);await setProof(f.proof);
+ await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":true}' WHERE key='rss_wave2_review_controls'");await assert.rejects(queue(rows),/recovery_requires_scoped_owner_approval_and_off/);await db.exec("UPDATE app_settings SET value=value||'{\"enabled\":false}' WHERE key='rss_wave2_review_controls'");
+ await q(db,"UPDATE episodes SET seo_title='drift' WHERE id=$1",[rows[0].target_id]);await assert.rejects(queue(rows),/recovery_manifest_or_current_source_mismatch/);await q(db,"UPDATE episodes SET seo_title=NULL WHERE id=$1",[rows[0].target_id]);
+ await assert.rejects(queue([{...rows[0],correction:{...rows[0].correction,evidence:'bad exact quote'}}]),/recovery_exact_quote_required/);
+ await assert.rejects(queue([{...rows[0],correction:{...rows[0].correction,old_value:'bad old'}}]),/recovery_scalar_contract/);
+ await assert.rejects(queue([rows[0],rows[0]]),/recovery_duplicate_candidate/);
+ await assert.rejects(queue([rows[0],{...rows[0],candidate_index:3,correction:{...rows[0].correction,replacement:'Másik pontos cím'}}]),/recovery_conflicting_candidates/);
+ const history=await q(db,"SELECT * FROM rss_wave2_items ORDER BY target_id"),jobs=await q(db,"SELECT * FROM rss_wave2_jobs"),ledger=await q(db,"SELECT * FROM external_ai_budget_ledger"),episodes=await q(db,"SELECT * FROM episodes ORDER BY id");
+ await db.exec("ALTER ROLE service_role BYPASSRLS; GRANT SELECT ON app_settings,episodes,podcasts,episode_clean_text,legacy_editorial_review_items,promo_editorial_review_items,legacy_editorial_review_apply_log,ai_enrichment_jobs,episode_derivation_state TO service_role; GRANT SELECT,UPDATE ON external_ai_budget_ledger TO service_role; SET ROLE service_role");
+ assert.deepEqual((await queue(rows))[0].result,{queued:4,already_queued:false,independently_fact_validated:0,applied:0});assert.deepEqual((await queue(rows))[0].result,{queued:4,already_queued:true,independently_fact_validated:0,applied:0});await db.exec('RESET ROLE');
+ await assert.rejects(queue(rows.slice(0,3)),/recovery_preview_proof_changed/);await assert.rejects(queue(rows.map((r,i)=>i===0?{...r,response_sha256:'f'.repeat(64)}:r)),/recovery_preview_proof_changed/);
+ assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_items ORDER BY target_id"),history);assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_jobs"),jobs);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),ledger);assert.deepEqual(await q(db,"SELECT * FROM episodes ORDER BY id"),episodes);
+ assert.equal((await q(db,"SELECT count(*)::int AS n FROM rss_wave2_recovered_canary_corrections WHERE review_status='requires_independent_validation'"))[0].n,4);
+ assert.equal((await q(db,"SELECT has_function_privilege('anon','rss_wave2_queue_recovered_canary_v1(uuid,text,text,jsonb)','EXECUTE') AS ok"))[0].ok,false);assert.equal((await q(db,"SELECT has_table_privilege('service_role','rss_wave2_recovered_canary_corrections','UPDATE') AS ok"))[0].ok,false);await db.close();
+});
+test('actual recovery entry uses exact persisted job/manifest and GET only; preview aggregate and scoped queue mode',async()=>{
+ const dbFixture=new PGlite();const f=await recoveryFixture(dbFixture);const manifest=await q(dbFixture,"SELECT * FROM rss_wave2_items WHERE job_id=$1 ORDER BY target_id",[RECOVERY_JOB]);const job=(await q(dbFixture,"SELECT * FROM rss_wave2_jobs WHERE id=$1",[RECOVERY_JOB]))[0];await dbFixture.close();
+ const payload=f.lines.map((l,i)=>({custom_id:l.custom_id,response:{status_code:200,body:f.responses[i].body}}));
+ let cfg={enabled:false,organization_id:RECOVERY_ORG,canary_recovery_proof:f.proof};let calls=[],writes=[],drift=false;
+ const db={from(table){return {select(){return this},eq(){return this},maybeSingle:async()=>({data:table==='app_settings'?{value:cfg}:job}),limit:async()=>({data:manifest})}},rpc:async(n,a)=>{if(n==='rss_wave2_input_v1')return{data:drift?{}:f.snaps.find(s=>s.id===a.p_id)};if(n==='rss_wave2_queue_recovered_canary_v1'){writes.push(a);return{data:{queued:a.p_rows.length,already_queued:false}}}throw Error('forbidden RPC')}};
+ const batch={id:RECOVERY_BATCH,status:'completed',endpoint:'/v1/responses',input_file_id:job.input_file,metadata:{rss_wave2_job_id:RECOVERY_JOB,policy:'dec28_rss_review_only_v1'},request_counts:{total:5,completed:5,failed:0},output_file_id:'file-output'};
+ const tr=async(path,init)=>{calls.push({path,method:init.method});return path.startsWith('/batches/')?{ok:true,data:batch}:{ok:true,res:new Response(payload.map(x=>JSON.stringify(x)).join('\n'))}};
+ const p=await wave2RecoverCanary(db,tr,RECOVERY_ORG,RECOVERY_JOB,'preview');assert.equal(p.review_candidates,4);assert.equal(p.queued,0);assert.equal(p.independently_fact_validated,0);assert.equal(writes.length,0);assert(calls.every(c=>c.method==='GET'));
+ assert(!JSON.stringify(p).includes('Kiss Anna')&&!JSON.stringify(p).includes('file-output')&&!JSON.stringify(p).includes(f.lines[0].custom_id));
+ cfg={...cfg,canary_recovery_proof:{...cfg.canary_recovery_proof,candidate_set_sha256:p.candidate_set_sha256,provider_output_file_sha256:p.provider_output_file_sha256}};
+ cfg={...cfg,enabled:true};assert.equal((await wave2RecoverCanary(db,tr,RECOVERY_ORG,RECOVERY_JOB,'queue_review_only')).blocked,'recovery_requires_scoped_owner_approval_and_off');cfg={...cfg,enabled:false};
+ const saved=await wave2RecoverCanary(db,tr,RECOVERY_ORG,RECOVERY_JOB,'queue_review_only');assert.equal(saved.queued,4);assert.equal(writes.length,1);assert.equal(writes[0].p_rows.length,4);assert.equal(saved.applied,0);
+ drift=true;assert.equal((await wave2RecoverCanary(db,tr,RECOVERY_ORG,RECOVERY_JOB,'preview')).blocked,'recovery_current_source_changed');drift=false;
+ payload.pop();assert.equal((await wave2RecoverCanary(db,tr,RECOVERY_ORG,RECOVERY_JOB,'preview')).blocked,'recovery_diagnostic_mismatch');assert.equal(writes.length,1);
+});
+test('managed recovery rehearsal rolls back all synthetic review-only records and original state',async()=>{
+ const db=new PGlite();await recoveryFixture(db);const items=await q(db,"SELECT * FROM rss_wave2_items ORDER BY target_id"),jobs=await q(db,"SELECT * FROM rss_wave2_jobs"),ledger=await q(db,"SELECT * FROM external_ai_budget_ledger"),settings=await q(db,"SELECT * FROM app_settings"),episodes=await q(db,"SELECT * FROM episodes ORDER BY id");
+ const rehearsal=readFileSync(new URL('../supabase/ops/rss_wave2_canary_recovery_rollback_rehearsal.sql',import.meta.url),'utf8');await db.exec('BEGIN');await assert.rejects(db.exec(RECOVERY_SQL+'\n'+rehearsal),/RECOVERY_QUEUE_REHEARSAL_PASSED_ROLLBACK_REQUIRED/);await db.exec('ROLLBACK');
+ assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_items ORDER BY target_id"),items);assert.deepEqual(await q(db,"SELECT * FROM rss_wave2_jobs"),jobs);assert.deepEqual(await q(db,"SELECT * FROM external_ai_budget_ledger"),ledger);assert.deepEqual(await q(db,"SELECT * FROM app_settings"),settings);assert.deepEqual(await q(db,"SELECT * FROM episodes ORDER BY id"),episodes);assert.equal((await q(db,"SELECT to_regclass('rss_wave2_recovered_canary_corrections') AS rel"))[0].rel,null);await db.close();
+});
+test('private recovered screen adapter feeds exact grouped row to future existing screen, not stored status/public apply',async()=>{
+ const {prepareRecoveredScreenInput}=await import('../supabase/functions/_shared/rss-wave2-recovery.ts');const db=new PGlite();const f=await recoveryFixture(db);await db.close();
+ const s=f.snaps[3];const rows=f.selected.candidates.filter(r=>r.target_id===s.id).map((r,i)=>({...r,job_id:RECOVERY_JOB,review_status:'requires_independent_validation',correction_key:String(i+1).repeat(64)}));
+ const screen=prepareRecoveredScreenInput(s,s,rows);assert.equal(screen.provenance,'recovered_canary_review_only');assert.equal(screen.status,'proposed');assert.equal(screen.protection,null);assert.equal(screen.applied,0);assert.equal(screen.independently_fact_validated,0);assert.equal(screen.result.corrections.length,rows.length);assert(validProposal(s,screen.result));
+ assert.equal(prepareRecoveredScreenInput(s,{...s,current:{...s.current,seo_title:'changed'}},rows),null);assert.equal(prepareRecoveredScreenInput(s,s,[...rows,rows[0]]),null);assert.equal(prepareRecoveredScreenInput(s,s,rows.map(r=>({...r,review_status:'approved'}))),null);
+});

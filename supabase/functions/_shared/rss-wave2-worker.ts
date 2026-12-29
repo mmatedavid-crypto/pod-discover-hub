@@ -1,4 +1,5 @@
 import { buildLine,parseOutput,billedUsage,diagnoseValidationOutput,MODEL,VERSION,MAX_JOB_ITEMS,type Snapshot } from "./rss-wave2-review.ts";
+import { RECOVERY_JOB,RECOVERY_BATCH,RECOVERY_ORG,RECOVERY_DIAGNOSTIC,inspectRejectedRow,selectConflictFreeRecovery,recoveredCandidateSetSha,recoverySha256,type RecoveryCandidate } from "./rss-wave2-recovery.ts";
 type Transport=(path:string,init?:RequestInit)=>Promise<any>;
 const check=(x:any)=>{if(x.error)throw Error(x.error.message);return x.data;};
 const rpc=async(db:any,n:string,a:any)=>check(await db.rpc(n,a));
@@ -201,4 +202,65 @@ export async function wave2ErrorDiagnostics(db:any,api:Transport,org:string,id:u
   individual_rejection_buckets:aggregate(individualCounts),corrections_truncated_rows:truncatedRows,independently_fact_validated:0}):undefined;
  return {job:id,status,request_counts,batch_errors:counts(),terminal:true,manifest_count:expected.size,observed_lines:seen.size,completed_lines:completed,missing_lines:expected.size-seen.size,
   error_buckets:[...buckets.values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),...(analysisRows?{validation_analysis}:{})};
+}
+
+// Exact historical canary, GET-only retrieval. Preview returns aggregate-only;
+// separately authorized queue mode can write only the restricted review queue.
+// Original items, billing, validator and public catalogue are never mutated.
+export async function wave2RecoverCanary(db:any,api:Transport,org:string,id:unknown,mode:unknown){
+ if(id!==RECOVERY_JOB||org!==RECOVERY_ORG||!["preview","queue_review_only"].includes(mode as string))return {blocked:"recovery_scope_mismatch"};
+ try{
+  let approval:any=null;
+  if(mode==="queue_review_only"){
+   const ctl=check(await db.from("app_settings").select("value").eq("key","rss_wave2_review_controls").maybeSingle())?.value;
+   const proof=ctl?.canary_recovery_proof;approval=proof;
+   if(ctl?.enabled!==false||ctl?.organization_id!==org||proof?.enabled!==true||proof?.scope!=="dec28_wave2_canary_recovery_v1"||proof?.job_id!==id||proof?.batch_id!==RECOVERY_BATCH||proof?.organization_id!==org||proof?.diagnostic_ref!==RECOVERY_DIAGNOSTIC||typeof proof?.authorization_ref!=="string"||!proof.authorization_ref.trim())return {blocked:"recovery_requires_scoped_owner_approval_and_off"};
+  }
+  const j=check(await db.from(jobs).select("id,status,organization_id,input_file,batch_id,actual_usd,reserved_usd,model").eq("id",id).maybeSingle());
+  if(!j||j.status!=="ingested"||j.organization_id!==org||j.batch_id!==RECOVERY_BATCH||j.model!==MODEL||Number(j.actual_usd)!==0.023517||Number(j.reserved_usd)<0.023517||typeof j.input_file!=="string"||!/^file-[A-Za-z0-9_-]+$/.test(j.input_file))return {blocked:"recovery_job_mismatch"};
+  const manifest=check(await db.from(items).select("custom_id,target_id,lane,fingerprint,snapshot,request_line,status,result,actual_usd").eq("job_id",id).limit(6));
+  if(!Array.isArray(manifest)||manifest.length!==5)return {blocked:"recovery_manifest_mismatch"};
+  const expected=new Set<string>(manifest.map(i=>i.custom_id));
+  if(expected.size!==5||manifest.some(i=>i.lane!=="episode"||!exactDiagnosticManifestRow(i,expected)||i.actual_usd==null||!Number.isFinite(Number(i.actual_usd))||Number(i.actual_usd)<0)||manifest.filter(i=>i.status==="proposed").length!==3||manifest.filter(i=>i.status==="invalid"&&i.result==null).length!==2)return {blocked:"recovery_manifest_mismatch"};
+  // Current exact RSS snapshot must still match for every item. The SQL queue
+  // RPC independently repeats this check inside the write transaction.
+  for(const row of manifest){const live=await rpc(db,"rss_wave2_input_v1",{p_lane:row.lane,p_id:row.target_id});if(canonicalJSON(live)!==canonicalJSON(row.snapshot))return {blocked:"recovery_current_source_changed"};}
+  const batch=await api("/batches/"+encodeURIComponent(RECOVERY_BATCH),{method:"GET"});
+  if(!batch.ok||!validBatch(batch.data,j)||batch.data.id!==RECOVERY_BATCH||batch.data.status!=="completed"||batch.data.request_counts?.total!==5||batch.data.request_counts?.completed!==5||batch.data.request_counts?.failed!==0||batch.data.errors?.data?.length)return {blocked:"recovery_provider_batch_not_exact"};
+  const output=batch.data.output_file_id;
+  if(typeof output!=="string"||!/^file-[A-Za-z0-9_-]+$/.test(output)||batch.data.error_file_id===output)return {blocked:"recovery_file_identity"};
+  const files=[batch.data.error_file_id,output].filter(x=>x!=null);
+  if(files.some(x=>typeof x!=="string"||!/^file-[A-Za-z0-9_-]+$/.test(x)))return {blocked:"recovery_file_identity"};
+  const byId=new Map(manifest.map(i=>[i.custom_id,i]));const seen=new Set<string>();const candidates:RecoveryCandidate[]=[];
+  let accepted=0,invalid=0,examined=0,pass=0,rejected=0,shapeHeld=0,bytes=0;
+  const reasonCounts=new Map<string,number>();
+  for(const file of files){
+   const f=await api("/files/"+encodeURIComponent(file)+"/content",{method:"GET"});if(!f.ok||!f.res)return {blocked:"recovery_retained_file_unavailable"};
+   const raw=await f.res.text();bytes+=new TextEncoder().encode(raw).length;if(bytes>1024*1024)return {blocked:"recovery_file_bound"};
+   for(const line of raw.split("\n").filter((x:string)=>x.trim())){
+    let x:any;try{x=JSON.parse(line);}catch{return {blocked:"recovery_malformed_output"};}
+    if(file!==output||typeof x?.custom_id!=="string"||!byId.has(x.custom_id)||seen.has(x.custom_id))return {blocked:"recovery_duplicate_unknown_or_error_line"};
+    seen.add(x.custom_id);const row=byId.get(x.custom_id),body=x.response?.body;
+    if(x.error||body?.error||x.response?.status_code!==200||body?.status!=="completed"||typeof body.model!=="string"||(body.model!==MODEL&&!body.model.startsWith(MODEL+"-"))||billedUsage(body)===null||billedUsage(body)!==Number(row.actual_usd))return {blocked:"recovery_provider_response_or_usage_mismatch"};
+    if(row.status==="proposed"){
+     const parsed=parseOutput(row.snapshot,body);if(parsed===null||canonicalJSON(parsed)!==canonicalJSON(row.result))return {blocked:"recovery_retained_proposal_mismatch"};accepted++;continue;
+    }
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(line))),v=>v.toString(16).padStart(2,"0")).join("");
+    const r=inspectRejectedRow(row.snapshot,body,digest);if(!r)return {blocked:"recovery_original_rejection_drift"};
+    invalid++;examined+=r.diagnosis.corrections_examined;pass+=r.diagnosis.individual_structural_pass;rejected+=r.diagnosis.individual_structural_reject;shapeHeld+=r.shapeHeld;candidates.push(...r.candidates);
+    for(const k of r.diagnosis.individual_reasons)reasonCounts.set(k,(reasonCounts.get(k)??0)+1);
+   }
+  }
+  // Bind to exact independently observed 5/3/2/7/4/3 diagnostic. If retained
+  // files/parser behavior differ, no salvage. No recovery of rejected fragments.
+  if(seen.size!==5||accepted!==3||invalid!==2||examined!==7||pass!==4||rejected!==3||reasonCounts.size!==2||reasonCounts.get("entity_new_name_not_in_quote")!==2||reasonCounts.get("evidence_length")!==1)return {blocked:"recovery_diagnostic_mismatch"};
+  const selected=selectConflictFreeRecovery(candidates);
+  const candidate_set_sha256=await recoveredCandidateSetSha(selected.candidates),provider_output_file_sha256=await recoverySha256(output);
+  const summary={provider_completed:5,original_accepted:3,original_invalid:2,examined:7,individual_structural_pass:4,individual_structural_reject:3,shape_held:shapeHeld,duplicates_held:selected.duplicates,conflicts_held:selected.conflictHeld,review_candidates:selected.candidates.length,candidate_set_sha256,provider_output_file_sha256,independently_fact_validated:0,applied:0};
+  if(mode==="preview"||!selected.candidates.length)return {...summary,queued:0,mode};
+  if(approval?.candidate_set_sha256!==candidate_set_sha256||approval?.provider_output_file_sha256!==provider_output_file_sha256)return {blocked:"recovery_preview_proof_changed"};
+  const qresult=await rpc(db,"rss_wave2_queue_recovered_canary_v1",{p_job:id,p_org:org,p_output_file:output,p_rows:selected.candidates});
+  if(!qresult||typeof qresult.queued!=="number"||typeof qresult.already_queued!=="boolean"||qresult.queued!==selected.candidates.length)return {blocked:"recovery_queue_cas_failed"};
+  return {...summary,queued:qresult.queued,already_queued:qresult.already_queued,mode};
+ }catch{return {blocked:"recovery_validation_or_read_failed"};}
 }

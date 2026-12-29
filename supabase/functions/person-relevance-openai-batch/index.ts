@@ -9,7 +9,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
-import { wave2Submit, wave2Poll, wave2Status, wave2Preflight, wave2ErrorDiagnostics } from "../_shared/rss-wave2-worker.ts";
+import { wave2Submit, wave2Poll, wave2Status, wave2Preflight, wave2ErrorDiagnostics, wave2RecoverCanary } from "../_shared/rss-wave2-worker.ts";
 import { promoEditorialTick, promoEditorialDrain, promoEditorialStatus } from "../_shared/promo-editorial-review-worker.ts";
 import { promoScopedOrganization, explicitOrganizationHeaders } from "../_shared/promo-organization-routing.ts";
 import { legacyEditorialTick, legacyEditorialStatus, legacyEditorialProviderPreflight } from "../_shared/legacy-editorial-review-worker.ts";
@@ -528,10 +528,10 @@ async function tickAction(db: any) {
   return { ok: true, polled, benchmark, episode_pilot: episodePilot, stale_aborted: staleAborted, submits, committed_usd: committed, lane_usd: lane };
 }
 
-// Exactly five Wave2 actions are shared between the existing admin route and
+// Exactly six Wave2 actions are shared between the existing admin route and
 // the explicitly authenticated scheduler lane. No generic admin privilege.
 const RSS_WAVE2_SCHEDULER_ACTIONS = new Set([
-  "rss_wave2_status", "rss_wave2_provider_preflight", "rss_wave2_submit", "rss_wave2_poll", "rss_wave2_error_diagnostics",
+  "rss_wave2_status", "rss_wave2_provider_preflight", "rss_wave2_submit", "rss_wave2_poll", "rss_wave2_error_diagnostics", "rss_wave2_recover_canary",
 ]);
 async function handleWave2Action(db: any, body: any): Promise<Response> {
   if (!RSS_WAVE2_SCHEDULER_ACTIONS.has(body?.action)) return json({ok:false,error:"wave2_action_not_allowed"},403);
@@ -544,6 +544,7 @@ async function handleWave2Action(db: any, body: any): Promise<Response> {
   const api=(path: string, init: RequestInit = {})=>openai(path,{...init,headers:explicitOrganizationHeaders(init.headers,org)});
   if(body.action==="rss_wave2_provider_preflight") return json(await wave2Preflight(api,org));
   if(body.action==="rss_wave2_error_diagnostics") return json(await wave2ErrorDiagnostics(db,api,org,body.job_id,body.validation_reasons===true));
+  if(body.action==="rss_wave2_recover_canary") return json(await wave2RecoverCanary(db,api,org,body.job_id,body.mode));
   if(body.action==="rss_wave2_submit") return json(await wave2Submit(db,api,org,body.lane,body.ids));
   return json(await wave2Poll(db,api,org,body.job_id));
 }
@@ -573,6 +574,7 @@ Deno.serve(async (req) => {
       case "rss_wave2_submit":
       case "rss_wave2_poll":
       case "rss_wave2_error_diagnostics":
+      case "rss_wave2_recover_canary":
         return await handleWave2Action(db,body);
       case "promo_editorial_review_status": return json(await promoEditorialStatus(db));
       case "promo_editorial_provider_preflight": return json(await promoOrganizationPreflight(body.expected_organization_id));
