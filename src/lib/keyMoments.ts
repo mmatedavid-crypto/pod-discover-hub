@@ -2,6 +2,8 @@
 // Looks for patterns like "(00:00) Intro", "00:00 Intro", "[1:23:45] Topic".
 // Returns up to N moments.
 
+import { parseFilmbaratokLabelFirst } from "../../supabase/functions/_shared/filmbaratok-rss-chapters";
+
 export type KeyMoment = { timeSec: number; label: string; raw: string };
 
 const LINE_RE = /(?:^|\n)\s*[\(\[]?(\d{1,2}:\d{2}(?::\d{2})?)[\)\]]?\s*[-–—:]?\s*([^\n]{2,120})/g;
@@ -24,6 +26,10 @@ function fmt(sec: number): string {
 
 export function extractKeyMoments(description?: string | null, max = 8): KeyMoment[] {
   if (!description) return [];
+  const labelFirst = parseFilmbaratokLabelFirst(description);
+  if (labelFirst !== null) {
+    return labelFirst.slice(0, max).map(({ sec, label }) => ({ timeSec: sec, label: label.slice(0, 110), raw: fmt(sec) }));
+  }
   const text = description.replace(/<[^>]+>/g, "\n");
   const out: KeyMoment[] = [];
   const seen = new Set<number>();
