@@ -22509,9 +22509,32 @@ export type Database = {
         Args: { p_approval_ref: string; p_episode: string }
         Returns: string
       }
+      wave2_apply_title_bulk_v1: {
+        Args: { p_approval_ref: string; p_dry_run?: boolean }
+        Returns: Json
+      }
       wave2_rollback_exact_two_canary_v1: {
         Args: { p_episode: string; p_rollback_ref: string }
         Returns: string
+      }
+      wave2_rollback_title_bulk_v1: {
+        Args: { p_rollback_ref: string }
+        Returns: Json
+      }
+      wave2_title_bulk_digest_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      wave2_title_bulk_manifest_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          clean_hash: string
+          fingerprint: string
+          id: string
+          old_fields_sha: string
+          podcast_id: string
+          result_sha: string
+        }[]
       }
       wiki_safe_match_candidates_v1: {
         Args: { _kind: string; _limit: number; _policy: string }
