@@ -5,6 +5,7 @@ import { denyUntrustedCaller } from "../_shared/internal-auth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { checkBackgroundJobsAllowed } from "../_shared/incident-guard.ts";
 import { titleSim as sim } from "../_shared/title-similarity.ts";
+import { canAutoRecoverFeed, hasPodcastMediaEvidence } from "../_shared/rss-recovery-media-evidence.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -64,14 +65,14 @@ async function piSearch(title: string) {
 async function verifyFeed(url: string, expectedTitle: string) {
   try {
     const r = await fetch(url, { headers: { "User-Agent": "Podiverzum/1.0" } });
-    if (!r.ok) return { ok: false, sim: 0 };
-    const xml = (await r.text()).slice(0, 50_000);
+    if (!r.ok) return { ok: false, sim: 0, mediaEvidence: false };
+    const xml = (await r.text()).slice(0, 250_000);
     const m = xml.match(/<title[^>]*>\s*(?:<!\[CDATA\[)?([^<\]]+)/i);
     const feedTitle = m ? m[1].trim() : "";
-    const hasItems = /<item[\s>]/i.test(xml);
+    const hasItems = /<(item|entry)\b[^>]*>[^]*?<\/\1\s*>/i.test(xml);
     const titleSim = sim(feedTitle, expectedTitle);
-    return { ok: hasItems, sim: titleSim, feedTitle };
-  } catch { return { ok: false, sim: 0 }; }
+    return { ok: hasItems, sim: titleSim, feedTitle, mediaEvidence: hasPodcastMediaEvidence(xml) };
+  } catch { return { ok: false, sim: 0, mediaEvidence: false }; }
 }
 
 Deno.serve(async (req) => {
@@ -115,19 +116,24 @@ Deno.serve(async (req) => {
       if (Date.now() - startedAt > TIME_BUDGET_MS) break;
       try {
         const feeds = await piSearch(p.title);
-        let best: { url: string; conf: number; feedTitle?: string } | null = null;
+        type RecoveryCandidate = { url: string; conf: number; feedTitle?: string; mediaEvidence: boolean };
+        let best: RecoveryCandidate | null = null;
+        let bestVerified: RecoveryCandidate | null = null;
         for (const f of feeds.slice(0, 5)) {
           if (!f.url || f.url === p.rss_url) continue;
           const v = await verifyFeed(f.url, p.title);
           const piSim = sim(f.title || "", p.title);
           const conf = 0.6 * v.sim + 0.3 * piSim + 0.1 * (v.ok ? 1 : 0);
-          if (!best || conf > best.conf) best = { url: f.url, conf, feedTitle: v.feedTitle };
+          if (!v.ok) continue;
+          const candidate = { url: f.url, conf, feedTitle: v.feedTitle, mediaEvidence: v.mediaEvidence };
+          if (!best || conf > best.conf) best = candidate;
+          if (v.mediaEvidence && (!bestVerified || conf > bestVerified.conf)) bestVerified = candidate;
         }
 
         // Website fallback: if PI didn't yield a strong match, scrape the website
         // for <link rel="alternate" type="application/rss+xml"> + try common paths.
         // Critical for HU CMS feeds (Telex, 444, HVG, Index, Mandiner) that aren't well-indexed in PI.
-        if ((!best || best.conf < 0.85) && p.website_url) {
+        if ((!bestVerified || bestVerified.conf < 0.85) && p.website_url) {
           const candUrls = await discoverFeedFromWebsite(p.website_url);
           for (const u of candUrls) {
             if (!u || u === p.rss_url) continue;
@@ -138,20 +144,29 @@ Deno.serve(async (req) => {
               try { return new URL(u).hostname === new URL(p.website_url).hostname; } catch { return false; }
             })();
             const conf = 0.7 * v.sim + 0.2 * (v.ok ? 1 : 0) + (sameDomain ? 0.1 : 0);
-            if (!best || conf > best.conf) best = { url: u, conf, feedTitle: v.feedTitle };
+            const candidate = { url: u, conf, feedTitle: v.feedTitle, mediaEvidence: v.mediaEvidence };
+            if (!best || conf > best.conf) best = candidate;
+            if (v.mediaEvidence && (!bestVerified || conf > bestVerified.conf)) bestVerified = candidate;
           }
         }
 
         const oldUrl = p.rss_url;
         const comp = (p.shadow_rank_components as any) || {};
-        if (best && best.conf >= 0.85) {
+        if (bestVerified && canAutoRecoverFeed(bestVerified.conf, bestVerified.mediaEvidence)) {
+          best = bestVerified;
           comp.health_state = "recovered_rss_url";
           comp.rss_rediscovery = { old_url: oldUrl, confidence: best.conf, at: new Date().toISOString() };
-          await supabase.from("podcasts").update({
+          const update = supabase.from("podcasts").update({
             rss_url: best.url, rss_status: "not_checked",
             consecutive_failure_count: 0, last_fetch_error: null,
             shadow_rank_components: comp,
           }).eq("id", p.id);
+          const { data: updated, error: recoverError } = await (oldUrl == null ? update.is("rss_url", null) : update.eq("rss_url", oldUrl)).select("id");
+          if (recoverError || updated?.length !== 1) {
+            errors++;
+            results.push({ id: p.id, title: p.title, action: "recovery_conflict", error: recoverError?.message || "rss_changed" });
+            continue;
+          }
           await supabase.from("rss_url_history").insert({
             podcast_id: p.id, old_url: oldUrl, new_url: best.url,
             reason: `self_healing confidence=${best.conf.toFixed(2)}`,
@@ -160,7 +175,7 @@ Deno.serve(async (req) => {
           results.push({ id: p.id, title: p.title, action: "recovered", confidence: best.conf, new_url: best.url });
         } else if (best && best.conf >= 0.6) {
           comp.health_state = "needs_manual_rss_review";
-          comp.rss_rediscovery_candidate = { url: best.url, confidence: best.conf, at: new Date().toISOString() };
+          comp.rss_rediscovery_candidate = { url: best.url, confidence: best.conf, media_evidence: best.mediaEvidence, at: new Date().toISOString() };
           await supabase.from("podcasts").update({ shadow_rank_components: comp }).eq("id", p.id);
           manualReview++;
           results.push({ id: p.id, title: p.title, action: "manual_review", confidence: best.conf, candidate: best.url });
