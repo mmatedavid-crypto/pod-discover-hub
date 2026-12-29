@@ -40,5 +40,5 @@ END $$;
 CREATE TRIGGER reject_gondola_article_episode_v1 BEFORE INSERT OR UPDATE OF podcast_id,guid ON public.episodes
 FOR EACH ROW EXECUTE FUNCTION public.reject_gondola_article_episode_v1();
 
-REVOKE ALL ON FUNCTION public.reject_gondola_news_feed_v1() FROM PUBLIC,anon,authenticated,readonly_codex,sandbox_exec;
-REVOKE ALL ON FUNCTION public.reject_gondola_article_episode_v1() FROM PUBLIC,anon,authenticated,readonly_codex,sandbox_exec;
+REVOKE ALL ON FUNCTION public.reject_gondola_news_feed_v1() FROM PUBLIC,anon,authenticated,readonly_codex;
+REVOKE ALL ON FUNCTION public.reject_gondola_article_episode_v1() FROM PUBLIC,anon,authenticated,readonly_codex;
