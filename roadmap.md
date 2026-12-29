@@ -309,3 +309,11 @@
 ## Durable Hungarian-language catalogue guard (PR69, 2026-12-28)
 - [x] 0244_durable_show_language_ingest applied byte-identical to 20261227233000 (SHA-256 1eeb7c23…e375) from main ee0842e0. Real-database rollback rehearsal: 0 failed / 61 passed. No data changed or deleted; 20261227215000 and the old purge scripts not applied.
 - [ ] Root: the three new read policies call auth.uid() unwrapped (performance advisor warning, measured impact small); automation can re-accept a manually rejected show when its stored evidence carries content proof; the two accepted shows without a feed language look foreign by name (the-real-deal-a-real-madrid-podcast, c-r-e-a-m-the-tdc-podcast).
+
+## PR90 reviewed-text bounded batches (2026-12-29) — rollback-only rehearsal in progress
+- [ ] Rollback-only rehearsal of draft PR90 (head 408f6bf0, file blob 1724301b) against the staged private manifest: first 25 dry run, sample 5 forward apply + exact inverse, then deliberate rollback. No merge, install, deploy or data change.
+- [ ] Root: merge and install default-off after a clean pass, then apply 142+26 in bounded groups.
+
+## R33 Gondola text-article clean-up (2026-12-29) — PAUSED by owner after 550 removed
+- [x] 550 of 662 text-only articles removed in 11 verified groups; 3 real audio episodes untouched.
+- [ ] Remaining 112 set aside by owner: 107 prepared in three groups with private recovery bundles, 5 held because of 7 `person_pair_dispositions` rows outside the documented 23-table scope.
