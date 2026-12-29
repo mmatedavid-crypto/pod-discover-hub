@@ -12,7 +12,7 @@ CREATE TABLE episodes(id uuid primary key,podcast_id uuid,guid text,audio_url te
 INSERT INTO podcasts VALUES('${id}','https://gondola.hu/gondola.rss','Gondola',NULL),('${other}','https://example.test/feed','Other',NULL);
 INSERT INTO episodes VALUES(gen_random_uuid(),'${id}','https://gondola.hu/hirek/322567',NULL,NULL,NULL,NULL,NULL,'Existing article'),(gen_random_uuid(),'${id}','Buzzsprout-17950137','https://www.buzzsprout.com/2542927/episodes/17950137.mp3',NULL,NULL,NULL,NULL,'Genuine');`);
 const before=(await db.query("SELECT md5(string_agg(to_jsonb(p)::text,',' ORDER BY id)) h FROM podcasts p")).rows[0].h;
-await db.exec(readFileSync(new URL("../supabase/migrations/20261228043000_gondola_news_source_fence.sql",import.meta.url),"utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261229145500_r32_prospective_news_media_fences.sql",import.meta.url),"utf8").split("-- R32 INFOSTART EXACT SOURCE BODY\n")[0]);
 assert.equal((await db.query("SELECT md5(string_agg(to_jsonb(p)::text,',' ORDER BY id)) h FROM podcasts p")).rows[0].h,before);
 await assert.rejects(db.exec("INSERT INTO podcasts VALUES(gen_random_uuid(),'https://gondola.hu/gondola.rss','new duplicate',NULL)"),/reviewed_non_podcast_news_feed/);
 await assert.rejects(db.exec(`UPDATE podcasts SET rss_url='http://gondola.hu/gondola.rss/' WHERE id='${other}'`),/reviewed_non_podcast_news_feed/);
