@@ -10,6 +10,7 @@ import { checkProcessingPriority } from "../_shared/processing-priority.ts";
 import { inputGuard, type Source } from "../_shared/person-relevance-batch.ts";
 import { episodePilotTick, episodePilotStatus } from "../_shared/episode-enrichment-worker.ts";
 import { wave2Submit, wave2Poll, wave2Status, wave2Preflight, wave2ErrorDiagnostics } from "../_shared/rss-wave2-worker.ts";
+import { wave2ArchiveTick } from "../_shared/rss-wave2-provider-archive.ts";
 import { promoEditorialTick, promoEditorialDrain, promoEditorialStatus } from "../_shared/promo-editorial-review-worker.ts";
 import { promoScopedOrganization, explicitOrganizationHeaders } from "../_shared/promo-organization-routing.ts";
 import { legacyEditorialTick, legacyEditorialStatus, legacyEditorialProviderPreflight } from "../_shared/legacy-editorial-review-worker.ts";
@@ -528,10 +529,10 @@ async function tickAction(db: any) {
   return { ok: true, polled, benchmark, episode_pilot: episodePilot, stale_aborted: staleAborted, submits, committed_usd: committed, lane_usd: lane };
 }
 
-// Exactly five Wave2 actions are shared between the existing admin route and
+// Explicit Wave2 actions are shared between the existing admin route and
 // the explicitly authenticated scheduler lane. No generic admin privilege.
 const RSS_WAVE2_SCHEDULER_ACTIONS = new Set([
-  "rss_wave2_status", "rss_wave2_provider_preflight", "rss_wave2_submit", "rss_wave2_poll", "rss_wave2_error_diagnostics",
+  "rss_wave2_status", "rss_wave2_provider_preflight", "rss_wave2_submit", "rss_wave2_poll", "rss_wave2_error_diagnostics", "rss_wave2_archive_tick", "rss_wave2_archive_status",
 ]);
 async function handleWave2Action(db: any, body: any): Promise<Response> {
   if (!RSS_WAVE2_SCHEDULER_ACTIONS.has(body?.action)) return json({ok:false,error:"wave2_action_not_allowed"},403);
@@ -542,6 +543,8 @@ async function handleWave2Action(db: any, body: any): Promise<Response> {
   // Pin transport to this exact verified organization snapshot. No second
   // controls read can silently change the target organization.
   const api=(path: string, init: RequestInit = {})=>openai(path,{...init,headers:explicitOrganizationHeaders(init.headers,org)});
+  if(body.action==="rss_wave2_archive_status") return json(await rpc(db,"rss_wave2_archive_status_v1",{p_org:org}));
+  if(body.action==="rss_wave2_archive_tick") return json(await wave2ArchiveTick(db,api,org));
   if(body.action==="rss_wave2_provider_preflight") return json(await wave2Preflight(api,org));
   if(body.action==="rss_wave2_error_diagnostics") return json(await wave2ErrorDiagnostics(db,api,org,body.job_id,body.validation_reasons===true));
   if(body.action==="rss_wave2_submit") return json(await wave2Submit(db,api,org,body.lane,body.ids));
@@ -573,6 +576,8 @@ Deno.serve(async (req) => {
       case "rss_wave2_submit":
       case "rss_wave2_poll":
       case "rss_wave2_error_diagnostics":
+      case "rss_wave2_archive_tick":
+      case "rss_wave2_archive_status":
         return await handleWave2Action(db,body);
       case "promo_editorial_review_status": return json(await promoEditorialStatus(db));
       case "promo_editorial_provider_preflight": return json(await promoOrganizationPreflight(body.expected_organization_id));
