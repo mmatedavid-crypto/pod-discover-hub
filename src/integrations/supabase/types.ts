@@ -21387,6 +21387,25 @@ export type Database = {
         Returns: string
       }
       rss_wave2_allowed_v1: { Args: { p_org: string }; Returns: boolean }
+      rss_wave2_archive_current_v1: {
+        Args: { p_job: string; p_org: string }
+        Returns: {
+          current_exact: boolean
+          target_id: string
+        }[]
+      }
+      rss_wave2_archive_note_v1: {
+        Args: { p_job: string; p_org: string; p_receipt: Json; p_state: string }
+        Returns: boolean
+      }
+      rss_wave2_archive_pending_v1: {
+        Args: { p_limit: number; p_org: string }
+        Returns: {
+          job_id: string
+        }[]
+      }
+      rss_wave2_archive_scope_v1: { Args: { p_org: string }; Returns: boolean }
+      rss_wave2_archive_status_v1: { Args: { p_org: string }; Returns: Json }
       rss_wave2_canary_gate_v2: {
         Args: { p_first: string; p_org: string }
         Returns: boolean
