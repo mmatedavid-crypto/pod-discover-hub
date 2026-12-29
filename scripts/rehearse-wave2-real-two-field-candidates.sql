@@ -51,7 +51,23 @@ BEGIN
    OR c->>'replacement' IS NULL OR c->>'replacement'=expected->>m.field
    OR position(c->>'evidence' IN (i.snapshot->'source'->>(c->>'evidence_field'))) = 0
   THEN RAISE EXCEPTION 'field_or_evidence_changed:%',m.id; END IF;
-  next_fields:=jsonb_set(expected,ARRAY[m.field],to_jsonb(c->>'replacement'),false);
+  -- Independently reviewed adjustment: the original APUTEST proposal failed
+  -- the unchanged production language guard because of English proper names.
+  -- The 130-character replacement retains the publisher's chapter topics.
+  IF m.id='3705768d-22dc-4281-9267-2249a9dd2746'::uuid THEN
+   IF public.is_hungarianish_public_ai_text(c->>'replacement') IS DISTINCT FROM false
+    OR position('GTA 6' IN (i.snapshot->'source'->>'description'))=0
+    OR position('The Game Awards 2023' IN (i.snapshot->'source'->>'description'))=0
+    OR position('KOTOR' IN (i.snapshot->'source'->>'description'))=0
+    OR position('Fortnite The Big Bang Event' IN (i.snapshot->'source'->>'description'))=0
+   THEN RAISE EXCEPTION 'reviewer_text_source_or_initial_guard_changed'; END IF;
+   next_fields:=jsonb_set(expected,ARRAY[m.field],to_jsonb('Az APUTEST Podcast a GTA 6-ról, a 2023-as Game Awards díjátadóról, a KOTOR remake-jéről és a Fortnite Big Bang eseményéről beszél.'::text),false);
+  ELSE
+   next_fields:=jsonb_set(expected,ARRAY[m.field],to_jsonb(c->>'replacement'),false);
+  END IF;
+  IF public.is_hungarianish_public_ai_text(next_fields->>m.field) IS DISTINCT FROM true THEN
+   RAISE EXCEPTION 'reviewer_replacement_language_guard_failed:%',m.id;
+  END IF;
   applied:=public.legacy_editorial_write_fields_preserving_state_v1(m.id,m.clean_hash,expected,next_fields);
   IF applied->>'outcome' IS DISTINCT FROM 'field_local_preserved' THEN RAISE EXCEPTION 'apply_failed:%',m.id; END IF;
   SELECT * INTO a FROM public.episodes WHERE id=m.id;
