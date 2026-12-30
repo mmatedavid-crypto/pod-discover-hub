@@ -19,6 +19,7 @@ node scripts/shadow-sync/build.mjs state
 | trial (default) | Runs a bounded pass, returns counters and rolls back. |
 | apply | Persists a single pass in the isolated schema. |
 | backfill-trial / backfill-apply | Links only. Selects up to 360 missing video IDs created in the past day in the database, revalidates the current owner and source, then tests or commits the batch. The optional scan runs outside scheduled passes and has a separate receipt. |
+| snapshot-trial / snapshot-apply | Roles only. Record up to 20 unverified changes from ai_summary to entity_backfill_v5 for pending, unjudged roles. Uses a separate manual receipt and never changes a decision. |
 | command | Prints the exact multi-statement command for comparison against the scheduler. Running it commits a pass. |
 | schedule | Registers only an absent job. Stops if a same-name job has a different command, cadence or was paused. |
 | pause-trial / pause | Checks the entire command, cadence and owner before testing or committing a pause. A pause does not undo earlier imports. |
@@ -35,10 +36,11 @@ For a new installation first check the current v4 completion, privileges, statem
 
 ## Checks and boundaries
 
+Use show_order_check.sql for complete rank and metadata parity across active Hungarian shows, including rows past the first 50. Use role_confidence_check.sql to distinguish changed sources from prior observations. A pending source snapshot has a separate evidence kind, an unknown source change time and no effect on the scheduled review flag. It can only be appended once per baseline. Review later changes individually. The snapshot query reuses the candidate CTEs in role_confidence_check.sql up to the aggregate marker.
+
 Use state_check.sql to compare both directions, including ownership, full projected values, parent identity and inactive marks. The report separates intentionally inactive rows from unmatched rows. Run pages_check.sql for the annual archive controls, including out-of-range and below-minimum responses. The full sequence check in pagination_check.sql covers large catalogs and undated episodes before client-side filtering. Run role_pending_check.sql to compare the two most recent scheduled role receipts with current evidence. A zero delta alone cannot identify the original cause of a review.
 
 Health checks tie each receipt to a single scheduler attempt. An overlapping manual pass cannot substitute for a tagged scheduled pass. Older untagged jobs require an unambiguous time interval. Run `node scripts/shadow-sync/health.test.mjs --fixture` and execute its output in a read-only PostgreSQL session to exercise synthetic health cases.
-
 
 Run health.sql and the *_check.sql reports under the same operator role. The checks return aggregates and operational receipts. role_conflicts_check.sql compares the public person-link RPC and the private approved-role view where a mention and the pair disposition disagree. A correct veto can change the result, so investigate its reason before considering public cutover. Never auto-merge people or change a protected disposition based on this report. Run the full transcript and structural checks separately from scheduled jobs on a busy database. A cron launch alone does not establish a successful import. Check the corresponding finished receipt, review counters, limits and freshness. A review receipt can contain safely imported rows. The rotating slices advance on committed passes. Sudden spikes, old edits, changing source permissions, long outages and cap hits require reconciliation. A repeatable-read snapshot can lag ongoing catalog writes.
 

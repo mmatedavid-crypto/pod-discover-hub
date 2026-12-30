@@ -14,9 +14,15 @@ const jobName = key => 'podiverzum-shadow-' + key + '-' + version(key);
 const runType = key => 'shadow_' + key + '_' + version(key);
 
 function body(key, options) {
-  const { parts } = jobs[key];
+  const parts = options.snapshot ? ['pending_source'] : jobs[key].parts;
+  const source = part => {
+    if (part !== 'pending_source') return fragment(part);
+    const sections = fragment('role_confidence_check').split('-- Aggregate only');
+    if (sections.length !== 2 || !sections[0].trimEnd().endsWith(')')) throw new Error('Pending audit changed');
+    return fragment(part).replace('/* pending candidates */', () => sections[0].trimEnd());
+  };
   const origin = key==='state' ? "v_note:=v_note||jsonb_build_object('trigger','" + (options.capture?'manual':'cron') + "');\n" : '';
-  const code = parts.map(part => fragment(part) + "\nv_note:=v_note||jsonb_build_object('" + part + "_end_ms',round(extract(epoch FROM clock_timestamp()-v_start)*1000));").join('\n');
+  const code = parts.map(part => source(part) + "\nv_note:=v_note||jsonb_build_object('" + part + "_end_ms',round(extract(epoch FROM clock_timestamp()-v_start)*1000));").join('\n');
   return `DO $shadow$
 DECLARE
   v_start timestamptz := clock_timestamp();
@@ -65,7 +71,7 @@ ${origin}  SELECT EXISTS (SELECT FROM jsonb_each_text(v_note) AS m(k,v)
     WHERE (k ~ '_review$' AND v <> '0') OR (k ~ '_at_limit$' AND v='true')) INTO v_review;
   v_note:=v_note||jsonb_build_object('elapsed_ms',round(extract(epoch FROM clock_timestamp()-v_start)*1000));
   INSERT INTO podiverzum_design.runs(id,run_type,version_tag,state,started_at,finished_at,summary)
-  VALUES(gen_random_uuid(),'${runType(key)}${options.backfill?'_backfill':''}','${version(key)}',CASE WHEN v_review THEN 'review' ELSE 'completed' END,
+  VALUES(gen_random_uuid(),'${runType(key)}${options.backfill?'_backfill':options.snapshot?'_snapshot':''}','${version(key)}',CASE WHEN v_review THEN 'review' ELSE 'completed' END,
          v_start,clock_timestamp(),v_note);
   ${options.capture ? "PERFORM set_config('podcheck.result',v_note::text,true);" : ''}
 END;
@@ -74,8 +80,9 @@ $shadow$;`;
 
 export function build(key, mode='trial') {
   if (!Object.hasOwn(jobs,key)) throw new Error('Unknown job');
-  if (!['trial','backfill-trial','backfill-apply','apply','command','schedule','pause-trial','pause'].includes(mode)) throw new Error('Unknown mode');
+  if (!['trial','backfill-trial','backfill-apply','snapshot-trial','snapshot-apply','apply','command','schedule','pause-trial','pause'].includes(mode)) throw new Error('Unknown mode');
   if (mode.startsWith('backfill') && key!=='links') throw new Error('Platform backfill is links-only');
+  if (mode.startsWith('snapshot') && key!=='roles') throw new Error('Pending snapshots are roles-only');
   const job=jobName(key);
   const expression=jobs[key].minute + ' * * * *';
   const sql = `BEGIN ISOLATION LEVEL REPEATABLE READ;
@@ -84,7 +91,7 @@ SET LOCAL lock_timeout='2s';
 SET LOCAL statement_timeout='${jobs[key].timeout ?? 45}s';
 SET LOCAL timezone='UTC';${key==='state' ? "\nSET LOCAL row_security=off;" : ''}
 ${mode.startsWith('backfill') ? fragment('backfill') : ''}
-${body(key,{capture:mode!=='command',backfill:mode.startsWith('backfill')})}`;
+${body(key,{capture:mode!=='command',backfill:mode.startsWith('backfill'),snapshot:mode.startsWith('snapshot')})}`;
   if (mode==='command') return sql+'\nCOMMIT;';
   if (mode==='schedule' || mode.startsWith('pause')) {
     const install=mode==='schedule';

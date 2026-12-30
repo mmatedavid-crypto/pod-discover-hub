@@ -70,7 +70,7 @@ test('Platform decisions cannot overwrite manual choices or promote rejected vid
   assert.match(t,/match_confidence>=0.8/);
 });
 test('Audits only read',()=>{
-  for(const name of ['roles_check','role_conflicts_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','descriptions_check','state_check','pages_check','pagination_check','role_pending_check','health']) {
+  for(const name of ['roles_check','role_conflicts_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','descriptions_check','state_check','pages_check','pagination_check','role_pending_check','role_confidence_check','show_order_check','health']) {
     assert.doesNotMatch(read(name+'.sql'),/\b(?:update|insert|delete|create|drop|truncate|alter|execute|grant|revoke)\b/i);
   }
 });
@@ -153,4 +153,26 @@ test('Removed marks and follows are reversible. Playback and events are preserve
   }
   assert.match(sql,/LIMIT 500 ON CONFLICT\(id\) DO NOTHING/);
   assert.doesNotMatch(sql,/UPDATE podiverzum_design\.events/i);
+});
+
+test('Pending source snapshots stay isolated from the scheduler and from publication decisions',()=>{
+  const trial=build('roles','snapshot-trial');
+  assert.equal(build('roles','snapshot-apply'),trial.replace(/ROLLBACK;$/,'COMMIT;'));
+  for (const k of ['content','state','links']) assert.throws(()=>build(k,'snapshot-apply'));
+  assert.ok(trial.includes('shadow_roles_v5_snapshot') && trial.endsWith('ROLLBACK;'));
+  assert.equal(trial.match(/INSERT INTO [a-z._]+/gi).join('|'),
+    'INSERT INTO podiverzum_design.evidence|INSERT INTO podiverzum_design.runs');
+  assert.doesNotMatch(trial,/\b(?:UPDATE\s+|DELETE FROM|TRUNCATE\s+|ALTER\s+|EXECUTE\s+|CREATE\s+)/i);
+  assert.match(trial,/d\.locked IS FALSE AND d\.actor='unknown'/);
+  assert.match(trial,/x\.unchanged_decision AND NOT x\.has_observation/);
+  assert.match(trial,/x\.base_source='ai_summary' AND x\.source='entity_backfill_v5'/);
+  assert.match(trial,/NOT EXISTS \(SELECT FROM podiverzum_design\.approved_roles/);
+  assert.match(trial,/'unverified',true/);
+  assert.match(trial,/'source_updated_at',NULL/);
+  assert.match(trial,/ORDER BY id LIMIT 20 ON CONFLICT\(id\) DO NOTHING/);
+  assert.doesNotMatch(build('roles','command'),/pending_source|shadow_roles_v5_snapshot/);
+  assert.ok(trial.includes(read('role_confidence_check.sql').split('-- Aggregate only')[0].trimEnd()));
+});
+test('The scheduled state command still matches the reviewed revision',()=>{
+  assert.equal(createHash('md5').update(build('state','command')).digest('hex'),'90faf25c13d8d4cc09b7e192361d4445');
 });
