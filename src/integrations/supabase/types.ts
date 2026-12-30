@@ -20139,6 +20139,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_podcast_archive_years_pilot_v1: {
+        Args: { p_podcast_id: string }
+        Returns: {
+          episode_count: number
+          latest_published_at: string
+          year: number
+        }[]
+      }
       get_podcast_archive_years_v1: {
         Args: { p_min_episodes?: number; p_podcast_id: string }
         Returns: {

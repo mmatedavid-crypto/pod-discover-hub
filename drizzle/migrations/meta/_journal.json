@@ -1884,6 +1884,13 @@
       "when": 1798655089552,
       "tag": "0268_catalog_rss_delta",
       "breakpoints": true
+    },
+    {
+      "idx": 269,
+      "version": "7",
+      "when": 1798656450745,
+      "tag": "0269_prerender_archive_years_pilot",
+      "breakpoints": true
     }
   ]
 }
