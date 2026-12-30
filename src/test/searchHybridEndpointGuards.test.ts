@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as nameHelpers from "../../supabase/functions/_shared/search-name-match";
 import * as personEvidence from "../../supabase/functions/_shared/search-person-evidence";
 import * as exactPhrase from "../../supabase/functions/_shared/search-exact-phrase";
@@ -20,6 +20,7 @@ const code = ts.transpileModule(source.replace(/^import[\s\S]*?from\s+"[^"]+";\r
 }).outputText;
 
 const SENTINEL = "PRIVATE_TRANSCRIPT_SENTINEL_7f3a";
+const TEST_AGENT = "a".repeat(32);
 const podcast = { id: "p1", slug: "gasztro", title: "Gasztro műsor", language: "hu", language_decision: "accept_hungarian", rss_status: "active" };
 const EMB = Array.from({ length: 768 }, () => 0.01);
 const UNDERSTANDING = { intent: "topic", core_topic: "gulyásleves", entities: [], synonyms: [], must: [], __uv: 99 };
@@ -27,6 +28,7 @@ const UNDERSTANDING = { intent: "topic", core_topic: "gulyásleves", entities: [
 type Options = {
   bot?: boolean; chunkAug?: boolean; cacheRow?: Record<string, unknown> | null; cacheDelayMs?: number;
   spelling?: { from: string; to: string }; noHits?: boolean; recentRpc?: (signal: AbortSignal) => Promise<unknown>;
+  recentPilot?: unknown; pilotRpc?: (signal: AbortSignal) => Promise<unknown>; trusted?: boolean;
 };
 
 function endpoint(options: Options = {}) {
@@ -39,7 +41,7 @@ function endpoint(options: Options = {}) {
   if (options.recentRpc) episodes.push({ ...episodes[0], id: "recent-ep", slug: "recent-ep", published_at: new Date().toISOString() });
   const tables: Record<string, any[]> = {
     episodes,
-    app_settings: [{ key: "search_engine", value: { default_engine: "v13", chunk_aug_enabled: !!options.chunkAug, understanding_version: 4, ranking_version: 8 } }],
+    app_settings: [{ key: "search_engine", value: { default_engine: "v13", chunk_aug_enabled: !!options.chunkAug, understanding_version: 4, ranking_version: 8, recent_pilot: options.recentPilot } }],
     search_query_cache: options.cacheRow ? [options.cacheRow] : [],
   };
   const writes: Array<{ table: string; op: string; payload: any }> = [];
@@ -64,6 +66,7 @@ function endpoint(options: Options = {}) {
   const rpc = (name: string, args: any) => {
     rpcs.push({ name, args });
     if (name === "search_episodes_recent_v1" && options.recentRpc) return { abortSignal: options.recentRpc };
+    if (name === "search_episodes_recent_pilot_v1" && options.pilotRpc) return { abortSignal: options.pilotRpc };
     let data: any = [];
     if (name === "token_idf") data = (args?.p_tokens || []).map((token: string) => ({ token, df: options.spelling?.from === token ? 0 : 500 }));
     if (name === "suggest_token_corrections" && options.spelling) data = [{ token: options.spelling.from, suggestion: options.spelling.to, similarity: 0.9 }];
@@ -86,6 +89,7 @@ function endpoint(options: Options = {}) {
     return new Response("{}", { status: 500 });
   });
   const warn = vi.fn();
+  const log = vi.fn();
   let handler: (req: Request) => Promise<Response>;
   runInNewContext(code, {
     ...nameHelpers, ...personEvidence, ...exactPhrase, ...temporal, ...podcastPin, ...nameWindows, ...termCoverage, ...complex, ...publisherTranscript, ...guards,
@@ -96,18 +100,22 @@ function endpoint(options: Options = {}) {
     understandQuery: understand, callLovableAI: lovableAI, cohereRerank: cohere, getHydeExpansion: hyde,
     detectAdjNounTopic: () => null, buildExpandedQuery: (q: string) => q, blendEmbeddings: (a: unknown) => a,
     fetch: fetchMock,
-    Deno: { env: { get: () => "test" }, serve: (callback: typeof handler) => { handler = callback; } },
+    Deno: { env: { get: (name: string) => name === "AGENT_SEARCH_KEY" ? TEST_AGENT : "test" }, serve: (callback: typeof handler) => { handler = callback; } },
     Request, Response, URL, Headers, AbortController, AbortSignal, setTimeout, clearTimeout, TextEncoder, TextDecoder, crypto,
-    console: { log: () => {}, warn, error: () => {} },
+    console: { log, warn, error: () => {} },
   });
   return {
     run: async (body: Record<string, unknown>) => {
-      const response = await handler(new Request("https://example.test/search-hybrid", { method: "POST", body: JSON.stringify({ limit: 20, ...body }) }));
+      const response = await handler(new Request("https://example.test/search-hybrid", {
+        method: "POST", body: JSON.stringify({ limit: 20, ...body }),
+        headers: options.trusted ? { "x-podiverzum-agent-key": TEST_AGENT } : {},
+      }));
       const text = await response.text();
       await new Promise((r) => setTimeout(r, 20)); // let fire-and-forget cache writes land
       return { response, text, result: JSON.parse(text) };
     },
     understand, cohere, lovableAI, hyde, fetchMock, writes, rpcs, warn,
+    pilotLogs: () => log.mock.calls.filter(([key]) => key === "recent-pilot"),
     embedCalls: () => fetchMock.mock.calls.filter((c) => String(c[0]).includes("/embeddings")).length,
     cacheWrites: () => writes.filter((w) => w.table === "search_query_cache"),
     hitCalls: () => rpcs.filter((r) => r.name === "record_search_cache_hit_v1"),
@@ -127,6 +135,111 @@ describe("search-hybrid handler (offline mocks)", () => {
   describe("recent window", () => {
     const request = { q: "gulyásleves mostanában", rerank: false };
     const row = { episode_id: "recent-ep", score: 0.02, lex_rank: 1, sem_rank: 0 };
+
+    describe("guarded 90-day pilot", () => {
+      const config = () => ({ percent: 5, until_ms: Date.now() + 60_000 });
+      const eligible = () => ({ config: config(), visitor: true, windowDays: 90, lang: "hu", embedding: EMB, timeoutMs: 1500 });
+      const ok = async () => ({ data: [row], error: null });
+      beforeEach(() => { vi.spyOn(Math, "random").mockReturnValue(0); });
+      afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+      it("uses the same request and logs only an outcome, without another embedding", async () => {
+        const e = endpoint({ recentPilot: config(), recentRpc: ok, pilotRpc: async () => ({ data: [{ ...row, private: SENTINEL }], error: null }) });
+        const { text, result } = await e.run(request);
+        const calls = e.rpcs.filter(r => r.name.startsWith("search_episodes_recent_"));
+        expect(calls.map(r => r.name)).toEqual(["search_episodes_recent_v1", "search_episodes_recent_pilot_v1"]);
+        const { lang, limit_n, ...payload } = calls[0].args;
+        expect([lang, limit_n]).toEqual(["hu", 60]);
+        expect(calls[1].args).toEqual(payload);
+        expect(JSON.parse(payload.q_embedding)).toEqual(EMB);
+        expect(e.embedCalls()).toBe(1);
+        expect(e.pilotLogs()).toEqual([["recent-pilot", "matched"]]);
+        expect(idsOf(result)[0]).toBe("recent-ep");
+        expect(text).not.toContain(SENTINEL);
+        expect(text).not.toContain("recent_pilot");
+      });
+
+      it("ignores request overrides and skips bots, agents, other languages and windows", async () => {
+        for (const opts of [{ recentPilot: undefined }, { bot: true }, { trusted: true }, { q: "gulyásleves a héten" }, { lang: null }]) {
+          const e = endpoint({ recentPilot: config(), recentRpc: ok, ...opts });
+          await e.run({ ...request, ...opts, recent_pilot: config() });
+          expect(e.rpcs.some(r => r.name === "search_episodes_recent_pilot_v1")).toBe(false);
+          expect(e.pilotLogs()).toEqual([]);
+        }
+      });
+
+      it("requires a bounded unexpired sample, enough time and a valid vector", async () => {
+        const trial = vi.fn(ok);
+        const report = vi.fn();
+        for (const override of [
+          { config: { ...config(), percent: 6 } }, { config: { ...config(), percent: "5" } },
+          { config: { ...config(), until_ms: Date.now() } }, { config: { percent: 5 } }, { timeoutMs: 1499 },
+          { embedding: null }, { embedding: EMB.slice(1) }, { embedding: EMB.map(() => 0) },
+          { embedding: [NaN, ...EMB.slice(1)] }, { embedding: [Infinity, ...EMB.slice(1)] },
+        ]) {
+          expect(await guards.fetchRecentWithPilot(ok, trial, { ...eligible(), ...override }, report)).toEqual([row]);
+        }
+        vi.mocked(Math.random).mockReturnValue(0.05);
+        await guards.fetchRecentWithPilot(ok, trial, eligible(), report);
+        expect(trial).not.toHaveBeenCalled();
+        expect(report).not.toHaveBeenCalled();
+      });
+
+      it("keeps all original candidates on drift, missing data or failed reads", async () => {
+        const other = { ...row, episode_id: "ep1", sem_rank: 2 };
+        const original = [row, other];
+        const baseline = async () => ({ data: original, error: null });
+        for (const data of [
+          [], [row], [other, row], [row, { ...other, episode_id: "unknown" }],
+          [row, { ...other, score: 0.021 }], [row, { ...other, sem_rank: 3 }],
+          [row, { ...other, lex_rank: 2 }], [row, { ...other, lex_rank: "1" }],
+        ]) {
+          const report = vi.fn();
+          expect(await guards.fetchRecentWithPilot(baseline, async () => ({ data, error: null }), eligible(), report)).toBe(original);
+          expect(report).not.toHaveBeenCalledWith("matched");
+        }
+        for (const pilotRpc of [async () => { throw Error(SENTINEL); }, async () => ({ data: [row], error: { message: SENTINEL } })]) {
+          const e = endpoint({ recentPilot: config(), recentRpc: ok, pilotRpc });
+          const { result, text } = await e.run(request);
+          expect(idsOf(result)[0]).toBe("recent-ep");
+          expect(result.degraded_for_latency).toBe(false);
+          expect(text).not.toContain(SENTINEL);
+          expect(e.pilotLogs()).toEqual([["recent-pilot", "unavailable"]]);
+        }
+      });
+
+      it("uses only the four verified fields and never replaces an unavailable original", async () => {
+        const trial = async () => ({ data: [{ ...row, extra: SENTINEL }], error: null });
+        const report = vi.fn();
+        expect(await guards.fetchRecentWithPilot(ok, trial, eligible(), report)).toEqual([row]);
+        expect(await guards.fetchRecentWithPilot(async () => ({ data: [], error: null }), trial, eligible(), report)).toEqual([]);
+        expect(await guards.fetchRecentWithPilot(async () => { throw Error(); }, trial, eligible(), report)).toBeNull();
+        expect(report.mock.calls.flat()).toEqual(["matched", "original-unavailable", "original-unavailable"]);
+      });
+
+      it.each([[10, 110], [550, 600], [900, 600]])("aborts a stalled pilot with a %i ms original after %i ms", async (liveMs, cutoff) => {
+        vi.useFakeTimers();
+        const report = vi.fn();
+        const trial = vi.fn((_signal: AbortSignal) => new Promise<never>(() => {}));
+        const pending = guards.fetchRecentWithPilot(async () => {
+          await new Promise(resolve => setTimeout(resolve, liveMs));
+          return ok();
+        }, trial, eligible(), report);
+        expect(trial).toHaveBeenCalledTimes(1);
+        const signal = trial.mock.calls[0][0];
+        await vi.advanceTimersByTimeAsync(cutoff - 1);
+        expect(signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(signal.aborted).toBe(true);
+        if (liveMs > cutoff) {
+          expect(report).not.toHaveBeenCalled();
+          await vi.advanceTimersByTimeAsync(liveMs - cutoff);
+        }
+        expect(await pending).toEqual([row]);
+        expect(report).toHaveBeenCalledWith("unavailable");
+        expect(vi.getTimerCount()).toBe(0);
+      });
+    });
 
     it("keeps successful candidates in order, deduplicates and accepts empty windows", async () => {
       const recentRpc = vi.fn(async (_signal: AbortSignal) => ({ data: [row, { ...row, episode_id: "ep1" }], error: null }));
