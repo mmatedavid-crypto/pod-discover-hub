@@ -263,3 +263,18 @@ test('checked inputs aggregate uses the production eligibility and both fallback
   assert.doesNotMatch(withoutPrivilegeNames(sql),/\b(?:insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
   assert.throws(()=>probe('inputs',1));
 });
+
+test('checked archive probes compare to private legacy functions, including after rollout', () => {
+  for (const [mode, base] of [['inventory','years'], ['annual','page']]) {
+    const sql = probe(mode,80);
+    assert.ok(sql.includes('podiverzum_design.archive_' + base + '_legacy_v1('));
+    assert.match(sql,/OFFSET 80 LIMIT 40/);
+    assert.match(sql,/recent_catalog_ready_v1\(\) fresh/);
+    assert.doesNotMatch(sql,/\b(insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
+    assert.throws(()=>probe(mode,-1));
+    assert.throws(()=>probe(mode,'1;SELECT 1'));
+    assert.throws(()=>probe(mode,0,1));
+  }
+  assert.match(probe('annual',0),/original<>candidate/);
+  assert.match(probe('inventory',0),/actual IS DISTINCT FROM original/);
+});
