@@ -15,6 +15,7 @@
 //   anything else                  → 404 (Worker will fall back to origin)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
+import { selectArchiveYears } from "./archive-pilot.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
 import { resolveEpisodeMetaDescription } from "../_shared/episode-meta-description.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
@@ -778,10 +779,30 @@ async function buildPodcast(
       .eq("alias_map.status", "active").is("alias_map", null)
       .or("is_prefetch_placeholder.is.null,is_prefetch_placeholder.eq.false")
       .or(`published_at.is.null,published_at.lte.${nowIso}`),
-    (supabase as any).rpc("get_podcast_archive_years_v1", {
-      p_podcast_id: pod.id,
-      p_min_episodes: ANNUAL_ARCHIVE_MIN_EPISODES,
-    }),
+    selectArchiveYears(
+      (supabase as any).rpc("get_podcast_archive_years_v1", {
+        p_podcast_id: pod.id,
+        p_min_episodes: ANNUAL_ARCHIVE_MIN_EPISODES,
+      }),
+      async (signal) => {
+        // This fixed, server-only request never inherits caller headers or follows redirects.
+        // Leave the shared client anonymous and discard any error body.
+        const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+        if (!key) return { data: null, error: true };
+        const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/get_podcast_archive_years_pilot_v1", {
+          method: "POST", redirect: "error", signal,
+          headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+          body: JSON.stringify({ p_podcast_id: pod.id }),
+        });
+        if (!res.ok) {
+          await res.body?.cancel();
+          return { data: null, error: true };
+        }
+        return { data: await res.json(), error: null };
+      },
+      (outcome) => console.info("archive-years-pilot", outcome),
+      { threshold: ANNUAL_ARCHIVE_MIN_EPISODES, rate: 0.05, untilMs: Date.parse("2026-12-31T17:45:16Z") },
+    ),
     podcastHostNamesForPrerender(supabase, pod.id, pod.hosts),
   ]);
   const { data: pubRow } = await (supabase as any)
