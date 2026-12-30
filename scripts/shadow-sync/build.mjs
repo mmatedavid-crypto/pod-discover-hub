@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 // PostgreSQL operator scripts only. No Supabase client, service key, network or DDL.
 export const jobs = Object.freeze({
+  signals: { minute: '9,24,39,54', parts: ['episode_signals','show_signals'], version: 'v7', timeout: 25 },
   state: { minute: '6,21,36,51', parts: ['state'], version: 'v6', timeout: 20 },
   content: { minute: '3,33', parts: ['editorial', 'descriptions', 'transcripts'] },
   roles: { minute: '11,41', parts: ['roles'] },
@@ -16,12 +17,21 @@ const runType = key => 'shadow_' + key + '_' + version(key);
 function body(key, options) {
   const parts = options.snapshot ? ['pending_source'] : jobs[key].parts;
   const source = part => {
+    if (part === 'episode_signals') {
+      const blocks = fragment('signal_labels_check').split('-- Aggregate only');
+      const slot = /\/\* latest slot \*\/[\s\S]*?\/\* end slot \*\//g;
+      const template = fragment(part);
+      if (blocks.length !== 2 || !blocks[0].trimEnd().endsWith(')') ||
+          blocks[0].match(slot)?.length !== 1 || template.split('/* signal candidates */').length !== 2)
+        throw new Error('Labels audit changed');
+      return template.replace('/* signal candidates */', () => blocks[0].trimEnd().replace(slot, 'v_slot'));
+    }
     if (part !== 'pending_source') return fragment(part);
     const sections = fragment('role_confidence_check').split('-- Aggregate only');
     if (sections.length !== 2 || !sections[0].trimEnd().endsWith(')')) throw new Error('Pending audit changed');
     return fragment(part).replace('/* pending candidates */', () => sections[0].trimEnd());
   };
-  const origin = key==='state' ? "v_note:=v_note||jsonb_build_object('trigger','" + (options.capture?'manual':'cron') + "');\n" : '';
+  const origin = ['state','signals'].includes(key) ? "v_note:=v_note||jsonb_build_object('trigger','" + (options.capture?'manual':'cron') + "');\n" : '';
   const code = parts.map(part => source(part) + "\nv_note:=v_note||jsonb_build_object('" + part + "_end_ms',round(extract(epoch FROM clock_timestamp()-v_start)*1000));").join('\n');
   return `DO $shadow$
 DECLARE
@@ -89,7 +99,7 @@ export function build(key, mode='trial') {
 SET LOCAL search_path=pg_catalog,podiverzum_design;
 SET LOCAL lock_timeout='2s';
 SET LOCAL statement_timeout='${jobs[key].timeout ?? 45}s';
-SET LOCAL timezone='UTC';${key==='state' ? "\nSET LOCAL row_security=off;" : ''}
+SET LOCAL timezone='UTC';${['state','signals'].includes(key) ? "\nSET LOCAL row_security=off;" : ''}
 ${mode.startsWith('backfill') ? fragment('backfill') : ''}
 ${body(key,{capture:mode!=='command',backfill:mode.startsWith('backfill'),snapshot:mode.startsWith('snapshot')})}`;
   if (mode==='command') return sql+'\nCOMMIT;';

@@ -1,6 +1,6 @@
 # Private catalog synchronization
 
-Operator tools for the existing PostgreSQL shadow catalog. These files are outside the migration and frontend trees. Nothing is installed by checkout, build or application deployment. The live application's read and write paths stay on the original schema. The four companion jobs use existing tables and pg_cron. They do not create database objects or grant access.
+Operator tools for the existing PostgreSQL shadow catalog. These files are outside the migration and frontend trees. Nothing is installed by checkout, build or application deployment. The live application's read and write paths stay on the original schema. The five companion jobs use existing tables and pg_cron. They do not create database objects or grant access.
 
 ## Operation
 
@@ -12,6 +12,7 @@ node scripts/shadow-sync/build.mjs content
 node scripts/shadow-sync/build.mjs roles
 node scripts/shadow-sync/build.mjs links
 node scripts/shadow-sync/build.mjs state
+node scripts/shadow-sync/build.mjs signals
 ```
 
 | Mode | Effect when the SQL is executed |
@@ -33,6 +34,9 @@ For a new installation first check the current v4 completion, privileges, statem
 - Roles runs at minutes 11 and 41. It follows creation and AI judgment over 36 hours plus a rotating range. An acceptance requires agreement between pair decisions. Existing protected decisions remain intact. Superseding a machine decision requires a later dated machine judgment. Undated evidence edits on an otherwise unchanged, unlocked pending mention are recorded as observations, with the original creation time and an explicit unknown source update time.
 - Links runs at minutes 18 and 48. It follows recent confirmations and Spotify metadata, new episodes, show/channel references and a rotating slice of older identifiers. It only appends missing links. A primary must pass provider-specific checks and must not displace another primary. A Spotify source with an existing primary owned by a different item is held for review. The one-off backfill covers videos only. A source may require review even when the external service labels it confirmed. No new calls are made to external APIs.
 - State runs at minutes 06, 21, 36 and 51. The operator must have full source visibility. PostgreSQL aborts a pass if row security would filter the result. Only eligible profiles with a matching identity can receive dependent records. The pass handles profile preferences, playback, episode marks, follows and a limited event projection. It excludes credentials, raw interaction sources and permission changes. A missing mark or follow can be disabled and later reactivated. Missing profiles, missing playback and conflicting ownership require review. Events are append-only. Check removals and the existing membership snapshot with state_check.sql. This copy must never be used for authorization. The pass blocks above its source size limits and flags batches of 100 profiles, 500 state changes or 500 event additions for review. Disabling missing marks and follows is scoped by the eligible owners and runs separately from the upsert limit.
+- Signals runs at minutes 09, 24, 39 and 54. It reads show feed health and unverified episode labels. The pass covers existing shows, episode edits from the last 18 hours and one of 128 rotating episode slices. A full rotation takes 32 hours without missed passes. The two caps are 60 show changes and 120 episode changes. It leaves the imported evidence untouched. Only a strictly newer source can replace a snapshot owned by this job. Unknown health states, missing show baselines, suspicious label payloads, conflicting keys and timestamps that do not advance are held for review.
+
+Use signal_labels_check.sql to inspect the recent window and last committed slice. An empty difference does not clear other slices. Read the current label object from episode_signals:current when present, otherwise from episode_signals. Other extraction fields still come from the original evidence. For shows prefer the current health field from show_shadow_rank:current by row presence, including a cleared JSON null. Fall back to show_shadow_rank only when the current row is absent. Neither snapshot supplies verified people, user permissions or publication decisions.
 
 ## Checks and boundaries
 

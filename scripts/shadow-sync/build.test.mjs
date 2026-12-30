@@ -70,7 +70,7 @@ test('Platform decisions cannot overwrite manual choices or promote rejected vid
   assert.match(t,/match_confidence>=0.8/);
 });
 test('Audits only read',()=>{
-  for(const name of ['roles_check','role_conflicts_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','descriptions_check','state_check','pages_check','pagination_check','role_pending_check','role_confidence_check','show_order_check','health']) {
+  for(const name of ['signal_labels_check','roles_check','role_conflicts_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','descriptions_check','state_check','pages_check','pagination_check','role_pending_check','role_confidence_check','show_order_check','health']) {
     assert.doesNotMatch(read(name+'.sql'),/\b(?:update|insert|delete|create|drop|truncate|alter|execute|grant|revoke)\b/i);
   }
 });
@@ -158,7 +158,7 @@ test('Removed marks and follows are reversible. Playback and events are preserve
 test('Pending source snapshots stay isolated from the scheduler and from publication decisions',()=>{
   const trial=build('roles','snapshot-trial');
   assert.equal(build('roles','snapshot-apply'),trial.replace(/ROLLBACK;$/,'COMMIT;'));
-  for (const k of ['content','state','links']) assert.throws(()=>build(k,'snapshot-apply'));
+  for (const k of ['content','state','links','signals']) assert.throws(()=>build(k,'snapshot-apply'));
   assert.ok(trial.includes('shadow_roles_v5_snapshot') && trial.endsWith('ROLLBACK;'));
   assert.equal(trial.match(/INSERT INTO [a-z._]+/gi).join('|'),
     'INSERT INTO podiverzum_design.evidence|INSERT INTO podiverzum_design.runs');
@@ -175,4 +175,33 @@ test('Pending source snapshots stay isolated from the scheduler and from publica
 });
 test('The scheduled state command still matches the reviewed revision',()=>{
   assert.equal(createHash('md5').update(build('state','command')).digest('hex'),'90faf25c13d8d4cc09b7e192361d4445');
+});
+
+test('Signal snapshots only touch owned private overlays and their receipts',()=>{
+  const cmd=build('signals','command');
+  assert.match(cmd,/SET LOCAL row_security=off/);
+  assert.match(cmd,/SET LOCAL statement_timeout='25s'/);
+  assert.match(cmd,/'trigger','cron'/);
+  assert.equal(cmd.match(/INSERT INTO [a-z._]+/gi).join('|'),
+    'INSERT INTO podiverzum_design.evidence|INSERT INTO podiverzum_design.evidence|INSERT INTO podiverzum_design.runs');
+  assert.equal(cmd.match(/\bUPDATE [a-z._]+/gi).join('|'),
+    'UPDATE podiverzum_design.evidence|UPDATE podiverzum_design.evidence');
+  assert.equal(cmd.match(/e\.data=b\.prior_data AND e\.captured_at=b\.prior_at AND e\.captured_at<b\.stamp/g)?.length,2);
+  assert.equal(cmd.match(/o\.decision_id IS NULL AND o\.relation_id IS NULL/g)?.length,2);
+  for(const kind of ['episode_signals:current','show_shadow_rank:current'])
+    assert.ok(cmd.includes("e.evidence_kind='"+kind+"'"));
+  assert.match(cmd,/stamp>greatest\(base_at,prior_at\)/);
+  assert.match(cmd,/health IS NULL OR health IN/);
+  assert.match(cmd,/CASE WHEN prior IS NULL THEN original_health ELSE prior_data/);
+  assert.match(cmd,/LIMIT 60/);
+  assert.match(cmd,/LIMIT 120/);
+  assert.match(cmd,/payload::text !~\*/);
+  assert.match(cmd,/octet_length\(payload::text\)<=65536/);
+  assert.doesNotMatch(cmd,/transcript|entity_extraction_evidence|e\.description|approved_roles|latest slot|signal candidates/);
+  assert.match(cmd,/e\.id=x\.id AND e\.show_id=x\.podcast_id/);
+  assert.match(cmd,/SELECT \(v_slot\) % 128 AS n/);
+  assert.match(cmd,/lpad\(to_hex\(n\*2\),2,'0'\)/);
+  assert.match(cmd,/lpad\(to_hex\(n\*2\+1\),2,'0'\)/);
+  assert.ok(read('health.sql').includes("'podiverzum-shadow-signals-v7','shadow_signals_v7',interval '15 min',9,interval '25 seconds'"));
+  assert.equal(createHash('md5').update(cmd).digest('hex'),'1079cb5973ff62cde00581f4f6e84583');
 });
