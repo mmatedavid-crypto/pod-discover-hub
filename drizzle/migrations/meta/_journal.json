@@ -1856,6 +1856,13 @@
       "when": 1798641989235,
       "tag": "0264_recent_lexical_and_full_vector_scan",
       "breakpoints": true
+    },
+    {
+      "idx": 265,
+      "version": "7",
+      "when": 1798642173759,
+      "tag": "0265_recent_lexical_read",
+      "breakpoints": true
     }
   ]
 }
