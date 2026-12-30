@@ -7,9 +7,14 @@ import * as personEvidence from "../../supabase/functions/_shared/search-person-
 import * as exactPhrase from "../../supabase/functions/_shared/search-exact-phrase";
 import * as temporal from "../../supabase/functions/_shared/search-temporal";
 import * as podcastPin from "../../supabase/functions/_shared/search-podcast-pin";
+import * as nameWindows from "../../supabase/functions/_shared/search-name-windows";
+import * as termCoverage from "../../supabase/functions/_shared/search-term-coverage";
+import * as complex from "../../supabase/functions/_shared/search-complex";
+import * as publisherTranscript from "../../supabase/functions/_shared/search-publisher-transcript";
+import * as guards from "../../supabase/functions/search-hybrid/visitor-guards";
 
 const source = readFileSync("supabase/functions/search-hybrid/index.ts", "utf8");
-const code = ts.transpileModule(source.replace(/^import .*;\r?$/gm, ""), {
+const code = ts.transpileModule(source.replace(/^import[\s\S]*?from\s+"[^"]+";\r?$/gm, ""), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
 }).outputText;
 
@@ -78,13 +83,14 @@ function endpoint(options: Options = {}) {
   const ai = vi.fn(() => { throw new Error("unexpected paid model call"); });
   let handler: (req: Request) => Promise<Response>;
   runInNewContext(code, {
-    ...nameHelpers, ...personEvidence, ...exactPhrase, ...temporal, ...podcastPin, createClient: () => ({ from: builder, rpc }),
+    ...nameHelpers, ...personEvidence, ...exactPhrase, ...temporal, ...podcastPin, ...nameWindows, ...termCoverage, ...complex, ...publisherTranscript, ...guards,
+    createClient: () => ({ from: builder, rpc }),
     detectBot: () => ({ isBot: true, ua: "test-bot", reason: "ua" }),
     loadCuratedSynonyms: () => Promise.resolve({ matched_terms: [], expansions: [] }),
     understandQuery: ai, callLovableAI: ai, cohereRerank: ai, getHydeExpansion: ai,
     detectAdjNounTopic: () => null, buildExpandedQuery: (_u: unknown, q: string) => q, blendEmbeddings: (a: unknown) => a,
     Deno: { env: { get: () => "test" }, serve: (callback: typeof handler) => { handler = callback; } },
-    Request, Response, URL, setTimeout, clearTimeout, console: { log: () => {}, warn: () => {}, error: () => {} },
+    Request, Response, URL, AbortController, AbortSignal, TextEncoder, TextDecoder, crypto, setTimeout, clearTimeout, console: { log: () => {}, warn: () => {}, error: () => {} },
   });
   return {
     run: async (q: string) => {

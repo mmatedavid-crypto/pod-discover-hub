@@ -20,7 +20,7 @@ import { detectTemporalIntent, isTemporalToken, preferWithinWindow } from "../_s
 import { podcastPinAllowed, wordAlignedMatch } from "../_shared/search-podcast-pin.ts";
 import { rankByTermCoverage } from "../_shared/search-term-coverage.ts";
 import {
-  cohereRerankAllowed, EMPTY_CACHE_STATE, evaluateSearchCache, gateSpeculativeStarts, lazyOnce, publicChunkMatch,
+  cohereRerankAllowed, EMPTY_CACHE_STATE, evaluateSearchCache, fetchRecentCandidates, gateSpeculativeStarts, lazyOnce, publicChunkMatch,
   recordSearchCacheHit, rerankedFlag, shouldRewriteCacheRow, tickerUnderstandingUsable,
 } from "./visitor-guards.ts";
 import {
@@ -2079,19 +2079,18 @@ Deno.serve(async (req) => {
         ...((understanding?.synonyms as string[]) || []),
         ...((understanding?.expanded_terms as string[]) || []),
       ], 12).filter((t) => !isTemporalToken(t));
-      const recentRes: any = await withTimeout(
-        supa.rpc("search_episodes_recent_v1", {
+      const recent = await fetchRecentCandidates(
+        (signal) => supa.rpc("search_episodes_recent_v1", {
           q: recentTerms.length ? recentTerms.map(quoteWebSearchTerm).join(" OR ") : "",
           q_embedding: q_embedding ? `[${q_embedding.join(",")}]` : null,
           p_since: temporal.sinceIso,
           limit_n: 60,
           lang,
-        }) as unknown as Promise<any>,
+        }).abortSignal(signal),
         Math.max(800, Math.min(2500, softBudgetMs - elapsed() - 1200)),
-        "search_episodes_recent_v1",
       );
-      if (recentRes?.error) console.warn("recent rpc err", recentRes.error?.message || recentRes.error);
-      const recentRows: any[] = Array.isArray(recentRes?.data) ? recentRes.data : [];
+      if (recent === null) markLatencyDegrade();
+      const recentRows = recent ?? [];
       for (let i = recentRows.length - 1; i >= 0; i--) {
         const r = recentRows[i];
         if (r?.episode_id && !strictIds.has(r.episode_id)) {

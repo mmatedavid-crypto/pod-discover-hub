@@ -8,6 +8,41 @@ const finiteOrNull = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+type RecentCandidate = {
+  episode_id: string;
+  score: number | string;
+  lex_rank: number | null;
+  sem_rank: number | null;
+};
+
+/** A successful empty window is []. On failure return null and keep the all-time candidates. */
+export async function fetchRecentCandidates(
+  start: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown }>,
+  timeoutMs: number,
+): Promise<RecentCandidate[] | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(null); // Bound the wait even if the transport ignores cancellation.
+      controller.abort();
+    }, timeoutMs);
+  });
+  try {
+    const result = await Promise.race([start(controller.signal), deadline]);
+    if (!result || result.error != null || !Array.isArray(result.data)) return null;
+    const valid = result.data.every((r) =>
+      typeof r?.episode_id === "string" && r.episode_id.trim() && finiteOrNull(r.score) !== null &&
+      (r.lex_rank === null || Number.isInteger(r.lex_rank)) && (r.sem_rank === null || Number.isInteger(r.sem_rank))
+    );
+    return valid ? result.data : null;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export type PublicChunkMatch = {
   source: "chunk";
   similarity: number;

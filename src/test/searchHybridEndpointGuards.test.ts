@@ -24,7 +24,10 @@ const podcast = { id: "p1", slug: "gasztro", title: "Gasztro műsor", language: 
 const EMB = Array.from({ length: 768 }, () => 0.01);
 const UNDERSTANDING = { intent: "topic", core_topic: "gulyásleves", entities: [], synonyms: [], must: [], __uv: 99 };
 
-type Options = { bot?: boolean; chunkAug?: boolean; cacheRow?: Record<string, unknown> | null; cacheDelayMs?: number; spelling?: { from: string; to: string }; noHits?: boolean };
+type Options = {
+  bot?: boolean; chunkAug?: boolean; cacheRow?: Record<string, unknown> | null; cacheDelayMs?: number;
+  spelling?: { from: string; to: string }; noHits?: boolean; recentRpc?: (signal: AbortSignal) => Promise<unknown>;
+};
 
 function endpoint(options: Options = {}) {
   const episodes = Array.from({ length: 14 }, (_, i) => ({
@@ -33,6 +36,7 @@ function endpoint(options: Options = {}) {
     published_at: `2026-11-${String(10 + i).padStart(2, "0")}T08:00:00Z`, people: [], podcasts: podcast,
   }));
   episodes.push({ ...episodes[0], id: "chunk-ep", slug: "chunk-ep", title: "Konyhai beszélgetés", published_at: "2026-10-01T08:00:00Z" });
+  if (options.recentRpc) episodes.push({ ...episodes[0], id: "recent-ep", slug: "recent-ep", published_at: new Date().toISOString() });
   const tables: Record<string, any[]> = {
     episodes,
     app_settings: [{ key: "search_engine", value: { default_engine: "v13", chunk_aug_enabled: !!options.chunkAug, understanding_version: 4, ranking_version: 8 } }],
@@ -59,6 +63,7 @@ function endpoint(options: Options = {}) {
   }
   const rpc = (name: string, args: any) => {
     rpcs.push({ name, args });
+    if (name === "search_episodes_recent_v1" && options.recentRpc) return { abortSignal: options.recentRpc };
     let data: any = [];
     if (name === "token_idf") data = (args?.p_tokens || []).map((token: string) => ({ token, df: options.spelling?.from === token ? 0 : 500 }));
     if (name === "suggest_token_corrections" && options.spelling) data = [{ token: options.spelling.from, suggestion: options.spelling.to, similarity: 0.9 }];
@@ -80,6 +85,7 @@ function endpoint(options: Options = {}) {
     if (String(url).includes("/embeddings")) return new Response(JSON.stringify({ data: [{ embedding: EMB }] }), { status: 200 });
     return new Response("{}", { status: 500 });
   });
+  const warn = vi.fn();
   let handler: (req: Request) => Promise<Response>;
   runInNewContext(code, {
     ...nameHelpers, ...personEvidence, ...exactPhrase, ...temporal, ...podcastPin, ...nameWindows, ...termCoverage, ...complex, ...publisherTranscript, ...guards,
@@ -92,7 +98,7 @@ function endpoint(options: Options = {}) {
     fetch: fetchMock,
     Deno: { env: { get: () => "test" }, serve: (callback: typeof handler) => { handler = callback; } },
     Request, Response, URL, Headers, AbortController, AbortSignal, setTimeout, clearTimeout, TextEncoder, TextDecoder, crypto,
-    console: { log: () => {}, warn: () => {}, error: () => {} },
+    console: { log: () => {}, warn, error: () => {} },
   });
   return {
     run: async (body: Record<string, unknown>) => {
@@ -101,7 +107,7 @@ function endpoint(options: Options = {}) {
       await new Promise((r) => setTimeout(r, 20)); // let fire-and-forget cache writes land
       return { response, text, result: JSON.parse(text) };
     },
-    understand, cohere, lovableAI, hyde, fetchMock, writes, rpcs,
+    understand, cohere, lovableAI, hyde, fetchMock, writes, rpcs, warn,
     embedCalls: () => fetchMock.mock.calls.filter((c) => String(c[0]).includes("/embeddings")).length,
     cacheWrites: () => writes.filter((w) => w.table === "search_query_cache"),
     hitCalls: () => rpcs.filter((r) => r.name === "record_search_cache_hit_v1"),
@@ -118,6 +124,66 @@ const modelCalls = (e: ReturnType<typeof endpoint>) => e.fetchMock.mock.calls.le
 const idsOf = (result: any) => result.episodes.map((x: any) => x.id);
 
 describe("search-hybrid handler (offline mocks)", () => {
+  describe("recent window", () => {
+    const request = { q: "gulyásleves mostanában", rerank: false };
+    const row = { episode_id: "recent-ep", score: 0.02, lex_rank: 1, sem_rank: 0 };
+
+    it("keeps successful candidates in order, deduplicates and accepts empty windows", async () => {
+      const recentRpc = vi.fn(async (_signal: AbortSignal) => ({ data: [row, { ...row, episode_id: "ep1" }], error: null }));
+      const e = endpoint({ recentRpc });
+      const { result } = await e.run(request);
+      expect(recentRpc).toHaveBeenCalledTimes(1);
+      expect(recentRpc.mock.calls[0][0].aborted).toBe(false);
+      expect(result.degraded_for_latency).toBe(false);
+      expect(result.temporal_intent.candidates).toBe(1);
+      const empty = await endpoint({ recentRpc: async () => ({ data: [], error: null }) }).run(request);
+      expect(empty.result.degraded_for_latency).toBe(false);
+      expect(empty.result.temporal_intent.candidates).toBe(0);
+      expect(idsOf(result)).toEqual(["recent-ep", ...idsOf(empty.result)]);
+    });
+
+    it("aborts the only recent request at the deadline even if it never settles", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const recentRpc = vi.fn((_signal: AbortSignal) => new Promise<never>(() => {}));
+        const e = endpoint({ recentRpc });
+        const pending = e.run(request);
+        await vi.advanceTimersByTimeAsync(2499);
+        expect(recentRpc).toHaveBeenCalledTimes(1);
+        const signal = recentRpc.mock.calls[0][0];
+        expect(signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(signal.aborted).toBe(true);
+        await vi.runAllTimersAsync();
+        const { response, result } = await pending;
+        expect(response.status).toBe(200);
+        expect(result.degraded_for_latency).toBe(true);
+        expect(result.temporal_intent.candidates).toBe(0);
+        expect(idsOf(result)).toHaveLength(14);
+        expect(e.rpcs.filter((r) => r.name === "search_episodes_recent_v1")).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([
+      ["rejection", async () => { throw new Error(SENTINEL); }],
+      ["RPC error", async () => ({ data: [row], error: { message: SENTINEL } })],
+      ["malformed payload", async () => ({ data: {}, error: null })],
+      ["malformed row", async () => ({ data: [row, { ...row, episode_id: "" }], error: null })],
+    ] as const)("keeps all-time results and marks degradation on %s", async (_, recentRpc) => {
+      const e = endpoint({ recentRpc });
+      const { response, result, text } = await e.run(request);
+      expect(response.status).toBe(200);
+      expect(result.degraded_for_latency).toBe(true);
+      expect(result.temporal_intent.candidates).toBe(0);
+      expect(idsOf(result)).toHaveLength(14);
+      expect(e.rpcs.filter((r) => r.name === "search_episodes_recent_v1")).toHaveLength(1);
+      expect(text).not.toContain(SENTINEL);
+      expect(e.warn.mock.calls.flat().map(String).join()).not.toContain(SENTINEL);
+    });
+  });
+
   it("privacy: chunk augmentation on never sends chunk text or private metadata, and keeps the timestamp jump", async () => {
     const e = endpoint({ chunkAug: true });
     const { response, text, result } = await e.run({ q: Q });
