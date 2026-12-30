@@ -21,11 +21,9 @@ SELECT now() AS ts, count(*) AS eligible,
   count(*) FILTER(WHERE ev.id IS NOT NULL AND (ev.raw_label,ev.source_ref,ev.excerpt,ev.confidence,ev.captured_at,ev.data)
     IS DISTINCT FROM (m.mention_type,m.source,m.evidence,m.confidence,m.created_at,
       jsonb_build_object('source_evidence',m.source_evidence,'ai_evidence_phrases',m.ai_evidence_phrases))) AS changed_baseline_evidence,
-  count(*) FILTER(WHERE ev.id IS NOT NULL AND (ev.raw_label,ev.source_ref,
-      CASE WHEN obs.id IS NULL THEN ev.excerpt ELSE obs.excerpt END,ev.confidence,ev.captured_at,
-      CASE WHEN obs.id IS NULL THEN ev.data ELSE obs.data->'snapshot' END)
-    IS DISTINCT FROM (m.mention_type,m.source,m.evidence,m.confidence,m.created_at,
-      jsonb_build_object('source_evidence',m.source_evidence,'ai_evidence_phrases',m.ai_evidence_phrases))) AS changed_evidence,
+  count(*) FILTER(WHERE audit.changed) AS changed_evidence,
+  count(*) FILTER(WHERE audit.changed AND audit.recorded IS TRUE) AS captured_unverified,
+  count(*) FILTER(WHERE audit.changed AND audit.recorded IS NOT TRUE) AS changed_without_matching_snapshot,
   count(*) FILTER(WHERE d.outcome='accepted' AND (m.relevance_status<>'accepted' OR m.role_type='production_credit'
     OR nullif(btrim(m.validation_source),'') IS NULL OR src.disposition IS DISTINCT FROM 'decided_accepted'
     OR pair.outcome IS DISTINCT FROM 'accepted' OR pair.detail->>'disposition' IS DISTINCT FROM src.disposition)) AS accepted_without_confirmation
@@ -50,4 +48,25 @@ LEFT JOIN LATERAL (
 LEFT JOIN public.person_pair_dispositions src ON src.person_id=m.person_id AND src.episode_id=m.episode_id
 LEFT JOIN podiverzum_design.relations pr ON pr.subject_id=m.episode_id AND pr.object_id=m.person_id
    AND pr.role='*' AND pr.scope_key='global' AND pr.valid_from IS NULL AND pr.valid_to IS NULL
-LEFT JOIN podiverzum_design.decisions pair ON pair.relation_id=pr.id AND pair.question='publication' AND pair.closed_at IS NULL;
+LEFT JOIN podiverzum_design.decisions pair ON pair.relation_id=pr.id AND pair.question='publication' AND pair.closed_at IS NULL
+-- Keep the original drift and confirmation tests. A stored observation is not a role decision.
+LEFT JOIN podiverzum_design.evidence snap ON snap.id=md5('person_episode_mentions:pending_source:'||d.id||':'||ev.id)::uuid
+  AND snap.evidence_kind='person_episode_mentions:pending_source' AND snap.item_id=m.podcast_id
+  AND snap.relation_id=m.id AND snap.decision_id=d.id AND snap.data->>'base_evidence_id'=ev.id::text
+CROSS JOIN LATERAL (
+  SELECT ev.id IS NOT NULL AND (ev.raw_label,ev.source_ref,
+      CASE WHEN obs.id IS NULL THEN ev.excerpt ELSE obs.excerpt END,ev.confidence,ev.captured_at,
+      CASE WHEN obs.id IS NULL THEN ev.data ELSE obs.data->'snapshot' END)
+    IS DISTINCT FROM (m.mention_type,m.source,m.evidence,m.confidence,m.created_at,
+      jsonb_build_object('source_evidence',m.source_evidence,'ai_evidence_phrases',m.ai_evidence_phrases)) AS changed,
+    snap.id IS NOT NULL AND obs.id IS NULL AND src.person_id IS NULL AND pr.id IS NULL
+      AND d.outcome='pending' AND d.actor='unknown' AND NOT d.locked
+      AND m.relevance_status='pending' AND m.ai_judged_at IS NULL
+      AND coalesce(nullif(btrim(m.validation_source),''),'unknown')='unknown'
+      AND snap.data->'unverified'='true'::jsonb AND snap.data->'source_updated_at'='null'::jsonb
+      AND (snap.raw_label,snap.source_ref,snap.excerpt,snap.confidence,snap.data->'source_created_at',
+        snap.data->'snapshot',snap.data->'role_confidence') IS NOT DISTINCT FROM
+        (m.mention_type,m.source,m.evidence,m.confidence,to_jsonb(m.created_at AT TIME ZONE 'UTC'),
+        jsonb_build_object('source_evidence',m.source_evidence,'ai_evidence_phrases',m.ai_evidence_phrases),
+        coalesce(to_jsonb(m.role_confidence),'null'::jsonb)) AS recorded
+) audit;
