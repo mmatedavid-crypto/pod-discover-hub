@@ -251,3 +251,15 @@ test('checked replay needs two full sets, exact ordered scores, service access a
   assert.throws(()=>probe('checked',-1));
   assert.throws(()=>probe('checked',0,1));
 });
+
+test('checked inputs aggregate uses the production eligibility and both fallback branches', () => {
+  const sql = probe('inputs');
+  assert.match(sql,/FROM authorized a/);
+  assert.match(sql,/v.published_at=a.published_at AND v.show_id=a.show_id/);
+  assert.match(sql,/CASE WHEN checks.same_inputs THEN v.lexemes ELSE live.lexemes END/);
+  assert.match(sql,/CASE WHEN checks.same_inputs THEN v.embedding ELSE live.embedding END/);
+  assert.match(sql,/eligible=unique_ids AND verified>0 AND unsafe_inputs=0/);
+  assert.doesNotMatch(sql,/p_since|q_embedding|search_query_cache|\/\* .* selection \*\//);
+  assert.doesNotMatch(withoutPrivilegeNames(sql),/\b(?:insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
+  assert.throws(()=>probe('inputs',1));
+});

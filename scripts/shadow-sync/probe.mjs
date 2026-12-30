@@ -19,14 +19,25 @@ export function probe(name, ...args) {
     episodes: ['related_episodes'], ann: ['ann'], quotes: ['search'],
     phrases: ['phrase_filter'], recent: ['recent_search'],
     pilot: ['recent_pilot', 1], rollout: ['recent_pilot_coverage'], slice: ['recent_pilot_slice'],
-    checked: ['checked_replay', 6], expanded: ['recent_expanded', 1], yearpilot: ['archive_candidate', 40],
+    inputs: ['checked_inputs'], checked: ['checked_replay', 6], expanded: ['recent_expanded', 1], yearpilot: ['archive_candidate', 40],
     replay: ['recent_replay', 8], reviews: ['role_review_reasons'], snapshots: ['role_snapshot_reasons'],
     private: ['private_vector'], baseline: ['recent_rpc_reference'], coverage: ['vector_coverage'],
   };
   if (!Object.hasOwn(cases, name)) throw new Error('Unknown probe');
   const [file, size] = cases[name];
   let sql = readFileSync(new URL('./' + file + '_check.sql', import.meta.url), 'utf8').trim();
-  if (name === 'episodes') {
+  if (name === 'inputs') {
+    // Reuse the production joins, null semantics and choice of both inputs verbatim.
+    const source = readFileSync(new URL('./checked_recent.sql', import.meta.url), 'utf8');
+    const take = (a,b) => {
+      const start = source.indexOf(a), end = source.indexOf(b,start);
+      if (start < 0 || end <= start || source.lastIndexOf(a)!==start || source.lastIndexOf(b)!==end)
+        throw new Error('Review the checked RPC');
+      return source.slice(start,end).replaceAll('p_since', "(now()-interval '2160 hours')");
+    };
+    sql = substitute(sql, '/* authorized selection */', take('authorized AS MATERIALIZED', ', input AS MATERIALIZED'));
+    sql = substitute(sql, '/* checked selection */', take('FROM authorized a', '\n  ), lexical AS'));
+  } else if (name === 'episodes') {
     sql = substitute(sql, '1 AS ordinal', integer(args.shift(), 1, 7) + ' AS ordinal');
   } else if (name === 'private' || name === 'baseline') {
     sql = substitute(sql, 'SELECT 1 AS batch', 'SELECT ' + integer(args.shift(), 1, 3) + ' AS batch');
