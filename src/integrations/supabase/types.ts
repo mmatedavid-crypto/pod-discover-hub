@@ -19960,6 +19960,10 @@ export type Database = {
         }[]
       }
       get_ai_referral_stats_v1: { Args: { p_days?: number }; Returns: Json }
+      get_checked_prerender_v1: {
+        Args: { p_cutoff: string; p_episode_slug: string; p_show_slug: string }
+        Returns: Json
+      }
       get_cron_health: { Args: Record<PropertyKey, never>; Returns: Json }
       get_data_quality_snapshot_v1: {
         Args: { _recent_days?: number; _sample_limit?: number }
