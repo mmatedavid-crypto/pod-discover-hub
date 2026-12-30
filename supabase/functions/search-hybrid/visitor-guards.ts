@@ -15,20 +15,27 @@ type RecentCandidate = {
   sem_rank: number | null;
 };
 
+type StartRecent = (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown }>;
+
 /** A successful empty window is []. On failure return null and keep the all-time candidates. */
 export async function fetchRecentCandidates(
-  start: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown }>,
+  start: StartRecent,
   timeoutMs: number,
+  stop?: AbortSignal,
 ): Promise<RecentCandidate[] | null> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let expire!: () => void;
   const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
+    expire = () => {
       resolve(null); // Bound the wait even if the transport ignores cancellation.
       controller.abort();
-    }, timeoutMs);
+    };
+    timer = setTimeout(expire, timeoutMs);
+    stop?.addEventListener("abort", expire, { once: true });
   });
   try {
+    if (stop?.aborted) return null;
     const result = await Promise.race([start(controller.signal), deadline]);
     if (!result || result.error != null || !Array.isArray(result.data)) return null;
     const valid = result.data.every((r) =>
@@ -40,6 +47,71 @@ export async function fetchRecentCandidates(
     return null;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    stop?.removeEventListener("abort", expire);
+  }
+}
+
+type RecentPilot = {
+  config: unknown;
+  visitor: boolean;
+  windowDays: number;
+  lang: string | null;
+  embedding: number[] | null;
+  timeoutMs: number;
+};
+
+function sampleUntil(o: RecentPilot): number | null {
+  if (!o.visitor || o.windowDays !== 90 || o.lang !== "hu" || !Number.isFinite(o.timeoutMs) || o.timeoutMs < 1500) return null;
+  if (!o.config || typeof o.config !== "object" || Array.isArray(o.config)) return null;
+  const { percent, until_ms } = o.config as Record<string, unknown>;
+  if (typeof percent !== "number" || !Number.isFinite(percent) || percent <= 0 || percent > 5 ||
+      typeof until_ms !== "number" || !Number.isSafeInteger(until_ms) || until_ms <= Date.now()) return null;
+  if (!Array.isArray(o.embedding) || o.embedding.length !== 768) return null;
+  let nonzero = false;
+  for (const n of o.embedding) {
+    if (!Number.isFinite(n)) return null;
+    if (n !== 0) nonzero = true;
+  }
+  return nonzero && Math.random() * 100 < percent ? until_ms : null;
+}
+
+/** The original is always required. The server-side pilot returns an empty list if stale. */
+export async function fetchRecentWithPilot(
+  original: StartRecent, pilot: StartRecent, options: RecentPilot,
+  report: (outcome: "matched" | "mismatch" | "unavailable" | "original-unavailable") => void,
+): Promise<RecentCandidate[] | null> {
+  const live = fetchRecentCandidates(original, options.timeoutMs);
+  const until = sampleUntil(options);
+  if (until === null) return live;
+
+  const stop = new AbortController();
+  const pending = fetchRecentCandidates(pilot, 600, stop.signal);
+  const baseline = await live;
+  if (!baseline?.length) {
+    stop.abort();
+    report("original-unavailable");
+    return baseline;
+  }
+  // Both deadlines apply, including when a transport ignores its abort signal.
+  const grace = setTimeout(() => stop.abort(), 100);
+  try {
+    const rows = await pending;
+    if (!rows?.length || Date.now() >= until) {
+      report("unavailable");
+      return baseline;
+    }
+    if (rows.length !== baseline.length || rows.length > 60 || !rows.every((r, i) =>
+      r.episode_id === baseline[i].episode_id && r.score === baseline[i].score &&
+      Number.isInteger(r.lex_rank) && r.lex_rank === baseline[i].lex_rank &&
+      Number.isInteger(r.sem_rank) && r.sem_rank === baseline[i].sem_rank
+    )) {
+      report("mismatch");
+      return baseline;
+    }
+    report("matched");
+    return rows.map(({ episode_id, score, lex_rank, sem_rank }) => ({ episode_id, score, lex_rank, sem_rank }));
+  } finally {
+    clearTimeout(grace);
   }
 }
 
