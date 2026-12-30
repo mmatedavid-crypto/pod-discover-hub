@@ -14,7 +14,9 @@ WITH run AS MATERIALIZED (
 ), cases(batch,probe,q,with_vector,days,limit_n,lang,alpha_lex) AS (
   VALUES
     (1,'lexical','podcast OR magyar OR ev',false,1,60,'hu',1.0),
-    (1,'hybrid','podcast OR magyar OR ev',true,1,NULL,'hu',NULL),
+    -- One quiet day may have fewer than 60 results. Exercise the full default cap separately.
+    (1,'hybrid_day','podcast OR magyar OR ev',true,1,NULL,'hu',NULL),
+    (1,'hybrid','podcast OR magyar OR ev',true,7,NULL,'hu',NULL),
     (1,'empty',NULL,false,1,60,'hu',0.45),
     (1,'minimum','podcast OR magyar OR ev',true,1,0,NULL,0.5),
     (2,'wide','podcast OR magyar OR ev',true,7,250,'hu',0.45),
@@ -89,9 +91,10 @@ WITH run AS MATERIALIZED (
   FROM inputs i LEFT JOIN paired p USING(probe)
   GROUP BY i.batch,i.probe,i.with_vector,(i.q_embedding IS NOT NULL)
 )
-SELECT now() checked_at,*,coalesce(fixture_ready AND position_drift+score_drift+rank_drift=0 AND
+SELECT now() checked_at,*,coalesce(fixture_ready AND actual_n=reference_n AND position_drift+score_drift+rank_drift=0 AND
   CASE probe WHEN 'lexical' THEN lexical_n>0 AND semantic_n=0
     WHEN 'hybrid' THEN lexical_n>0 AND semantic_n>0 AND reference_n=60
+    WHEN 'hybrid_day' THEN lexical_n>0 AND semantic_n>0 AND reference_n BETWEEN 1 AND 60
     WHEN 'empty' THEN reference_n=0
     WHEN 'minimum' THEN reference_n=1
     WHEN 'wide' THEN reference_n=200 AND lexical_n>0 AND semantic_n>0
