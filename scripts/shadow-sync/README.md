@@ -101,10 +101,18 @@ Only the server-rendered show detail can sample the service-only candidate, at m
 
 Each sampled request compares every ordered year, count and precise latest timestamp. Incomplete, empty, late, malformed or changed lists use the original answer. The candidate must complete within 400 ms and no more than 35 ms after the original finishes. The log reports only a fixed outcome. Check real RPC usage separately from operator probes. An agreeing year count is insufficient evidence to switch the underlying episode list.
 
+For a full `yearpilot` pass, increase the offset by 40 while the cohort fingerprint and available count stay constant. The fingerprint includes the actual priority and exclusion ordering through the ordered IDs and exclusion flags. Require both supported functions, an enabled and fresh snapshot on every page, exactly the requested number of shows up to the final partial page, and zero unexpected replies. Check that `both_empty + excluded_lists + missing_lists = original_only` and `matched + drift + original_only = shows`. Investigate nonzero drift and missing lists separately. A concurrent source edit may still change an individual show between transactions.
+
 ## Older vector revisions during a capped slot
 
 Use `vector_catchup.sql` as the catalog owner only when the scheduled catalog pass completed cleanly and only the vector limit was reached. Inspect `health.sql` first. The script requires the current dispatch and its receipt, the reviewed job revision and the shared writer lock. It skips new records and recent episodes. It considers the newest 2,000 source updates from the two hours before that dispatch, updating up to 100 older inactive copies and verifying both representations. No embeddings are generated.
 
 Run the whole file in one connection as a rollback trial outside the writer windows. Check the counts and timing. For an approved single batch, replace only the final `ROLLBACK;` with `COMMIT;`. Check each receipt separately. Stop at a short batch, a guard failure or a change in the scheduled revision. A zero result is specific to the limited selection. The manual receipt cannot authorize either live pilot. Recheck vector coverage, the next scheduled dispatch, pool parity and the two RPCs before drawing conclusions about readiness.
 
-For a full `yearpilot` pass, increase the offset by 40 while the cohort fingerprint and available count stay constant. The fingerprint includes the actual priority and exclusion ordering through the ordered IDs and exclusion flags. Require both supported functions, an enabled and fresh snapshot on every page, exactly the requested number of shows up to the final partial page, and zero unexpected replies. Check that `both_empty + excluded_lists + missing_lists = original_only` and `matched + drift + original_only = shows`. Investigate nonzero drift and missing lists separately. A concurrent source edit may still change an individual show between transactions.
+## Interpreting differences
+
+`show_order_check.sql` separates missing items edited after the last completed scheduled start from older or undated gaps. A newer edit suggests normal import lag. Recheck after the next completed slot. All gaps still count toward order differences, including the displacement of other episodes.
+
+`roles_check.sql` reports how many changed evidence records already have a matching unverified snapshot. The match requires the same source, excerpt, creation time, confidence, payload, score and baseline on an unlocked pending decision with no pair disposition. Unknown or changed values stay unresolved. The original drift, approval and review counts remain independent. Check the broader 36-hour and rotating-slice review with `role_snapshot_reasons_check.sql`.
+
+Run `node scripts/shadow-sync/diagnostics.test.mjs --fixture` for the synthetic SQL. Expect zero bad gaps, zero mismatches, one captured and eleven unmatched changes.
