@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 // PostgreSQL operator scripts only. No Supabase client, service key, network or DDL.
 export const jobs = Object.freeze({
-  content: { minute: '3,33', parts: ['editorial', 'transcripts'] },
+  content: { minute: '3,33', parts: ['editorial', 'descriptions', 'transcripts'] },
   roles: { minute: '11,41', parts: ['roles'] },
   links: { minute: '18,48', parts: ['platforms'] },
 });

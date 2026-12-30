@@ -80,7 +80,7 @@ BEGIN
     IF outcome_new='accepted' AND (pr.disposition IS DISTINCT FROM 'decided_accepted'
         OR pr.shadow_outcome IS DISTINCT FROM 'accepted' OR pr.shadow_disposition IS DISTINCT FROM pr.disposition) THEN
       IF old_d.outcome='accepted' AND pr.shadow_outcome IN ('rejected','blocked','needs_review')
-         AND pr.shadow_disposition=pr.disposition THEN CONTINUE; END IF;
+         AND pr.shadow_disposition=pr.disposition THEN n_review:=n_review+1; CONTINUE; END IF;
       outcome_new:='needs_review';
       n_review:=n_review+1;
     END IF;
@@ -88,6 +88,13 @@ BEGIN
       'role_type',x.role_type,'role_confidence',x.role_confidence,'role_reason',x.role_reason,
       'ai_identity_match',x.ai_identity_match,'ai_judged_at',x.ai_judged_at AT TIME ZONE 'UTC');
     evidence_new:=jsonb_build_object('source_evidence',x.source_evidence,'ai_evidence_phrases',x.ai_evidence_phrases);
+    -- Do not persist a signed URL or a credential in any evidence or decision path.
+    payload:=jsonb_build_array(x.mention_type,x.source,x.evidence,x.confidence,evidence_new,
+      x.ai_reason,x.ai_model,actor_new,detail_new)::text;
+    IF payload ~* v_bad OR payload ~* '(bearer[[:space:]]|sk-[[:alnum:]_-]{12}|eyJ[[:alnum:]_-]+[.]|"(authorization|password|api[_-]?key|secret|access_token)"[[:space:]]*:)' THEN
+      n_review:=n_review+1;
+      CONTINUE;
+    END IF;
     did:=coalesce(old_d.id,md5('person_episode_mentions:publication:'||x.id)::uuid);
     eid:=CASE WHEN old_d.previous_id IS NULL THEN md5('person_episode_mentions:evidence:'||x.id)::uuid
          ELSE md5('person_episode_mentions:evidence:rev:'||did)::uuid END;
@@ -99,7 +106,7 @@ BEGIN
     END IF;
     change_at:=coalesce(x.ai_judged_at,x.created_at);
     IF old_d.id IS NOT NULL THEN
-      IF old_d.policy_version<>'legacy:person_episode_mentions' THEN
+      IF old_d.policy_version IS DISTINCT FROM 'legacy:person_episode_mentions' THEN
         n_review:=n_review+1;
         CONTINUE;
       END IF;
@@ -130,10 +137,6 @@ BEGIN
         END IF;
         prior_eid:=coalesce(observation.id,old_e.id);
         payload:=jsonb_build_array(x.mention_type,x.source,x.evidence,x.confidence,evidence_new)::text;
-        IF payload ~* v_bad OR payload ~* '(bearer[[:space:]]|sk-[[:alnum:]_-]{12}|eyJ[[:alnum:]_-]+[.]|"(authorization|password|api[_-]?key|secret|access_token)"[[:space:]]*:)' THEN
-          n_review:=n_review+1;
-          CONTINUE;
-        END IF;
         INSERT INTO podiverzum_design.evidence(id,item_id,relation_id,decision_id,evidence_kind,ordinal,
           raw_label,source_ref,excerpt,confidence,captured_at,data)
         VALUES(md5('person_episode_mentions:observation:'||did||':'||prior_eid||':'||payload)::uuid,

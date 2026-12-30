@@ -30,7 +30,7 @@ begin
       select m.id from public.episode_spotify_meta m where pl_keys is null and m.id between pl_lo and pl_hi
         and not exists(select from podiverzum_design.source_links l where l.id=m.id)
       union
-      select m.id from public.episode_spotify_meta m where m.updated_at>=now()-interval '6 hours'
+      select m.id from public.episode_spotify_meta m where pl_keys is null and m.updated_at>=now()-interval '6 hours'
         and not exists(select from podiverzum_design.source_links l where l.id=m.id)
     ), eligible as materialized (
       select p.id,p.spotify_id,p.spotify_match_status,p.youtube_channel_id,p.youtube_pairing_status,
@@ -78,7 +78,7 @@ begin
         case when c.channel_thumbnail_url ~ '^https://[a-z0-9.-]+/[a-zA-Z0-9._~=/+-]*$' then c.channel_thumbnail_url end,
         null,null,jsonb_build_object('subscriber_count',c.subscriber_count,'video_count',c.video_count),'podcast_youtube_candidates:'||c.id
       from public.podcast_youtube_candidates c join eligible p on p.id=c.podcast_id
-      where not exists(select from podiverzum_design.source_links l where l.id=c.id)
+      where pl_keys is null and not exists(select from podiverzum_design.source_links l where l.id=c.id)
       union all
       select md5('source_links:spotify:show:'||p.id)::uuid,p.id,'spotify','show',p.spotify_id,p.created_at,
         coalesce(p.spotify_last_synced_at,p.updated_at),p.spotify_match_method,p.spotify_match_confidence,p.spotify_match_status,
@@ -87,7 +87,7 @@ begin
           and substring(p.spotify_url from '^https://open[.]spotify[.]com/(?:intl-[A-Za-z]{2}/)?show/([A-Za-z0-9]{22})(?:[/?#]|$)')=p.spotify_id
           and not exists(select from public.podcasts other where other.id<>p.id and other.spotify_id=p.spotify_id),
         null,p.spotify_description,null,null,null,null,null,p.spotify_explicit,'{}'::jsonb,'podcasts:'||p.id
-      from public.podcasts p join eligible a on a.id=p.id where nullif(btrim(p.spotify_id),'') is not null
+      from public.podcasts p join eligible a on a.id=p.id where pl_keys is null and nullif(btrim(p.spotify_id),'') is not null
         and not exists(select from podiverzum_design.source_links l where l.id=md5('source_links:spotify:show:'||p.id)::uuid)
     )
     select * from pending order by ok desc nulls last,fetched,id limit 500
@@ -116,7 +116,11 @@ begin
       or exists(select from podiverzum_design.decisions d where d.id=pl_did) then
       pl_review := pl_review+1; continue;
     end if;
-    pl_primary := pl.ok is true and not exists(select from podiverzum_design.source_links l where l.item_id=pl.item_id
+    -- A remapped Spotify ID must never acquire two live owners in the shadow catalog.
+    pl_primary := pl.ok is true and (pl.provider<>'spotify' or not exists(
+      select from podiverzum_design.source_links prior where prior.source_id=pl_sid
+      and prior.item_id<>pl.item_id and prior.valid_to is null and prior.is_primary))
+      and not exists(select from podiverzum_design.source_links l where l.item_id=pl.item_id
         and l.channel=pl.provider and l.purpose=pl.kind and l.is_primary and l.valid_to is null);
     pl_outcome := case when pl_primary then 'accepted' when pl.status='rejected' then 'rejected'
       when pl.status='candidate' then 'candidate' else 'needs_review' end;
