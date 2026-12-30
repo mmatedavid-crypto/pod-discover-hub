@@ -1877,6 +1877,13 @@
       "when": 1798652340102,
       "tag": "0267_recent_pilot_scalar_ranks",
       "breakpoints": true
+    },
+    {
+      "idx": 268,
+      "version": "7",
+      "when": 1798655089552,
+      "tag": "0268_catalog_rss_delta",
+      "breakpoints": true
     }
   ]
 }
