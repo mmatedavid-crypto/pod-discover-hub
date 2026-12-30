@@ -46,7 +46,7 @@ function withoutPrivilegeNames(sql) {
 test('Each audit uses a fresh read-only transaction and a bounded wait', () => {
   for (const [name,...args] of [['archive',0],['shows',4],['episodes',1],['ann'],['quotes'],['phrases'],['recent',7,0],
     ['private',1],['baseline',1],['coverage'],['pilot',0],['rollout'],['slice',0],
-    ['replay',8],['reviews'],['snapshots']]) {
+    ['expanded',0],['yearpilot',0],['replay',8],['reviews'],['snapshots']]) {
     const sql = probe(name,...args);
     assert.ok(sql.startsWith("BEGIN READ ONLY;\nSET LOCAL statement_timeout='12s';"));
     assert.ok(sql.endsWith('ROLLBACK;'));
@@ -181,4 +181,40 @@ test('Role diagnostics bound the scanned slice and return only aggregate causes'
   for (const label of ['existing_public_pair','existing_shadow_pair','already_approved','sensitive_source','snapshot_key_in_use'])
     assert.ok(snapshots.includes("'" + label + "'"));
   assert.match(snapshots,/cardinality\(blockers\)=0\) AS eligible_now/);
+});
+
+test('Expanded recent searches require lexical and semantic coverage', () => {
+  const sql = probe('expanded',17);
+  assert.match(sql,/OFFSET 17 LIMIT 1/);
+  assert.equal(sql.match(/md5\(pg_get_functiondef/g)?.length,2);
+  assert.match(sql,/fresh IS TRUE AND baseline_supported AND pilot_supported AND length\(q\)<=1200/);
+  assert.match(sql,/public.vector_dims\(vec\)=768 THEN public.l2_norm/);
+  assert.doesNotMatch(sql.slice(sql.indexOf('), counts AS')),/\b(q|vec|q_norm|episode_id|embedding)\b/);
+  const shapes = [...sql.matchAll(/\('([a-z]+)','([^']*)'\)/g)];
+  assert.deepEqual(shapes.map(([,name,q])=>[name,q ? q.split(' OR ').length : 0]),
+    [['empty',0],['single',1],['phrase',1],['four',4],['twelve',12]]);
+  for (const [,,q] of shapes) for (const term of q.split(' OR '))
+    if (term.includes(' ')) assert.match(term,/^"[^"]+"$/);
+  assert.equal(sql.match(/WITH ORDINALITY/g)?.length,2);
+  assert.match(sql,/FULL JOIN pilot b USING\(k,ordinality\)/);
+  assert.match(sql,/WHERE moved OR score_drift OR rank_drift/);
+  assert.match(sql,/cases=5 AND full_pairs=5\s+AND lanes_exercised IS TRUE AND differences=0 AS passed/);
+});
+
+test('The archive RPC check calls both full lists and distinguishes absence from equality', () => {
+  const sql = probe('yearpilot',40);
+  assert.match(sql,/OFFSET 40 LIMIT 40/);
+  assert.equal(sql.match(/md5\(pg_get_functiondef/g)?.length,2);
+  assert.equal(sql.match(/WITH ORDINALITY/g)?.length,2);
+  assert.match(sql,/get_podcast_archive_years_v1\(p.id,3\)/);
+  assert.match(sql,/get_podcast_archive_years_pilot_v1\(p.id\)/);
+  assert.match(sql,/candidate IS NOT NULL AND original=candidate/);
+  assert.match(sql,/excluded OR NOT\(enabled AND fresh\)/);
+  assert.match(sql,/candidate IS NOT NULL AND original IS DISTINCT FROM candidate/);
+  for (const id of ['expanded','yearpilot']) {
+    assert.throws(() => probe(id,-1));
+    assert.throws(() => probe(id,10001));
+    assert.throws(() => probe(id,2,2));
+    assert.throws(() => probe(id,'0; SELECT 1'));
+  }
 });

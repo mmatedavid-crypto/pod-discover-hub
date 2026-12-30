@@ -28,6 +28,7 @@ const UNDERSTANDING = { intent: "topic", core_topic: "gulyásleves", entities: [
 type Options = {
   bot?: boolean; chunkAug?: boolean; cacheRow?: Record<string, unknown> | null; cacheDelayMs?: number;
   spelling?: { from: string; to: string }; noHits?: boolean; recentRpc?: (signal: AbortSignal) => Promise<unknown>;
+  exhausted?: boolean;
   recentPilot?: unknown; pilotRpc?: (signal: AbortSignal) => Promise<unknown>; trusted?: boolean;
 };
 
@@ -95,7 +96,7 @@ function endpoint(options: Options = {}) {
     ...nameHelpers, ...personEvidence, ...exactPhrase, ...temporal, ...podcastPin, ...nameWindows, ...termCoverage, ...complex, ...publisherTranscript, ...guards,
     createClient: () => ({ from: builder, rpc }),
     detectBot: () => ({ isBot: !!options.bot, ua: "test", reason: options.bot ? "ua" : "" }),
-    takePublicAiCall: async () => true,
+    takePublicAiCall: async () => !options.exhausted,
     loadCuratedSynonyms: () => Promise.resolve({ matched_terms: [], expansions: [] }),
     understandQuery: understand, callLovableAI: lovableAI, cohereRerank: cohere, getHydeExpansion: hyde,
     detectAdjNounTopic: () => null, buildExpandedQuery: (q: string) => q, blendEmbeddings: (a: unknown) => a,
@@ -337,6 +338,20 @@ describe("search-hybrid handler (offline mocks)", () => {
     expect(result.reranked).toBe(false);
     expect(result.degraded_for_latency).toBe(false);
     expect(idsOf(result)[0]).toBe("ep1");
+  });
+
+  it("only the trusted internal request can lift the crawler gate, even at the visitor cap", async () => {
+    const internal = endpoint({ bot: true, trusted: true, exhausted: true });
+    await internal.run({ q: Q });
+    expect(internal.understand).toHaveBeenCalledTimes(1);
+    expect(internal.embedCalls()).toBe(1);
+
+    const capped = endpoint({ exhausted: true });
+    const { result } = await capped.run({ q: Q });
+    expect(capped.understand).not.toHaveBeenCalled();
+    expect(capped.embedCalls()).toBe(0);
+    expect(capped.cohere).not.toHaveBeenCalled();
+    expect(result.reranked).toBe(false);
   });
 
   it("bot: no reranker, no model call, no cache write and no hit counter", async () => {
