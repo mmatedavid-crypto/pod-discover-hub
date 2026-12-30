@@ -1807,8 +1807,8 @@ Deno.serve(async (req) => {
         }
         q = rewritten;
         qNorm = normalizeQ(rewritten);
-        const newEmb = hasBudget(5000) ? await embed(rewritten, 1200) : null;
-        if (!newEmb) markLatencyDegrade();
+        const newEmb = !isBot && hasBudget(5000) ? await embed(rewritten, 1200) : null;
+        if (!isBot && !newEmb) markLatencyDegrade();
         if (newEmb) q_embedding = newEmb;
         const newGateTokens = tokenizeForRareGate(rewritten, false);
         try {
@@ -2214,7 +2214,7 @@ Deno.serve(async (req) => {
         }
       }
 
-      if (entityName && contextTerms) {
+      if (!isBot && entityName && contextTerms) {
         const sectorQText = `${entityName} ${contextTerms}`.trim();
         const sectorEmb = await embed(sectorQText, 1200);
         if (sectorEmb) {

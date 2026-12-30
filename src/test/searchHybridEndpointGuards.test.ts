@@ -24,7 +24,7 @@ const podcast = { id: "p1", slug: "gasztro", title: "Gasztro műsor", language: 
 const EMB = Array.from({ length: 768 }, () => 0.01);
 const UNDERSTANDING = { intent: "topic", core_topic: "gulyásleves", entities: [], synonyms: [], must: [], __uv: 99 };
 
-type Options = { bot?: boolean; chunkAug?: boolean; cacheRow?: Record<string, unknown> | null; cacheDelayMs?: number };
+type Options = { bot?: boolean; chunkAug?: boolean; cacheRow?: Record<string, unknown> | null; cacheDelayMs?: number; spelling?: { from: string; to: string }; noHits?: boolean };
 
 function endpoint(options: Options = {}) {
   const episodes = Array.from({ length: 14 }, (_, i) => ({
@@ -60,8 +60,9 @@ function endpoint(options: Options = {}) {
   const rpc = (name: string, args: any) => {
     rpcs.push({ name, args });
     let data: any = [];
-    if (name === "token_idf") data = (args?.p_tokens || []).map((token: string) => ({ token, df: 500 }));
-    if (name === "search_episodes_hybrid") data = episodes.slice(0, 14).map((e, i) => ({ episode_id: e.id, lex_score: 1 - i * 0.01, sem_score: 0.9 - i * 0.01, hybrid_score: 0.95 - i * 0.01 }));
+    if (name === "token_idf") data = (args?.p_tokens || []).map((token: string) => ({ token, df: options.spelling?.from === token ? 0 : 500 }));
+    if (name === "suggest_token_corrections" && options.spelling) data = [{ token: options.spelling.from, suggestion: options.spelling.to, similarity: 0.9 }];
+    if (name === "search_episodes_hybrid") data = options.noHits ? [] : episodes.slice(0, 14).map((e, i) => ({ episode_id: e.id, lex_score: 1 - i * 0.01, sem_score: 0.9 - i * 0.01, hybrid_score: 0.95 - i * 0.01 }));
     if (name === "search_episode_chunks") data = [{
       episode_id: "chunk-ep", similarity: 0.83, best_source: SENTINEL, chunk_idx: 4, content_snippet: SENTINEL, content: SENTINEL,
       timestamp_start_seconds: 1324, timestamp_end_seconds: 1390, segment_start_idx: 3, segment_end_idx: 9,
@@ -217,5 +218,23 @@ describe("search-hybrid handler (offline mocks)", () => {
     expect(e.embedCalls()).toBe(1);
     expect(e.hitCalls()).toHaveLength(1);
     expect(e.cacheWrites()).toEqual([]);
+  });
+
+  it("bot: spelling stays lexical without a rewritten-query or sector embedding, and is not latency-degraded", async () => {
+    const spelling = { from: "gulyasleves", to: "gulyaslevest" };
+    const bot = endpoint({ bot: true, spelling });
+    const { result } = await bot.run({ q: spelling.from });
+    expect(result.spell_corrections).toEqual([spelling]);
+    expect(bot.rpcs.find((r) => r.name === "search_episodes_hybrid")?.args.q).toBe(spelling.to);
+    expect(bot.embedCalls()).toBe(0);
+    expect(result.degraded_for_latency).toBe(false);
+
+    const sector = endpoint({ bot: true, noHits: true });
+    await sector.run({ q: "BTC" });
+    expect(sector.embedCalls()).toBe(0);
+
+    const visitor = endpoint({ spelling });
+    await visitor.run({ q: spelling.from });
+    expect(visitor.embedCalls()).toBe(2);
   });
 });
