@@ -3,16 +3,19 @@ import { pathToFileURL } from 'node:url';
 
 // PostgreSQL operator scripts only. No Supabase client, service key, network or DDL.
 export const jobs = Object.freeze({
+  state: { minute: '6,21,36,51', parts: ['state'], version: 'v6', timeout: 20 },
   content: { minute: '3,33', parts: ['editorial', 'descriptions', 'transcripts'] },
   roles: { minute: '11,41', parts: ['roles'] },
   links: { minute: '18,48', parts: ['platforms'] },
 });
 const fragment = name => readFileSync(new URL('./' + name + '.sql', import.meta.url), 'utf8').trim();
-const jobName = key => 'podiverzum-shadow-' + key + '-v5';
-const runType = key => 'shadow_' + key + '_v5';
+const version = key => jobs[key].version ?? 'v5';
+const jobName = key => 'podiverzum-shadow-' + key + '-' + version(key);
+const runType = key => 'shadow_' + key + '_' + version(key);
 
 function body(key, options) {
   const { parts } = jobs[key];
+  const origin = key==='state' ? "v_note:=v_note||jsonb_build_object('trigger','" + (options.capture?'manual':'cron') + "');\n" : '';
   const code = parts.map(part => fragment(part) + "\nv_note:=v_note||jsonb_build_object('" + part + "_end_ms',round(extract(epoch FROM clock_timestamp()-v_start)*1000));").join('\n');
   return `DO $shadow$
 DECLARE
@@ -58,11 +61,11 @@ BEGIN
     v_note:=jsonb_build_object('slot',v_slot);
 ${code}
   END IF;
-  SELECT EXISTS (SELECT FROM jsonb_each_text(v_note) AS m(k,v)
+${origin}  SELECT EXISTS (SELECT FROM jsonb_each_text(v_note) AS m(k,v)
     WHERE (k ~ '_review$' AND v <> '0') OR (k ~ '_at_limit$' AND v='true')) INTO v_review;
   v_note:=v_note||jsonb_build_object('elapsed_ms',round(extract(epoch FROM clock_timestamp()-v_start)*1000));
   INSERT INTO podiverzum_design.runs(id,run_type,version_tag,state,started_at,finished_at,summary)
-  VALUES(gen_random_uuid(),'${runType(key)}${options.backfill?'_backfill':''}','v5',CASE WHEN v_review THEN 'review' ELSE 'completed' END,
+  VALUES(gen_random_uuid(),'${runType(key)}${options.backfill?'_backfill':''}','${version(key)}',CASE WHEN v_review THEN 'review' ELSE 'completed' END,
          v_start,clock_timestamp(),v_note);
   ${options.capture ? "PERFORM set_config('podcheck.result',v_note::text,true);" : ''}
 END;
@@ -78,8 +81,8 @@ export function build(key, mode='trial') {
   const sql = `BEGIN ISOLATION LEVEL REPEATABLE READ;
 SET LOCAL search_path=pg_catalog,podiverzum_design;
 SET LOCAL lock_timeout='2s';
-SET LOCAL statement_timeout='45s';
-SET LOCAL timezone='UTC';
+SET LOCAL statement_timeout='${jobs[key].timeout ?? 45}s';
+SET LOCAL timezone='UTC';${key==='state' ? "\nSET LOCAL row_security=off;" : ''}
 ${mode.startsWith('backfill') ? fragment('backfill') : ''}
 ${body(key,{capture:mode!=='command',backfill:mode.startsWith('backfill')})}`;
   if (mode==='command') return sql+'\nCOMMIT;';

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { build, jobs } from './build.mjs';
 
@@ -18,11 +19,15 @@ for (const [key,def] of Object.entries(jobs)) {
     assert.equal(build(key,'apply'),trial.replace(/ROLLBACK;$/,'COMMIT;'));
     const cmd=build(key,'command');
     assert.ok(cmd.endsWith('COMMIT;'));
-    assert.equal(cmd.slice(0,cmd.indexOf('  \nEND;\n$shadow$;')),trial.slice(0,trial.indexOf('  PERFORM set_config(\'podcheck.result\'')));
+    const manual=cmd.replace("'trigger','cron'","'trigger','manual'");
+    const end=manual.indexOf('  \nEND;\n$shadow$;');
+    assert.ok(end>0);
+    assert.equal(manual.slice(0,end),trial.slice(0,trial.indexOf("  PERFORM set_config('podcheck.result'")));
     for (const word of ['pg_try_advisory_xact_lock','has_schema_privilege','has_any_column_privilege','relrowsecurity','shadow_catalog_v4','podcast_feed_blocklist','statement_timeout','lock_timeout']) assert.ok(cmd.includes(word));
     assert.ok(cmd.indexOf('Shadow access changed') < cmd.indexOf('INSERT INTO podiverzum_design.runs'));
     assert.doesNotMatch(cmd, /\b(?:CREATE|DROP|TRUNCATE|ALTER|DELETE\s+FROM|GRANT|REVOKE|EXECUTE|COPY)\s+(?!privilege)/i);
-    for(const [,table] of cmd.matchAll(/\b(?:INSERT\s+INTO|UPDATE)\s+([a-z0-9._]+)/ig)) {
+    for(const [,table] of cmd.replace(/DO UPDATE SET/gi,'').matchAll(/\b(?:INSERT\s+INTO|UPDATE)\s+([a-z0-9._]+)/ig)) {
+      if (key==='state') { assert.match(table,/^podiverzum_design\.(profiles|user_state|events|runs)$/); continue; }
       assert.match(table,/^podiverzum_design\.(sources|source_versions|source_links|evidence|relations|decisions|texts|search_units|runs)$/);
     }
     assert.doesNotMatch(cmd,/\b(?:net\.|http_post\(|cron\.|service_role_key|api\.openai\.com)/i);
@@ -65,7 +70,7 @@ test('Platform decisions cannot overwrite manual choices or promote rejected vid
   assert.match(t,/match_confidence>=0.8/);
 });
 test('Audits only read',()=>{
-  for(const name of ['roles_check','role_conflicts_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','descriptions_check','health']) {
+  for(const name of ['roles_check','role_conflicts_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','descriptions_check','state_check','pages_check','pagination_check','role_pending_check','health']) {
     assert.doesNotMatch(read(name+'.sql'),/\b(?:update|insert|delete|create|drop|truncate|alter|execute|grant|revoke)\b/i);
   }
 });
@@ -108,4 +113,44 @@ test('Source and evidence checks precede any mutation',()=>{
   assert.match(links,/prior.item_id<>pl.item_id and prior.valid_to is null and prior.is_primary/);
   assert.match(links,/where pl_keys is null and m.updated_at/);
   assert.match(links,/where pl_keys is null and nullif\(btrim\(p.spotify_id/);
+});
+
+test('The original companion job commands remain byte-compatible',()=>{
+  const deployed={
+    content:'ca211dc759677c1f5cc15328114759bc',
+    roles:'989ceaac47fb3553b82382110571491f',
+    links:'4095a3bf9bf317e86ca2b281b74f23ee'
+  };
+  for (const [k,digest] of Object.entries(deployed)) {
+    assert.equal(createHash('md5').update(build(k,'command')).digest('hex'),digest);
+  }
+});
+test('State requires a complete source, a matching profile and the original parent',()=>{
+  const sql=build('state','command');
+  assert.match(sql,/SET LOCAL row_security=off/);
+  assert.match(sql,/SET LOCAL statement_timeout='20s'/);
+  assert.match(sql,/cur\.updated_at<excluded\.updated_at/);
+  assert.match(sql,/cur\.auth_user=excluded\.auth_user/);
+  assert.match(sql,/p\.user_id<>ALL\(st_unsaved\)/);
+  assert.match(sql,/x\.owner_id=ANY\(st_owners\)/);
+  assert.match(sql,/x\.user_id=ANY\(st_owners\)/);
+  assert.equal(sql.match(/d\.show_id=ep\.podcast_id/g)?.length,2);
+  assert.match(sql,/\(s\.profile_id,s\.item_id,s\.state_type\) IS DISTINCT FROM \(x\.owner_id,x\.item,x\.typ\)/);
+  assert.match(sql,/ON CONFLICT\(profile_id,item_id,state_type\)/);
+  assert.doesNotMatch(sql,/public\.user_roles|podiverzum_design\.memberships|auth\.users|x\.source(?! IS NOT NULL)/);
+});
+test('Removed marks and follows are reversible. Playback and events are preserved',()=>{
+  const sql=read('state.sql');
+  const disabled=sql.slice(sql.indexOf('UPDATE podiverzum_design.user_state'),sql.indexOf('GET DIAGNOSTICS st_hidden'));
+  assert.match(disabled,/SET flag=false,note=NULL/);
+  assert.doesNotMatch(disabled,/playback_progress/);
+  assert.match(disabled,/NOT EXISTS\(SELECT FROM public\.user_episode_marks m WHERE m\.id=s\.id\)/);
+  assert.match(disabled,/NOT EXISTS\(SELECT FROM public\.user_podcast_follows f WHERE f\.id=s\.id\)/);
+  assert.match(sql,/cur\.flag IS FALSE AND cur\.note IS NULL/);
+  assert.match(sql,/cur\.id=excluded\.id AND cur\.note IS NULL\s+AND excluded\.updated_at>cur\.updated_at/);
+  for(const kind of ['play_start','play_30s','play_complete','like','dislike','skip','dismiss']) {
+    assert.ok(sql.includes("'legacy:interaction:"+kind+"'"));
+  }
+  assert.match(sql,/LIMIT 500 ON CONFLICT\(id\) DO NOTHING/);
+  assert.doesNotMatch(sql,/UPDATE podiverzum_design\.events/i);
 });
