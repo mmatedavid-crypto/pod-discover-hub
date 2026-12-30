@@ -65,7 +65,7 @@ test('Platform decisions cannot overwrite manual choices or promote rejected vid
   assert.match(t,/match_confidence>=0.8/);
 });
 test('Audits only read',()=>{
-  for(const name of ['roles_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','health']) {
+  for(const name of ['roles_check','role_conflicts_check','transcripts_check','editorial_check','routing_check','platforms_check','video_check','descriptions_check','health']) {
     assert.doesNotMatch(read(name+'.sql'),/\b(?:update|insert|delete|create|drop|truncate|alter|execute|grant|revoke)\b/i);
   }
 });
@@ -89,4 +89,23 @@ test('Rotation covers all UUID prefixes exactly once per cycle',()=>{
     assert.equal(prefixes.size,16**digits);
     assert.ok(prefixes.has('0'.repeat(digits)) && prefixes.has('f'.repeat(digits)));
   }
+});
+
+test('The description copy has an origin, a hard limit and no public activation',()=>{
+  const text=read('descriptions.sql');
+  assert.match(text,/FROM diff WHERE ok ORDER BY stamp,id,k LIMIT 60/);
+  assert.match(text,/'legacy_private',false,false,false/);
+  assert.match(text,/ds_clean\+ds_cards<>ds_proofs/);
+  assert.match(text,/nullif\(btrim\(f.body\),''\) IS NOT NULL OR t.id IS NOT NULL/);
+  assert.doesNotMatch(text,/\bUPDATE\s+|\bDELETE\s+|\bON CONFLICT DO UPDATE/i);
+  assert.match(read('descriptions_check.sql'),/public.get_episode_public_clean_description_v2/);
+});
+test('Source and evidence checks precede any mutation',()=>{
+  const roles=read('roles.sql');
+  const links=read('platforms.sql');
+  assert.ok(roles.indexOf('IF payload ~* v_bad')>=0 &&
+    roles.indexOf('IF payload ~* v_bad')<roles.indexOf('UPDATE podiverzum_design.decisions'));
+  assert.match(links,/prior.item_id<>pl.item_id and prior.valid_to is null and prior.is_primary/);
+  assert.match(links,/where pl_keys is null and m.updated_at/);
+  assert.match(links,/where pl_keys is null and nullif\(btrim\(p.spotify_id/);
 });
