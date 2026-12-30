@@ -18,6 +18,7 @@ export function probe(name, ...args) {
     archive: ['archive_years', 40], shows: ['show_recommendations', 4],
     episodes: ['related_episodes'], ann: ['ann'], quotes: ['search'],
     phrases: ['phrase_filter'], recent: ['recent_search'],
+    pilot: ['recent_pilot', 1], rollout: ['recent_pilot_coverage'], slice: ['recent_pilot_slice'],
     private: ['private_vector'], baseline: ['recent_rpc_reference'], coverage: ['vector_coverage'],
   };
   if (!Object.hasOwn(cases, name)) throw new Error('Unknown probe');
@@ -27,6 +28,8 @@ export function probe(name, ...args) {
     sql = substitute(sql, '1 AS ordinal', integer(args.shift(), 1, 7) + ' AS ordinal');
   } else if (name === 'private' || name === 'baseline') {
     sql = substitute(sql, 'SELECT 1 AS batch', 'SELECT ' + integer(args.shift(), 1, 3) + ' AS batch');
+  } else if (name === 'slice') {
+    sql = substitute(sql, 'SELECT 0 AS page', 'SELECT ' + integer(args.shift(), 0, 17) + ' AS page');
   } else if (name === 'recent') {
     const days = integer(args.shift(), 7, 90);
     if (![7,14,30,90].includes(days)) throw new Error('Unsupported window');
