@@ -19,7 +19,7 @@ export function probe(name, ...args) {
     episodes: ['related_episodes'], ann: ['ann'], quotes: ['search'],
     phrases: ['phrase_filter'], recent: ['recent_search'],
     pilot: ['recent_pilot', 1], rollout: ['recent_pilot_coverage'], slice: ['recent_pilot_slice'],
-    inventory: ['archive_inventory_batch', 40], annual: ['archive_page_batch', 40], inputs: ['checked_inputs'], checked: ['checked_replay', 6], expanded: ['recent_expanded', 1], yearpilot: ['archive_candidate', 40],
+    prerender: ['prerender_catalog', 40], inventory: ['archive_inventory_batch', 40], annual: ['archive_page_batch', 40], inputs: ['checked_inputs'], checked: ['checked_replay', 6], expanded: ['recent_expanded', 1], yearpilot: ['archive_candidate', 40],
     replay: ['recent_replay', 8], reviews: ['role_review_reasons'], snapshots: ['role_snapshot_reasons'],
     private: ['private_vector'], baseline: ['recent_rpc_reference'], coverage: ['vector_coverage'],
   };
