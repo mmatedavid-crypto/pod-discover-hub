@@ -347,10 +347,21 @@ describe("search-hybrid handler (offline mocks)", () => {
     expect(internal.embedCalls()).toBe(1);
 
     const capped = endpoint({ exhausted: true });
-    const { result } = await capped.run({ q: Q });
+    const { response, result } = await capped.run({ q: Q });
+    expect(response.status).toBe(200);
+    const searches = capped.rpcs.filter(r => r.name === "search_episodes_hybrid");
+    expect(searches.length).toBeGreaterThan(0);
+    expect(searches[0].args.q).toContain(Q);
+    expect(searches.every(r => r.args.q_embedding === null)).toBe(true);
+    expect(idsOf(result)).toContain("ep1");
+    expect(result.semantic).toBe(false);
     expect(capped.understand).not.toHaveBeenCalled();
     expect(capped.embedCalls()).toBe(0);
+    expect(modelCalls(capped)).toBe(0);
+    expect(capped.hyde).not.toHaveBeenCalled();
     expect(capped.cohere).not.toHaveBeenCalled();
+    expect(capped.cacheWrites()).toEqual([]);
+    expect(capped.hitCalls()).toEqual([]);
     expect(result.reranked).toBe(false);
   });
 

@@ -218,3 +218,12 @@ test('The archive RPC check calls both full lists and distinguishes absence from
     assert.throws(() => probe(id,'0; SELECT 1'));
   }
 });
+
+test('archive paging fingerprints the actual order and breaks down every absent candidate', () => {
+  const sql = probe('yearpilot',1600);
+  assert.match(sql,/ORDER BY p.priority DESC,p.excluded DESC,p.id OFFSET 1600 LIMIT 40/);
+  assert.match(sql,/string_agg\(id::text\|\|':'\|\|excluded::text,',' ORDER BY priority DESC,excluded DESC,id\)/);
+  assert.match(sql,/candidate IS NULL AND original IS NOT NULL AND excluded\) excluded_lists/);
+  assert.match(sql,/candidate IS NULL AND original IS NOT NULL AND NOT excluded\) missing_lists/);
+  assert.match(sql,/candidate IS NULL AND original IS NULL\) both_empty/);
+});
