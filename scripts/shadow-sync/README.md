@@ -1,6 +1,6 @@
 # Private catalog synchronization
 
-Operator tools for the existing PostgreSQL shadow catalog. These files are outside the migration and frontend trees. Nothing is installed by checkout, build or application deployment. The live application's read and write paths stay on the original schema. The five companion jobs use existing tables and pg_cron. They do not create database objects or grant access.
+Operator tools for the existing PostgreSQL shadow catalog. These files are outside the migration and frontend trees. Nothing is installed by checkout, build or application deployment. The original schema stays authoritative. A sampled recent-search candidate list can be used after exact verification as described below. The five companion jobs use existing tables and pg_cron. They do not create database objects or grant access.
 
 ## Operation
 
@@ -60,6 +60,9 @@ Use `node scripts/shadow-sync/probe.mjs` with one selection from the table. It e
 | `quotes` | Compare lexical candidates and selected clean-text rows for fixed single-phrase holdout cases. Identify the effect of breaking ties by ID at the candidate cap. |
 | `phrases` | Approximate the visitor filter for the same cases. Compare ID tie ordering and then the original RPC order with guarded private metadata. The latter keeps public eligibility, aliases, tags, candidate sources and publisher verification. Require both simulated fallback controls. Unicode and final client sorting need separate verification. |
 | `recent 7 0` | Compare the actual recent RPC against a private lexical and exact vector replay. Select 7, 14 or 30 days and advance the offset by six. For 90 days use single probes, e.g. `recent 90 0`. Use existing cached vectors only. Respect the available sample count. Search understanding, expansions and downstream reranking are outside this check. |
+| `pilot 0` | Compare one 90-day cached query by ordinal position through the two installed RPCs. Advance the offset one at a time. A stale-closed response is a guard test only. |
+| `rollout` | Inspect private 90-day date and show coverage, function privileges, RLS, triggers, baseline fingerprint and current-slot readiness. |
+| `slice 0` | Compare all projected fields with their private sources for one five-day interval. Select 0 through 17 separately. |
 | `coverage` | Check projection counts, date and source keys, vector activation, trigger state, RLS and grants. Investigate gaps and unexpected rows. Matching counts do not prove equal values. |
 | `baseline 1` | Run batches 1 through 3 separately. Compare the current recent RPC with the frozen source query on small windows, including nulls, ties, limits and language filters. |
 | `private 1` | Run batches 1 and 2 for an independent seven-day rescore, exclusions, dimensions, limits and invalid inputs. Batch 3 checks the full-history top 20 against source values for the returned rows only. |
@@ -67,7 +70,7 @@ Use `node scripts/shadow-sync/probe.mjs` with one selection from the table. It e
 | `episodes 1` | Run probes 1 through 7 in separate transactions. The live retry can adjust vector search settings until transaction end. Compare scores, routes, metadata and approved bridges using the live shortlist, classification and identity checks. Check bridge coverage in probe 7. |
 | `ann` | Compare two public shortlists against exact distances on a bounded panel plus those same lists. A miss can be proven within the panel. This does not measure full-catalog recall or provide a private vector index. |
 
-These aggregates rehearse choices inside PostgreSQL. There is no app traffic switch. An exact fallback can mask missing data in the final answer, so inspect the drift and original-only counters separately. Never total repeated controls as distinct cases. PostgreSQL execution time and the edge request deadline are separate limits.
+These aggregates rehearse choices inside PostgreSQL. These probes do not switch traffic. An exact fallback can mask missing data in the final answer, so inspect the drift and original-only counters separately. Never total repeated controls as distinct cases. PostgreSQL execution time and the edge request deadline are separate limits.
 
 ## Recent search and private episode vectors
 
@@ -76,3 +79,11 @@ The public recent RPC filters the original catalog with its existing time and la
 The operator-only `podiverzum_design.search_episode_vectors_v1` reads only projected Gemini episode vectors. Supply a compatible query vector. A null date requests all history. The search skips placeholders, future episodes and shows outside its accepted Hungarian scope. It permits excluding one episode and one show. Its eligibility differs from the public recent search, so the recent rehearsal separately reproduces public eligibility on private data. No visitor access or activation follows from a passing probe.
 
 Warm-up SQL writes derived rows. Run one bounded transaction at a time as the owner after installing the corresponding migration. Use `backfill_recent_lexemes.sql` and `backfill_recent_vectors.sql` until the coverage check shows no gaps. For `backfill_private_vectors.sql` advance the nonoverlapping physical page ranges to the end of the source relation. Recheck logical coverage because concurrent changes can move rows or skip locked records. Only the original embedding writers may change source vectors. Re-run the baseline, private, coverage and recent checks after any change. Review the function definition before updating the fingerprint.
+
+## Controlled 90-day comparison
+
+The service-only candidate RPC reads a rolling private projection with a four-day margin. The initial warm-up is `backfill_recent_pilot.sql`, one insert-only batch at a time outside the scheduled refresh slots. Check the actual dispatch with `health.sql` as well as running the rollout report. The live guard requires one completed, uncapped v4 receipt with zero structural reviews started in the first minute of the current UTC slot (minutes 14, 29, 44 and 59). A missed slot, an explicitly manual receipt or a failed refresh cannot enable the next slot. Revisit the guard if the cadence or receipt contract changes.
+
+The server reads `recent_pilot` from the existing `search_engine` configuration. Absence, invalid values and expiration are off. The object contains a numeric `percent` above zero and at most five, and a future millisecond timestamp `until_ms`. Remove just this nested key to stop sampling immediately on subsequent requests. Preserve all unrelated settings during any change.
+
+Only eligible Hungarian 90-day visitor searches with a nonzero 768-dimensional vector and sufficient time can be sampled. Each sampled request keeps the original query and starts a second RPC with the same terms, vector and date. The new list must exactly match all ordered IDs, ranks and scores. The secondary call gets at most 600 ms and up to 100 ms beyond the original response. On a mismatch, error, empty response or timeout the original behavior applies. A missing original never promotes a candidate. The edge logs only a fixed pilot outcome. Offline and database probes cannot measure the volume of real visitor traffic.

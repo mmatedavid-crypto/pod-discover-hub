@@ -10,11 +10,11 @@ function withoutPrivilegeNames(sql) {
 
 test('Each audit uses a fresh read-only transaction and a bounded wait', () => {
   for (const [name,...args] of [['archive',0],['shows',4],['episodes',1],['ann'],['quotes'],['phrases'],['recent',7,0],
-    ['private',1],['baseline',1],['coverage']]) {
+    ['private',1],['baseline',1],['coverage'],['pilot',0],['rollout'],['slice',0]]) {
     const sql = probe(name,...args);
     assert.ok(sql.startsWith("BEGIN READ ONLY;\nSET LOCAL statement_timeout='12s';"));
     assert.ok(sql.endsWith('ROLLBACK;'));
-    assert.doesNotMatch(name === 'coverage' ? withoutPrivilegeNames(sql) : sql,/\b(?:insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
+    assert.doesNotMatch(['coverage','rollout'].includes(name) ? withoutPrivilegeNames(sql) : sql,/\b(?:insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
     assert.doesNotMatch(sql,/cron\.schedule|auth\.users|user_id\b|search_logs/i);
   }
 });
@@ -72,4 +72,17 @@ test('The recent replay checks source identity and keeps activation guards', () 
   for (const field of ['missing_private','source_drift','missing_vector','missing_lexical',
     'wrong_date','unexpected_private','activated_vectors','isolated','missing_triggers'])
     assert.ok(coverage.includes(field));
+});
+
+test('The pilot uses the live pair and bounded coverage reports', () => {
+  const pilot = probe('pilot',7);
+  assert.match(pilot,/OFFSET 7 LIMIT 1/);
+  assert.match(pilot,/search_episodes_recent_v1\(f\.q,f\.vec,f\.since,60,'hu',0\.45\)/);
+  assert.match(pilot,/search_episodes_recent_pilot_v1\(f\.q,f\.vec,f\.since\)/);
+  assert.match(pilot,/FULL JOIN pilot b USING\(ordinality\)/);
+  assert.match(pilot,/NOT fresh AND proposed=0 AS stale_stopped/);
+  assert.match(probe('slice',17),/SELECT 17 AS page/);
+  assert.match(probe('rollout'),/baseline_supported/);
+  for (const invalid of [['slice',18],['slice'],['slice',-1],['rollout',1],['pilot'],['pilot','0; SELECT 1']])
+    assert.throws(() => probe(...invalid));
 });
