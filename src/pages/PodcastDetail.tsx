@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllEpisodes } from "@/lib/podcastEpisodePages";
 import Layout from "@/components/Layout";
 import { Apple, Music, Youtube, Globe, Activity, AlertTriangle, Mic, Search, X, Play, Pause, Headphones, CalendarDays, Library, ArrowRight, ExternalLink, type LucideIcon } from "lucide-react";
 import { PodcastCover } from "@/components/PodcastCover";
@@ -72,44 +73,6 @@ function isSafeHostPerson(p: any): boolean {
   if (temporalTopicOnly) return false;
   if (p.identity_ambiguous && !p.manual_approved && !trustedWiki) return false;
   return true;
-}
-
-// Smaller pages + one retry per page: a single transient statement timeout used
-// to abort the whole list, which rendered as "ennek a podcastnak nincs epizódja".
-async function fetchAllEpisodes(podcastId: string): Promise<{ rows: any[]; failed: boolean }> {
-  const PAGE = 300;
-  const SELECT = "id,title,display_title,slug,published_at,is_prefetch_placeholder,ai_summary,summary,description,audio_url,audio_health_status,audio_manual_override,image_url,episode_url,spotify_url,apple_url,youtube_url,topics,people,companies,tickers,ingredients"
-    // Same-show duplicate aliases come back flagged in the same request and are skipped below;
-    // their old URLs redirect to the kept episode (resolve_podcast_redirect_v1).
-    + ",alias_map:episode_canonical_mappings!episode_canonical_mappings_alias_episode_id_fkey(status)";
-  let from = 0;
-  const all: any[] = [];
-  const nowMs = Date.now();
-  for (let i = 0; i < 40; i++) {
-    let data: any[] | null = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await supabase
-        .from("episodes")
-        .select(SELECT)
-        .eq("podcast_id", podcastId)
-        .order("published_at", { ascending: false, nullsFirst: false })
-        .range(from, from + PAGE - 1);
-      if (!res.error && res.data) { data = res.data as any[]; break; }
-    }
-    if (!data) return { rows: all, failed: all.length === 0 };
-    for (const row of data) {
-      if (row.is_prefetch_placeholder === true) continue;
-      if (row.alias_map?.status === "active") continue;
-      if (row.published_at) {
-        const ts = Date.parse(row.published_at);
-        if (Number.isFinite(ts) && ts > nowMs) continue;
-      }
-      all.push(row);
-    }
-    if (data.length < PAGE) break;
-    from += PAGE;
-  }
-  return { rows: all, failed: false };
 }
 
 async function fetchHosts(podcastId: string, manualNames: string[]): Promise<HostRow[]> {
@@ -229,7 +192,7 @@ function PodcastChannel({ podcastSlug }: { podcastSlug?: string }) {
         const manualHostNames = (data.hosts || []) as string[];
         const [resolvedHosts, episodeResult, pub, archiveYearsRes] = await Promise.all([
           fetchHosts(data.id, manualHostNames),
-          fetchAllEpisodes(data.id),
+          fetchAllEpisodes(supabase, data.id),
           fetchPodcastPublisher(data.id).catch(() => null),
           (supabase as any).rpc("get_podcast_archive_years_v1", {
             p_podcast_id: data.id,
@@ -239,7 +202,8 @@ function PodcastChannel({ podcastSlug }: { podcastSlug?: string }) {
         if (cancelled) return;
         // Publish a single snapshot, never an active show with a provisional zero count.
         setP(data);
-        const allEps = episodeResult.rows;
+        const podcasts = { slug: data.slug, title: data.title, hosts: manualHostNames };
+        const allEps = episodeResult.rows.map(episode => ({ ...episode, podcasts }));
         setHosts(resolvedHosts);
         setPublisher(pub);
         setEps(allEps);
@@ -273,9 +237,9 @@ function PodcastChannel({ podcastSlug }: { podcastSlug?: string }) {
         // RSS feed nem érvényteleníti a meglévő magyar műsor-oldalt (2026-08-19).
         const noindex = !isAcceptedHungarian || data.rss_status === "inactive";
         const epCount = allEps.length;
-        const epCountLabel = `${epCount} epizód`;
+        const epCountLabel = episodeResult.failed ? "" : ` – ${epCount} epizód ·`;
         const safeSeoTitle = sanitizeHungarianPublicText(data.seo_title);
-        const activeTrial = formatActiveShowTrial({
+        const activeTrial = episodeResult.failed ? null : formatActiveShowTrial({
           podcastSlug: data.slug,
           podcastTitle: displayName,
           totalEpisodes: epCount,
@@ -285,7 +249,7 @@ function PodcastChannel({ podcastSlug }: { podcastSlug?: string }) {
         const reviewedIntent = reviewedShowIntent(data, allEps);
         const seoTitle = reviewedIntent?.title ?? (activeTrial
           ? activeTrial.title
-          : `${displayName} – ${epCountLabel} · podcast | Podiverzum`);
+          : `${displayName}${epCountLabel} podcast | Podiverzum`);
         const alternateSeoName = safeSeoTitle
           ? safeSeoTitle.replace(/\s*\|\s*Podiverzum\s*$/i, "").trim()
           : undefined;
@@ -348,7 +312,7 @@ function PodcastChannel({ podcastSlug }: { podcastSlug?: string }) {
   const latestAudio = latestEpisode ? playableAudioUrl(latestEpisode) : null;
   const latestAlt = latestEpisode && !latestAudio ? playbackAlternative(latestEpisode, latestEpisode.audio_url) : null;
   const latestPublished = latestEpisode?.published_at ? relativeTime(latestEpisode.published_at) : null;
-  const activeTrial = formatActiveShowTrial({
+  const activeTrial = epsError ? null : formatActiveShowTrial({
     podcastSlug: p.slug,
     podcastTitle: p.display_title || p.title,
     totalEpisodes: eps.length,
@@ -671,9 +635,8 @@ function PodcastChannel({ podcastSlug }: { podcastSlug?: string }) {
 
 
         {!episodeQuery.trim() && (() => {
-          const epsLite = (eps as any[]).map((e) => ({ ...e, podcasts: { hosts: p.hosts || [] } }));
-          const people = topEntitiesFrom(epsLite, "people", "person", 24, { excludeHosts: true, blocklist: ["Csukás István"] });
-          const companies = topEntitiesFrom(epsLite, "companies", "company", 24);
+          const people = topEntitiesFrom(eps, "people", "person", 24, { excludeHosts: true, blocklist: ["Csukás István"] });
+          const companies = topEntitiesFrom(eps, "companies", "company", 24);
           const topics: ReturnType<typeof topEntitiesFrom> = []; // 2026-06-13: nyers topics kivéve, lecserélés topic_clusters-re folyamatban.
           return <PodcastEntitiesCompact people={people} companies={companies} topics={topics} />;
         })()}
