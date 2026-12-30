@@ -1,3 +1,4 @@
+-- lovable-cron-fallback-reviewed: existing SQL-only job 326, same 96 runs/day and no added runs or model/API calls. The private 15-minute search freshness gate requires a scheduled snapshot even with zero deltas. One shared writer lock, capped batches, 90s timeout.
 -- Existing Podiverzum HU catalog job 326, previously 5192a8b2150a54d6da977d09159b907a.
 -- Reuse the named SQL-only schedule. Roll back instead of accidentally creating another writer.
 -- Only this job's per-statement limit changes. Summary timings are cumulative milliseconds.
