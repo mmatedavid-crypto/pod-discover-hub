@@ -2,6 +2,8 @@
 
 Operator tools for the existing PostgreSQL shadow catalog. These files are outside the migration and frontend trees. Nothing is installed by checkout, build or application deployment. The original schema stays authoritative. A sampled recent-search candidate list can be used after exact verification as described below. The five companion jobs use existing tables and pg_cron. They do not create database objects or grant access.
 
+For the catalog job, the managed migration 20261230182200 preserves the named schedule and uses a 90-second statement timeout. Check the scheduled receipt's summary.timings for cumulative milliseconds from job start. Subtract adjacent checkpoints to measure a step. The archive rehearsal requires the same current scheduled receipt as recent search and an active job. A manual catch-up cannot qualify either check. Confirm the cohort and total size are stable across offset batches.
+
 ## Operation
 
 Run from the root of the repository with Node 20 or newer. The generator writes SQL to standard output. It does not open a database connection. Execute a generated script as **one transaction on one connection** using the authorized database operator role. Never send these queries to a browser client. Check the database, branch and cron owner before applying.
@@ -60,8 +62,11 @@ Use `node scripts/shadow-sync/probe.mjs` with one selection from the table. It e
 | `quotes` | Compare lexical candidates and selected clean-text rows for fixed single-phrase holdout cases. Identify the effect of breaking ties by ID at the candidate cap. |
 | `phrases` | Approximate the visitor filter for the same cases. Compare ID tie ordering and then the original RPC order with guarded private metadata. The latter keeps public eligibility, aliases, tags, candidate sources and publisher verification. Require both simulated fallback controls. Unicode and final client sorting need separate verification. |
 | `recent 7 0` | Compare the actual recent RPC against a private lexical and exact vector replay. Select 7, 14 or 30 days and advance the offset by six. For 90 days use single probes, e.g. `recent 90 0`. Use existing cached vectors only. Respect the available sample count. Search understanding, expansions and downstream reranking are outside this check. |
-| `pilot 0` | Compare one 90-day cached query by ordinal position through the two installed RPCs. Advance the offset one at a time. A stale-closed response is a guard test only. |
-| `rollout` | Inspect private 90-day date and show coverage, function privileges, RLS, triggers, baseline fingerprint and current-slot readiness. |
+| `pilot 0` | Compare one 90-day cached holdout query by ordinal position through the two installed RPCs. Advance the offset one at a time. A stale guard test needs a usable seed, 60 original results and empty pilot responses for both windows. |
+| `replay 0` | Compare up to eight cached searches over 90 days. Increase the offset by eight until reaching `available`. Require a matching `cohort` across batches and `passed` on each batch. The cohort covers cache keys only. Each batch reads its own snapshot. |
+| `rollout` | Compare both eligible 90-day pools, show IDs and dates. Inspect function privileges, RLS, all three triggers, both RPC fingerprints and current-slot readiness. |
+| `reviews` | Estimate review causes for the most recent scheduled role pass using current evidence. Require one receipt, no cap or truncation and matching scope and review counts. One mention can produce two events. |
+| `snapshots` | Group outstanding pending role changes by the reasons that prevent an unverified source snapshot. Check for a valid slot and no truncation. A stored observation leaves the review decision unchanged. |
 | `slice 0` | Compare all projected fields with their private sources for one five-day interval. Select 0 through 17 separately. |
 | `coverage` | Check projection counts, date and source keys, vector activation, trigger state, RLS and grants. Investigate gaps and unexpected rows. Matching counts do not prove equal values. |
 | `baseline 1` | Run batches 1 through 3 separately. Compare the current recent RPC with the frozen source query on small windows, including nulls, ties, limits and language filters. |
