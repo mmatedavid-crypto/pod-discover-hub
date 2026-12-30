@@ -11,16 +11,17 @@ WITH policy AS MATERIALIZED (
       AND EXISTS (SELECT FROM cron.job WHERE jobname='podiverzum-shadow-catalog-v4' AND active
         AND username=current_user AND database=current_database()) fresh
 ), eligible AS MATERIALIZED (
-  SELECT p.id,p.slug FROM public.podcasts p WHERE p.language_decision='accept_hungarian'
+  SELECT p.id,p.slug IN ('aputest-podcast','friderikusz-podcast',
+    'biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval') AS priority,
+    EXISTS(SELECT FROM public.episode_ingest_exclusions e WHERE e.podcast_id=p.id) AS excluded
+  FROM public.podcasts p WHERE p.language_decision='accept_hungarian'
     AND p.rss_status IS DISTINCT FROM 'inactive'
     AND NOT EXISTS (SELECT FROM public.podcast_canonical_mappings m WHERE m.alias_podcast_id=p.id AND m.status='active')
 ), probes AS MATERIALIZED (
   SELECT p.* FROM eligible p WHERE (SELECT supported AND pilot_supported FROM policy)
-  ORDER BY (p.slug IN ('aputest-podcast','friderikusz-podcast',
-    'biblia-egy-ev-alatt-podcast-fabry-kornel-puspok-atyaval')) DESC,
-    EXISTS(SELECT FROM public.episode_ingest_exclusions e WHERE e.podcast_id=p.id) DESC,p.id OFFSET 0 LIMIT 40
+  ORDER BY p.priority DESC,p.excluded DESC,p.id OFFSET 0 LIMIT 40
 ), compared AS MATERIALIZED (
-  SELECT p.id,EXISTS(SELECT FROM public.episode_ingest_exclusions h WHERE h.podcast_id=p.id) excluded,
+  SELECT p.id,p.excluded,
     (SELECT jsonb_agg(jsonb_build_array(a.year,a.episode_count,a.latest_published_at) ORDER BY a.ordinality)
       FROM public.get_podcast_archive_years_v1(p.id,3) WITH ORDINALITY a) original,
     (SELECT jsonb_agg(jsonb_build_array(a.year,a.episode_count,a.latest_published_at) ORDER BY a.ordinality)
@@ -32,6 +33,9 @@ WITH policy AS MATERIALIZED (
     count(*) FILTER(WHERE original IS NULL) empty_originals,
     count(*) FILTER(WHERE candidate IS NOT NULL AND original=candidate) matched,
     count(*) FILTER(WHERE candidate IS NULL) original_only,
+    count(*) FILTER(WHERE candidate IS NULL AND original IS NOT NULL AND excluded) excluded_lists,
+    count(*) FILTER(WHERE candidate IS NULL AND original IS NOT NULL AND NOT excluded) missing_lists,
+    count(*) FILTER(WHERE candidate IS NULL AND original IS NULL) both_empty,
     count(*) FILTER(WHERE candidate IS NOT NULL AND original IS DISTINCT FROM candidate) drift,
     count(*) FILTER(WHERE candidate IS NOT NULL AND
       (excluded OR NOT(enabled AND fresh))) unexpected,
@@ -41,5 +45,5 @@ WITH policy AS MATERIALIZED (
 )
 SELECT now() checked_at,policy.*,summary.*,
   (SELECT count(*) FROM eligible) available,
-  (SELECT md5(string_agg(id::text,',' ORDER BY id)) FROM eligible) cohort
+  (SELECT md5(string_agg(id::text||':'||excluded::text,',' ORDER BY priority DESC,excluded DESC,id)) FROM eligible) cohort
 FROM policy CROSS JOIN summary;
