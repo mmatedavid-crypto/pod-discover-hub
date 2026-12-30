@@ -7,6 +7,15 @@ import { Newspaper, ExternalLink } from "lucide-react";
 
 const PRESS_ITEMS = [
   {
+    source: "Pest Megye Online",
+    sourceUrl: "https://www.pmonline.hu/cikk/2026-12-30-tobb-mint-harom-evig-tartana-vegighallgatni-az-idei-magyar-podcastokat",
+    title: "Több mint három évig tartana végighallgatni az idei magyar podcastokat",
+    date: "2026. 12. 30.",
+    quote:
+      "Ha valaki megállás nélkül hallgatná végig az idei magyar nyelvű podcastokat, csak 2030 áprilisában érne a végére.",
+    type: "Hír",
+  },
+  {
     source: "Index",
     sourceUrl: "https://index.hu/kultur/2026/12/29/podcast-magyar-csatornak-musor-osszesites-2026/",
     title: "Annyi magyar podcast készült az idén, hogy 2030 áprilisáig megállás nélkül hallgathatnánk",
