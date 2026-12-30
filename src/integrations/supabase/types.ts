@@ -4295,6 +4295,61 @@ export type Database = {
           },
         ]
       }
+      episode_recent_lex_v1: {
+        Row: {
+          episode_id: string
+          lexemes: unknown
+          published_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          episode_id: string
+          lexemes?: unknown
+          published_at: string
+        }
+        Update: {
+          episode_id?: string
+          lexemes?: unknown
+          published_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "episode_recent_lex_v1_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "episodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "episode_recent_lex_v1_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_evergreen"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "episode_recent_lex_v1_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "mv_homepage_feed"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "episode_recent_lex_v1_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "v_episode_data_quality_issues"
+            referencedColumns: ["episode_id"]
+          },
+          {
+            foreignKeyName: "episode_recent_lex_v1_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "v_episode_quality_indicator_audit"
+            referencedColumns: ["episode_id"]
+          },
+        ]
+      }
       episode_source_change_queue: {
         Row: {
           attempts: number

@@ -1849,6 +1849,13 @@
       "when": 1798641443543,
       "tag": "0263_recent_exact_search",
       "breakpoints": true
+    },
+    {
+      "idx": 264,
+      "version": "7",
+      "when": 1798641989235,
+      "tag": "0264_recent_lexical_and_full_vector_scan",
+      "breakpoints": true
     }
   ]
 }
