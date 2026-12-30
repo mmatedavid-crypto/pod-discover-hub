@@ -15,7 +15,7 @@
 //   anything else                  → 404 (Worker will fall back to origin)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { bodyParagraphs } from "../_shared/body-paragraphs.ts";
-import { selectArchiveYears } from "./archive-pilot.ts";
+import { readCheckedCatalog } from "./checked-catalog.ts";
 import { parseRssChapters } from "./rss-chapters.ts";
 import { resolveEpisodeMetaDescription } from "../_shared/episode-meta-description.ts";
 import { sentenceExcerpt } from "../_shared/summary-text.ts";
@@ -744,6 +744,27 @@ async function resolvePodcastAliasRedirect(
   });
 }
 
+// The only privileged request is a fixed RPC with a narrow public projection.
+// No caller headers, redirects, shared service client or logged response bodies.
+async function checkedCatalog(show: string, episode: string | null, cutoff: string) {
+  const result = await readCheckedCatalog(async signal => {
+    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!key) return null;
+    const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/get_checked_prerender_v1", {
+      method: "POST", redirect: "error", signal,
+      headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_show_slug: show, p_episode_slug: episode, p_cutoff: cutoff }),
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      return null;
+    }
+    return await res.json();
+  }, show, episode, cutoff);
+  console.info("catalog-read", episode === null ? "show" : "episode", result ? "verified" : "fallback");
+  return result;
+}
+
 async function buildPodcast(
   supabase: ReturnType<typeof createClient>,
   slug: string,
@@ -751,7 +772,9 @@ async function buildPodcast(
   const aliasRedirect = await resolvePodcastAliasRedirect(supabase, slug);
   if (aliasRedirect) return aliasRedirect;
 
-  const { data: pod, error: podError } = await supabase
+  const nowIso = new Date().toISOString();
+  const verified = await checkedCatalog(slug, null, nowIso);
+  const { data: pod, error: podError } = verified ? { data: verified.pod, error: null } : await supabase
     .from("podcasts")
     .select("id, title, display_title, slug, description, summary, image_url, website_url, rss_url, seo_title, seo_description, language, category, language_decision, rss_status, hosts")
     .eq("slug", slug)
@@ -759,9 +782,8 @@ async function buildPodcast(
   if (podError) throw new Error("Podcast lookup failed");
   if (!pod || !isAcceptedHungarianPrerenderPodcast(pod)) return null;
 
-  const nowIso = new Date().toISOString();
   const [{ data: epData }, { count: totalEpisodeCount }, { data: yearRowsData }, hostNamesForSeo] = await Promise.all([
-    supabase
+    verified ? { data: verified.episodes } : supabase
       .from("episodes")
       // Same-show duplicate aliases (active episode_canonical_mappings) are left out in this same
       // request (anti-join on the alias FK); their old URLs redirect via resolve_podcast_redirect_v1.
@@ -772,37 +794,17 @@ async function buildPodcast(
       .or(`published_at.is.null,published_at.lte.${nowIso}`)
       .order("published_at", { ascending: false, nullsFirst: false })
       .limit(50),
-    supabase
+    verified ? { count: verified.total } : supabase
       .from("episodes")
       .select(`id, ${EPISODE_ALIAS_ANTIJOIN}`, { count: "exact", head: true })
       .eq("podcast_id", pod.id)
       .eq("alias_map.status", "active").is("alias_map", null)
       .or("is_prefetch_placeholder.is.null,is_prefetch_placeholder.eq.false")
       .or(`published_at.is.null,published_at.lte.${nowIso}`),
-    selectArchiveYears(
-      (supabase as any).rpc("get_podcast_archive_years_v1", {
-        p_podcast_id: pod.id,
-        p_min_episodes: ANNUAL_ARCHIVE_MIN_EPISODES,
-      }),
-      async (signal) => {
-        // This fixed, server-only request never inherits caller headers or follows redirects.
-        // Leave the shared client anonymous and discard any error body.
-        const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-        if (!key) return { data: null, error: true };
-        const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/get_podcast_archive_years_pilot_v1", {
-          method: "POST", redirect: "error", signal,
-          headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
-          body: JSON.stringify({ p_podcast_id: pod.id }),
-        });
-        if (!res.ok) {
-          await res.body?.cancel();
-          return { data: null, error: true };
-        }
-        return { data: await res.json(), error: null };
-      },
-      (outcome) => console.info("archive-years-pilot", outcome),
-      { threshold: ANNUAL_ARCHIVE_MIN_EPISODES, rate: 0.05, untilMs: Date.parse("2026-12-31T17:45:16Z") },
-    ),
+    (supabase as any).rpc("get_podcast_archive_years_v1", {
+      p_podcast_id: pod.id,
+      p_min_episodes: ANNUAL_ARCHIVE_MIN_EPISODES,
+    }),
     podcastHostNamesForPrerender(supabase, pod.id, pod.hosts),
   ]);
   const { data: pubRow } = await (supabase as any)
@@ -1012,7 +1014,8 @@ async function buildEpisode(
   const aliasRedirect = await resolvePodcastAliasRedirect(supabase, podcastSlug, episodeSlug);
   if (aliasRedirect) return aliasRedirect;
 
-  const { data: pod, error: podError } = await supabase
+  const verified = await checkedCatalog(podcastSlug, episodeSlug, new Date().toISOString());
+  const { data: pod, error: podError } = verified ? { data: verified.pod, error: null } : await supabase
     .from("podcasts")
     .select("id, title, display_title, slug, image_url, language, language_decision, rss_status, rss_url")
     .eq("slug", podcastSlug)
@@ -1020,7 +1023,7 @@ async function buildEpisode(
   if (podError) throw new Error("Episode parent lookup failed");
   if (!pod || !isAcceptedHungarianPrerenderPodcast(pod)) return null;
 
-  const { data: ep, error: epError } = await supabase
+  const { data: ep, error: epError } = verified ? { data: verified.episode, error: null } : await supabase
     .from("episodes")
     .select("id, podcast_id, title, display_title, slug, published_at, audio_url, audio_health_status, audio_manual_override, episode_url, spotify_url, apple_url, youtube_url, youtube_video_id, duration_seconds, image_url, ai_summary, summary, description, seo_title, seo_description, ai_summary_source, is_prefetch_placeholder, topics, people, companies, tickers, ingredients")
     .eq("podcast_id", pod.id)
