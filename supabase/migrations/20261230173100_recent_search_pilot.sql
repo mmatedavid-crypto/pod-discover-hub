@@ -64,25 +64,22 @@ FOR EACH ROW EXECUTE FUNCTION podiverzum_design.sync_recent_episode_v1();
 CREATE TRIGGER recent_episode_vector_v1 AFTER INSERT OR DELETE OR UPDATE ON podiverzum_design.episode_vectors_v1
 FOR EACH ROW EXECUTE FUNCTION podiverzum_design.sync_recent_episode_v1();
 
--- The current cron dispatch must have exactly one fresh and successful completion.
--- Read bounded run history. Do not fall back to a prior receipt after a failed dispatch.
+-- The catalog starts at minutes 14, 29, 44 and 59 UTC. Require exactly one
+-- successful v4 receipt in the current slot. Never reuse a previous slot.
+-- The current v4 writer omits trigger. Explicit manual receipts never count.
 CREATE FUNCTION podiverzum_design.recent_catalog_ready_v1()
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,pg_temp
 AS $ready$
-  WITH history AS MATERIALIZED (
-    SELECT jobid,runid,status,start_time,end_time FROM cron.job_run_details ORDER BY runid DESC LIMIT 1000
-  ), last_job AS (
-    SELECT h.* FROM cron.job j JOIN history h ON h.jobid=j.jobid
-    WHERE j.database=current_database() AND j.username=current_user AND j.active
-      AND j.jobname='podiverzum-shadow-catalog-v4' AND md5(j.command)='5192a8b2150a54d6da977d09159b907a'
-    ORDER BY h.runid DESC LIMIT 1
+  WITH slot AS (
+    SELECT date_bin(interval '15 minutes',now(),timestamptz '2000-01-01 00:14:00+00') AS t
   )
   SELECT count(*)=1 AND coalesce(bool_and(r.state='completed' AND r.summary->>'review'='0'
-    AND r.summary->>'at_limit'='false' AND coalesce(r.summary->>'trigger','cron')='cron'
-    AND r.finished_at>=r.started_at AND r.finished_at BETWEEN now()-interval '20 minutes' AND now()),false)
-  FROM last_job j JOIN podiverzum_design.runs r ON r.run_type='shadow_catalog_v4'
-    AND r.started_at>=j.start_time AND r.finished_at<=j.end_time
-  WHERE j.status='succeeded' AND j.end_time<=now() AND j.start_time>=now()-interval '20 minutes';
+    AND r.summary->>'at_limit'='false' AND r.version_tag='v4'
+    AND r.started_at<t+interval '60 seconds'
+    AND r.finished_at>=r.started_at AND r.finished_at<=now()),false)
+  FROM slot JOIN podiverzum_design.runs r ON r.run_type='shadow_catalog_v4'
+    AND r.started_at>=slot.t AND r.started_at<=now()
+  WHERE coalesce(r.summary->>'trigger','cron')='cron';
 $ready$;
 REVOKE ALL ON FUNCTION podiverzum_design.recent_catalog_ready_v1() FROM PUBLIC, anon, authenticated, service_role, sandbox_exec, readonly_codex;
 
