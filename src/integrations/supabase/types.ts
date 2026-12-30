@@ -4271,6 +4271,30 @@ export type Database = {
           },
         ]
       }
+      episode_recent_half_v1: {
+        Row: {
+          embedding: unknown
+          episode_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          embedding: unknown
+          episode_id: string
+        }
+        Update: {
+          embedding?: unknown
+          episode_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "episode_recent_half_v1_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: true
+            referencedRelation: "episode_embeddings"
+            referencedColumns: ["episode_id"]
+          },
+        ]
+      }
       episode_source_change_queue: {
         Row: {
           attempts: number
