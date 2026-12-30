@@ -1,7 +1,7 @@
 -- Only the newest scheduled attempt counts. Later manual receipts never replace it.
 -- Bounded history keeps this cheap. no_dispatch means none in the retained sample.
 WITH wanted(name,kind,cadence,offset_min,budget) AS (
-  VALUES ('podiverzum-shadow-catalog-v4','shadow_catalog_v4',interval '15 min',14,interval '55 seconds'),
+  VALUES ('podiverzum-shadow-catalog-v4','shadow_catalog_v4',interval '15 min',14,interval '90 seconds'),
     ('podiverzum-shadow-content-v5','shadow_content_v5',interval '30 min',3,interval '45 seconds'),
     ('podiverzum-shadow-roles-v5','shadow_roles_v5',interval '30 min',11,interval '45 seconds'),
     ('podiverzum-shadow-links-v5','shadow_links_v5',interval '30 min',18,interval '45 seconds'),
