@@ -20,6 +20,10 @@ import { detectTemporalIntent, isTemporalToken, preferWithinWindow } from "../_s
 import { podcastPinAllowed, wordAlignedMatch } from "../_shared/search-podcast-pin.ts";
 import { rankByTermCoverage } from "../_shared/search-term-coverage.ts";
 import {
+  cohereRerankAllowed, EMPTY_CACHE_STATE, evaluateSearchCache, gateSpeculativeStarts, lazyOnce, publicChunkMatch,
+  recordSearchCacheHit, rerankedFlag, shouldRewriteCacheRow, tickerUnderstandingUsable,
+} from "./visitor-guards.ts";
+import {
   aiSaysNameSearch, applyVerification, buildVerifyMessages, cleanConcepts, complexLexicalQuery, complexSemanticText, isNameOnlyQuery,
   looksComplex, meaningfulTokens, parseVerifyGrades, useComplexPath, VERIFY_CACHE_VERSION, VERIFY_MAX_CANDIDATES,
   VERIFY_PROMPT_VERSION, VERIFY_TOOL, type VerifyCandidate, type VerifyGrade,
@@ -1274,9 +1278,9 @@ Deno.serve(async (req) => {
     // query embedding, curated synonyms) BEFORE the entity-pin chain. None of
     // these depend on the pins, and the pins don't depend on them, so running
     // them concurrently removes ~1-3s of serialization from cold queries with
-    // zero change to ranking inputs. On a cache hit the speculative
-    // understand/embed calls are wasted (cheap; cold queries are the ones that
-    // matter), but their results are ignored in favor of the cached versions.
+    // zero change to ranking inputs. The understand/embed calls are gated on the
+    // cache read (bounded wait): a value the fresh cache row already supplies is
+    // not requested again, and each call starts at most once per request.
     const cachePromise = (async () => {
       try {
         return await supa
@@ -1289,12 +1293,29 @@ Deno.serve(async (req) => {
         return { data: null } as any;
       }
     })();
-    const understandPromise = isBot
+    const cacheStatePromise = cachePromise.then((r: any) => evaluateSearchCache(r?.data, {
+      now: Date.now(),
+      understandingVersion: UNDERSTANDING_VERSION,
+      rankingVersion: RANKING_VERSION,
+      verifyCacheVersion: VERIFY_CACHE_VERSION,
+      complexShape,
+    })).catch((e) => { console.warn("cache read err", e); return { ...EMPTY_CACHE_STATE }; });
+    const startUnderstand = lazyOnce<Understanding | null>(() => isBot
       ? Promise.resolve(null)
-      : understandQuery(q, complexShape ? 2400 : 1800, complexShape ? "complex" : "default").catch((e) => { console.warn("understand err", e); return null; });
-    const embedPromise = isBot
+      : understandQuery(q, complexShape ? 2400 : 1800, complexShape ? "complex" : "default").catch((e) => { console.warn("understand err", e); return null; }));
+    const startEmbed = lazyOnce<number[] | null>(() => isBot
       ? Promise.resolve(null)
-      : embed(q, 2200).catch((e) => { console.warn("embed err", e); return null; });
+      : embed(q, 2200).catch((e) => { console.warn("embed err", e); return null; }));
+    if (!isBot) {
+      gateSpeculativeStarts({
+        cacheState: cacheStatePromise,
+        waitMs: 250,
+        needUnderstand: (c) => !tickerUnderstandingUsable(c.understanding, isTickerQ, symbolAliases.length),
+        needEmbed: (c) => !c.embedding,
+        startUnderstand,
+        startEmbed,
+      }).catch(() => {});
+    }
     const curatedPromise = loadCuratedSynonyms(supa, qNorm)
       .catch((e) => { console.warn("curated synonyms err", e); return { matched_terms: [], expansions: [] }; });
 
@@ -1533,49 +1554,20 @@ Deno.serve(async (req) => {
     let cachedRerank: { ids: string[]; why: Record<string, string> } | null = null;
     let cachedVerify: Record<string, VerifyGrade> | null = null;
     let cacheHit = false;
-    try {
-      const { data: cached } = await cachePromise;
-      // Quality-first: cache rows carry their ranking/understanding version inside
-      // the JSON blob. When the policy version bumps, older rows are ignored so
-      // bad rankings don't survive a logic change.
-      const cuv = (cached?.understanding as any)?.__uv;
-      const understandingFresh = cached && cached.updated_at
-        && Date.now() - new Date(cached.updated_at).getTime() < 7 * 24 * 3600 * 1000
-        && (cuv === undefined || Number(cuv) >= UNDERSTANDING_VERSION)
-        // Complex searches need the concept-aware reading; older rows lack it.
-        && (!complexShape || (cached.understanding as any)?.mode === "complex");
-      if (understandingFresh) {
-        understanding = cached.understanding as Understanding;
-        if (typeof cached.embedding === "string") {
-          try {
-            const arr = JSON.parse(cached.embedding);
-            if (Array.isArray(arr) && arr.length === 768) q_embedding = arr as number[];
-          } catch { /* ignore */ }
-        } else if (Array.isArray(cached.embedding) && cached.embedding.length === 768) {
-          q_embedding = cached.embedding as number[];
-        }
-        cacheHit = true;
-      }
-      const crv = (cached?.rerank as any)?.__rv;
-      const rerankFresh = cached?.rerank && cached.rerank_updated_at
-        && Date.now() - new Date(cached.rerank_updated_at).getTime() < 24 * 3600 * 1000
-        && (crv === undefined ? false : Number(crv) >= RANKING_VERSION);
-      const rv = cached?.rerank as any;
-      if (rv?.verify && typeof rv.verify === "object" && Number(rv.__vv) === VERIFY_CACHE_VERSION && cached?.rerank_updated_at
-        && Date.now() - new Date(cached.rerank_updated_at).getTime() < 24 * 3600 * 1000) {
-        cachedVerify = rv.verify as Record<string, VerifyGrade>;
-      }
-      if (rerankFresh) {
-        const r = cached.rerank as any;
-        if (Array.isArray(r?.ids) && r.ids.length) {
-          cachedRerank = { ids: r.ids, why: (r.why && typeof r.why === "object") ? r.why : {} };
-        }
-      }
-    } catch (e) { console.warn("cache read err", e); }
+    {
+      const cs = await cacheStatePromise;
+      understanding = cs.understanding as Understanding | null;
+      q_embedding = cs.embedding;
+      cachedRerank = cs.cachedRerank;
+      cachedVerify = cs.cachedVerify as Record<string, VerifyGrade> | null;
+      cacheHit = cs.cacheHit;
+    }
 
-    if (isTickerQ && understanding) {
-      const hasCompany = (understanding.entities || []).some((e) => typeof e === "string" && e.includes(" "));
-      if (!hasCompany && !symbolAliases.length) understanding = null;
+    // A cached understanding that a ticker search cannot use is recomputed and stored again.
+    let understandingRecomputed = false;
+    if (understanding && !tickerUnderstandingUsable(understanding, isTickerQ, symbolAliases.length)) {
+      understanding = null;
+      understandingRecomputed = true;
     }
 
     // 2) Parallel: understanding + embedding + curated synonyms
@@ -1583,8 +1575,8 @@ Deno.serve(async (req) => {
     // Understanding/embedding/curated were started concurrently with the pin
     // chain above; here we just await them. Cached values win when present.
     const [u, embVal, curated] = await Promise.all([
-      understanding ? Promise.resolve(understanding) : understandPromise,
-      q_embedding ? Promise.resolve(q_embedding) : embedPromise,
+      understanding ? Promise.resolve(understanding) : startUnderstand(),
+      q_embedding ? Promise.resolve(q_embedding) : startEmbed(),
       curatedPromise,
     ]);
     understanding = u as Understanding;
@@ -1681,7 +1673,7 @@ Deno.serve(async (req) => {
     // understanding/embedding and starve real users of AI rerank.
     if (isBot) {
       // skip cache write entirely
-    } else if (!cacheHit || isTickerQ) {
+    } else if (shouldRewriteCacheRow({ cacheHit, understandingRecomputed })) {
       const understandingToCache = understanding
         ? { ...(understanding as any), __uv: UNDERSTANDING_VERSION }
         : null;
@@ -1692,7 +1684,8 @@ Deno.serve(async (req) => {
         updated_at: new Date().toISOString(),
       }).then(() => {}, (e) => console.warn("cache write", e));
     } else {
-      supa.from("search_query_cache").update({ hits: 1, updated_at: new Date().toISOString() }).eq("q_norm", qNorm).then(() => {}, () => {});
+      // Cache hit: atomic hits+1 only; updated_at stays so the row still expires.
+      recordSearchCacheHit(supa, qNorm);
     }
 
     // 4) Hybrid RPC
@@ -2304,18 +2297,8 @@ Deno.serve(async (req) => {
             sem_score: c.similarity || 0,
             hybrid_score: (c.similarity || 0) * 0.92,
             chunk_source: c.best_source,
-            chunk_match: {
-              source: c.best_source || "chunk",
-              similarity: c.similarity || 0,
-              chunk_idx: c.chunk_idx ?? null,
-              content_snippet: c.content_snippet ?? null,
-              timestamp_start_seconds: c.timestamp_start_seconds ?? null,
-              timestamp_end_seconds: c.timestamp_end_seconds ?? null,
-              segment_start_idx: c.segment_start_idx ?? null,
-              segment_end_idx: c.segment_end_idx ?? null,
-              source_transcript_model: c.source_transcript_model ?? null,
-              chunking_method: c.chunking_method ?? null,
-            },
+            // Visitor payload: explicit allowlist only (no chunk text, model or segment metadata).
+            chunk_match: publicChunkMatch(c),
           } as any);
           strictIds.add(c.episode_id);
           chunkAugmented++;
@@ -2411,7 +2394,7 @@ Deno.serve(async (req) => {
     let cohereRerankUsed = false;
     let cohereLatency = 0;
     if (
-      FF.cohere &&
+      cohereRerankAllowed(wantRerank, FF.cohere) &&
       !verification &&
       ordered.length >= 10 &&
       (confidenceBand === "high" || confidenceBand === "medium") &&
@@ -2433,7 +2416,7 @@ Deno.serve(async (req) => {
         const tail = ordered.filter((e: any) => !rank.has(e.id));
         ordered = [...head, ...tail];
       }
-    } else if (FF.cohere && !verification && ordered.length >= 10 && !hasBudget(3500)) {
+    } else if (cohereRerankAllowed(wantRerank, FF.cohere) && !verification && ordered.length >= 10 && !hasBudget(3500)) {
       markLatencyDegrade();
     }
 
@@ -2600,7 +2583,7 @@ Deno.serve(async (req) => {
         natural_question: naturalQuestion.isQuestion ? naturalQuestion : undefined,
         natural_question_fallback: naturalQuestionFallback,
         semantic: !!q_embedding,
-        reranked: !!rerankResult || !!verification,
+        reranked: rerankedFlag({ rerankResult, verification, cohereRerankUsed }),
         complex_query: complexQuery || undefined,
         complex_concepts: complexQuery ? complexConcepts : undefined,
         verification: verification || undefined,

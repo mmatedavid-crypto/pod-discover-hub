@@ -584,8 +584,9 @@ describe("production policy static guards", () => {
     expect(chunkRunner).toContain("source_transcript_model: s.source_transcript_model");
     expect(chunkRunner).toContain("chunking_policy: \"timestamp_aware_v2_segments_when_available_else_char_window_v1\"");
     expect(searchHybrid).toContain("chunk_match");
-    expect(searchHybrid).toContain("content_snippet: c.content_snippet ?? null");
-    expect(searchHybrid).toContain("timestamp_start_seconds: c.timestamp_start_seconds");
+    expect(searchHybrid).not.toContain("content_snippet");
+    expect(searchHybrid).toContain("chunk_match: publicChunkMatch(c),");
+    expect(read("supabase/functions/search-hybrid/visitor-guards.ts")).toContain("timestamp_start_seconds: finiteOrNull(c?.timestamp_start_seconds)");
     expect(searchHybrid).toContain("chunkMatchMap");
     expect(episodeCard).toContain("chunk_match?:");
     expect(episodeCard).toContain("content_snippet?: string | null");

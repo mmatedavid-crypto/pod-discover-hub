@@ -21129,6 +21129,10 @@ export type Database = {
         Args: { _rows: Json }
         Returns: number
       }
+      record_search_cache_hit_v1: {
+        Args: { p_q_norm: string }
+        Returns: undefined
+      }
       refresh_episode_topic_label_stats: {
         Args: { p_min_count?: number }
         Returns: number
