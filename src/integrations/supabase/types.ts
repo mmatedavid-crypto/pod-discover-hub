@@ -21591,6 +21591,16 @@ export type Database = {
           sem_rank: number
         }[]
       }
+      search_episodes_recent_checked_v1: {
+        Args: { p_since: string; q: string; q_embedding: string }
+        Returns: {
+          episode_id: string
+          lex_rank: number
+          result_count: number
+          score: number
+          sem_rank: number
+        }[]
+      }
       search_episodes_recent_pilot_v1: {
         Args: { p_since: string; q: string; q_embedding: string }
         Returns: {
