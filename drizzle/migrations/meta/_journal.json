@@ -1870,6 +1870,13 @@
       "when": 1798651951923,
       "tag": "0266_recent_search_pilot",
       "breakpoints": true
+    },
+    {
+      "idx": 267,
+      "version": "7",
+      "when": 1798652340102,
+      "tag": "0267_recent_pilot_scalar_ranks",
+      "breakpoints": true
     }
   ]
 }
