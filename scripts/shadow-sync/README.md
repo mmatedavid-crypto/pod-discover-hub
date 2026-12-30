@@ -1,0 +1,38 @@
+# Private catalog synchronization
+
+Operator tools for the existing PostgreSQL shadow catalog. These files are outside the migration and frontend trees. Nothing is installed by checkout, build or application deployment. The live application's read and write paths stay on the original schema. The three jobs use existing tables and pg_cron. They do not create database objects or grant access.
+
+## Operation
+
+Run from the root of the repository with Node 20 or newer. The generator writes SQL to standard output. It does not open a database connection. Execute a generated script as **one transaction on one connection** using the authorized database operator role. Never send these queries to a browser client. Check the database, branch and cron owner before applying.
+
+```sh
+node --test scripts/shadow-sync/build.test.mjs
+node scripts/shadow-sync/build.mjs content
+node scripts/shadow-sync/build.mjs roles
+node scripts/shadow-sync/build.mjs links
+```
+
+| Mode | Effect when the SQL is executed |
+| --- | --- |
+| trial (default) | Runs a bounded pass, returns counters and rolls back. |
+| apply | Persists a single pass in the isolated schema. |
+| backfill-trial / backfill-apply | Links only. Selects up to 360 missing video IDs created in the past day in the database, revalidates the current owner and source, then tests or commits the batch. The optional scan runs outside scheduled passes and has a separate receipt. |
+| command | Prints the exact multi-statement command for comparison against the scheduler. Running it commits a pass. |
+| schedule | Registers only an absent job. Stops if a same-name job has a different command, cadence or was paused. |
+| pause-trial / pause | Checks the entire command, cadence and owner before testing or committing a pause. A pause does not undo earlier imports. |
+
+For a new installation first check the current v4 completion, privileges, statement time and available capacity. Run each trial and inspect the counters. After a successful manual pass, repeat the trial and use the read-only checks to distinguish fresh source events from duplicate inserts. Register with schedule only if the resulting command matches the reviewed version. For an existing installation use health.sql first. Before replacing any command, pause with the exact installed version, preserve its receipts and use a separately reviewed upgrade.
+
+## What gets copied
+
+- The existing v4 core pass remains independent. Each companion takes the same transaction lock, checks isolation, excludes blocked sources and requires a recent completion. If structural conflicts are reported, it writes a blocked receipt instead of changing catalog records. The review query groups missing, renamed, moved and newly excluded entries without publishing or deleting anything. Use the existing source of truth to resolve identity collisions.
+- Content runs at minutes 03 and 33. It follows episode timestamps with a tie-breaking UUID and a rotating older slice. It appends RSS revisions and title, summary and SEO variants, preserving prior versions. Source-only timing changes are ignored. It also checks recent transcript and index changes plus a rotating ID slice. New private texts require a verified source hash, eligible rights and provenance. Publisher RSS chunks stay inactive. A modified or revoked source is reviewed, never silently promoted.
+- Roles runs at minutes 11 and 41. It follows creation and AI judgment over 36 hours plus a rotating range. An acceptance requires agreement between pair decisions. Existing protected decisions remain intact. Superseding a machine decision requires a later dated machine judgment. Undated evidence edits on an otherwise unchanged, unlocked pending mention are recorded as observations, with the original creation time and an explicit unknown source update time.
+- Links runs at minutes 18 and 48. It follows recent confirmations and Spotify metadata, new episodes, show/channel references and a rotating slice of older identifiers. It only appends missing links. A primary must pass provider-specific checks and must not displace another primary. A source may require review even when the external service labels it confirmed. No new calls are made to external APIs.
+
+## Checks and boundaries
+
+Run health.sql and the *_check.sql reports under the same operator role. The checks return aggregates and operational receipts. Run the full transcript and structural checks separately from scheduled jobs on a busy database. A cron launch alone does not establish a successful import. Check the corresponding finished receipt, review counters, limits and freshness. A review receipt can contain safely imported rows. The rotating slices advance on committed passes. Sudden spikes, old edits, changing source permissions, long outages and cap hits require reconciliation. A repeatable-read snapshot can lag ongoing catalog writes.
+
+These jobs do not switch traffic or replicate the whole database. They intentionally leave existing platform remaps, transcript replacements, editorial removals, conflicting paths and irreversible changes to a separate review. Cleaned public descriptions, user state and other pipelines remain governed by their existing controls. The reports are scoped checks, not permission to serve shadow data. Before switching, reconcile every remaining dependency, verify actual public response semantics and exercise a limited read cutover with a tested fallback.
