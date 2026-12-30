@@ -227,3 +227,12 @@ test('archive paging fingerprints the actual order and breaks down every absent 
   assert.match(sql,/candidate IS NULL AND original IS NOT NULL AND NOT excluded\) missing_lists/);
   assert.match(sql,/candidate IS NULL AND original IS NULL\) both_empty/);
 });
+
+test('one-day hybrid parity is independent of exercising the default top 60', () => {
+  const sql = probe('baseline',1);
+  assert.match(sql,/\(1,'hybrid_day','podcast OR magyar OR ev',true,1,NULL,'hu',NULL\)/);
+  assert.match(sql,/\(1,'hybrid','podcast OR magyar OR ev',true,7,NULL,'hu',NULL\)/);
+  assert.match(sql,/fixture_ready AND actual_n=reference_n AND position_drift\+score_drift\+rank_drift=0/);
+  assert.match(sql,/WHEN 'hybrid_day' THEN lexical_n>0 AND semantic_n>0 AND reference_n BETWEEN 1 AND 60/);
+  assert.match(sql,/WHEN 'hybrid' THEN lexical_n>0 AND semantic_n>0 AND reference_n=60/);
+});
