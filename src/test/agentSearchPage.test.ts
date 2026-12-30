@@ -30,7 +30,8 @@ describe("agent search page", () => {
 
   it("only a valid internal key lifts the bot gate in search-hybrid", () => {
     const hybrid = read("supabase/functions/search-hybrid/index.ts");
-    expect(hybrid).toContain("const isBot = botCheck.isBot && !trustedAgent;");
+    expect(hybrid).toContain("const trustedAgent = isTrustedAgentSearch(req);");
+    expect(hybrid).toMatch(/\b(?:const|let) isBot = botCheck\.isBot && !trustedAgent;/);
     expect(hybrid).toContain("AGENT_SEARCH_KEY.length < 32");
   });
 
