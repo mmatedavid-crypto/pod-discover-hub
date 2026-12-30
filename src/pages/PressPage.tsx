@@ -7,6 +7,14 @@ import { Newspaper, ExternalLink } from "lucide-react";
 
 const PRESS_ITEMS = [
   {
+    source: "Hírhányó",
+    sourceUrl: "https://hirhanyo.hu/korkep/2026-12-30/",
+    title: "Több mint 35 ezer magyar podcast-epizód jelent meg 2026-ban",
+    date: "2026. 12. 30.",
+    quote: "A Podiverzum.hu összesítése szerint január 1. és december 28. között 1110 magyar csatornán 35 735 podcast-epizód jelent meg, 31,1 százalékkal több, mint az előző év azonos időszakában.",
+    type: "Hírátvétel",
+  },
+  {
     source: "Pest Megye Online",
     sourceUrl: "https://www.pmonline.hu/cikk/2026-12-30-tobb-mint-harom-evig-tartana-vegighallgatni-az-idei-magyar-podcastokat",
     title: "Több mint három évig tartana végighallgatni az idei magyar podcastokat",
