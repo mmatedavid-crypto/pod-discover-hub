@@ -7,6 +7,24 @@ import { Newspaper, ExternalLink } from "lucide-react";
 
 const PRESS_ITEMS = [
   {
+    source: "Index",
+    sourceUrl: "https://index.hu/kultur/2026/12/29/podcast-magyar-csatornak-musor-osszesites-2026/",
+    title: "Annyi magyar podcast készült az idén, hogy 2030 áprilisáig megállás nélkül hallgathatnánk",
+    date: "2026. 12. 29.",
+    quote:
+      "Ez 31,1 százalékkal több, mint tavaly ugyanebben az időszakban",
+    type: "Hír",
+  },
+  {
+    source: "Zemino",
+    sourceUrl: "https://zemino.hu/ro/eletmod/2026/12/29/egyfolytaban-hallgatva-is-csak-2030-tavaszara-ernenk-a-vegere-az-iden-megjelent-magyar-podcastoknak/",
+    title: "Egyfolytában hallgatva is csak 2030 tavaszára érnénk a végére az idén megjelent magyar podcastoknak",
+    date: "2026. 12. 29.",
+    quote:
+      "a 94 legaktívabb csatorna több epizódot állított elő",
+    type: "Hír",
+  },
+  {
     source: "Rakéta",
     sourceUrl: "https://raketa.hu/a-haboruval-foglalkozo-podcastmusorok-szama-jelentosen-csokkent",
     title: "Egy friss felmérés szerint jelentősen csökkent a háborúval foglalkozó podcastműsorok száma",
@@ -144,7 +162,7 @@ export default function PressPage() {
           "@type": "NewsArticle",
           headline: item.title,
           url: item.sourceUrl,
-          datePublished: "2026-06-14",
+          datePublished: item.date.replace(/\.\s*/g, "-").replace(/-$/, ""),
           inLanguage: "hu-HU",
           author: {
             "@type": "Organization",
