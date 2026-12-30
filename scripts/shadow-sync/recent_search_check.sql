@@ -3,8 +3,9 @@
 -- Use one query per batch for 90 days. No query text or IDs leave PostgreSQL.
 WITH policy AS MATERIALIZED (
   SELECT now()-interval '7 days' since,
+    (SELECT count(*) FROM podiverzum_design.embeddings WHERE task='episode_search' AND usable) activated_vectors,
     md5(pg_get_functiondef('public.search_episodes_recent_v1(text,vector,timestamptz,integer,text,numeric)'::regprocedure))
-      ='29ce1ebf39be974535ffa6a1c8bc3542' supported,
+      ='f589be552d7f917c82468ec15ebef239' supported,
     coalesce((SELECT state='completed' AND finished_at BETWEEN now()-interval '20 minutes' AND now()
       AND (summary->>'review')::int=0 AND (summary->>'at_limit')::boolean IS FALSE
       FROM podiverzum_design.runs WHERE run_type='shadow_catalog_v4' ORDER BY started_at DESC LIMIT 1),false) fresh
@@ -21,15 +22,15 @@ WITH policy AS MATERIALIZED (
   FROM queries q CROSS JOIN LATERAL public.search_episodes_recent_v1(
     q.query,q.emb,(SELECT since FROM policy),60,'hu',0.45) WITH ORDINALITY a
 ), catalog AS MATERIALIZED (
-  SELECT e.id,u.lexemes,b.embedding::halfvec(768) emb,
-    (u.active OR vu.active OR b.usable) enabled
+  SELECT e.id,u.lexemes,b.embedding emb,
+    (u.active OR vu.active) enabled
   FROM podiverzum_design.episodes e JOIN podiverzum_design.shows p ON p.id=e.show_id
   LEFT JOIN podiverzum_design.search_units u ON u.id=md5('search_units:episodes:'||e.id)::uuid
     AND u.item_id=e.id AND u.unit_type='episode_lexical' AND u.recipe='episodes.search_tsv'
   LEFT JOIN podiverzum_design.search_units vu ON vu.id=md5('search_units:episode_embeddings:'||e.id)::uuid
     AND vu.item_id=e.id AND vu.unit_type='episode_embedding' AND vu.part_no=0
-  LEFT JOIN podiverzum_design.embeddings b ON b.unit_id=vu.id AND b.input_hash=vu.input_hash
-    AND b.id=md5('episode_embeddings:'||e.id)::uuid AND b.task='episode_search'
+  LEFT JOIN podiverzum_design.episode_vectors_v1 b ON b.unit_id=vu.id AND b.input_hash=vu.input_hash
+    AND b.episode_id=e.id AND b.embedding_id=md5('episode_embeddings:'||e.id)::uuid
   WHERE e.published_at BETWEEN (SELECT since FROM policy) AND now()+interval '1 day'
     AND p.language ILIKE 'hu%' AND (p.featured OR p.status IS NULL OR p.status NOT IN ('failed','inactive'))
 ), lexical AS (
@@ -60,9 +61,10 @@ WITH policy AS MATERIALIZED (
 )
 SELECT now() checked_at,(SELECT supported FROM policy) supported,(SELECT fresh FROM policy) fresh,
   (SELECT count(*) FROM holdout) available,(SELECT count(*) FROM catalog) private_pool,
+  (SELECT activated_vectors FROM policy) activated_vectors,
   (SELECT count(*) FROM catalog WHERE enabled) activated,count(*) queries,
   count(*) FILTER(WHERE live_results>0) nonempty,sum(live_results) live_results,sum(copied_results) copied_results,
   sum(moves) position_drift,sum(top_moves) top10_drift,sum(score_drift) score_drift,sum(rank_drift) rank_drift,
   count(*) FILTER(WHERE NOT (SELECT fresh FROM policy) OR live_results=0 OR moves+score_drift+rank_drift<>0
-    OR EXISTS (SELECT FROM catalog WHERE enabled)) keep_original
+    OR (SELECT activated_vectors FROM policy)>0 OR EXISTS (SELECT FROM catalog WHERE enabled)) keep_original
 FROM per_query;

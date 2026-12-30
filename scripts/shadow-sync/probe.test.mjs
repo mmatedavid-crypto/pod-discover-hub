@@ -2,12 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { probe } from './probe.mjs';
 
+// The final literal of a privilege predicate names permissions, not statements.
+// Keep its arguments and any actual statements visible to the mutation check.
+function withoutPrivilegeNames(sql) {
+  return sql.replace(/(\bhas_(?:table|column|any_column|function|schema)_privilege\s*\([^;]*?,\s*)'[a-z_, ]+'(\s*\))/gi, "$1''$2");
+}
+
 test('Each audit uses a fresh read-only transaction and a bounded wait', () => {
-  for (const [name,...args] of [['archive',0],['shows',4],['episodes',1],['ann'],['quotes'],['phrases'],['recent',7,0]]) {
+  for (const [name,...args] of [['archive',0],['shows',4],['episodes',1],['ann'],['quotes'],['phrases'],['recent',7,0],
+    ['private',1],['baseline',1],['coverage']]) {
     const sql = probe(name,...args);
     assert.ok(sql.startsWith("BEGIN READ ONLY;\nSET LOCAL statement_timeout='12s';"));
     assert.ok(sql.endsWith('ROLLBACK;'));
-    assert.doesNotMatch(sql,/\b(?:insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
+    assert.doesNotMatch(name === 'coverage' ? withoutPrivilegeNames(sql) : sql,/\b(?:insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
     assert.doesNotMatch(sql,/cron\.schedule|auth\.users|user_id\b|search_logs/i);
   }
 });
@@ -33,4 +40,36 @@ test('Guarded reads retain original order and test missing and changed copies', 
   assert.match(a,/CASE WHEN ok THEN private_years ELSE original END/);
   assert.match(probe('episodes',1),/overlay\.source_ref='public\.episodes\.raw_labels:v7'/);
   assert.match(probe('shows',0),/show_shadow_rank:current/);
+});
+
+test('Private vector and public reference batches are explicit and bounded', () => {
+  for (const [name, rpc] of [['private','podiverzum_design.search_episode_vectors_v1('],
+    ['baseline','public.search_episodes_recent_v1(']]) {
+    for (const batch of [1,2,3]) {
+      const sql = probe(name,String(batch));
+      assert.ok(sql.includes('SELECT ' + batch + ' AS batch'));
+      assert.ok(sql.includes(rpc));
+    }
+    for (const args of [[],[0],[4],[-1],['1.5'],['01'],[' 1'],['1; SELECT 1'],[1,2]])
+      assert.throws(() => probe(name,...args));
+  }
+  assert.throws(() => probe('coverage',1));
+});
+
+test('Only the privilege argument is omitted from the check', () => {
+  const predicate = "SELECT has_table_privilege(r, c.oid, 'SELECT,INSERT,UPDATE,DELETE')";
+  assert.equal(withoutPrivilegeNames(predicate), "SELECT has_table_privilege(r, c.oid, '')");
+  assert.ok(withoutPrivilegeNames(predicate + ", 'UPDATE' AS marker").endsWith(", 'UPDATE' AS marker"));
+});
+
+test('The recent replay checks source identity and keeps activation guards', () => {
+  const recent = probe('recent',90,0);
+  assert.match(recent,/md5\(pg_get_functiondef[\s\S]+='[a-f0-9]{32}' supported/);
+  assert.match(recent,/episode_vectors_v1 b ON b\.unit_id=vu\.id AND b\.input_hash=vu\.input_hash/);
+  assert.match(recent,/b\.episode_id=e\.id AND b\.embedding_id=md5/);
+  assert.match(recent,/activated_vectors FROM policy\)>0 OR EXISTS \(SELECT FROM catalog WHERE enabled\)/);
+  const coverage = probe('coverage');
+  for (const field of ['missing_private','source_drift','missing_vector','missing_lexical',
+    'wrong_date','unexpected_private','activated_vectors','isolated','missing_triggers'])
+    assert.ok(coverage.includes(field));
 });

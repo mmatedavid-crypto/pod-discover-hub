@@ -18,12 +18,15 @@ export function probe(name, ...args) {
     archive: ['archive_years', 40], shows: ['show_recommendations', 4],
     episodes: ['related_episodes'], ann: ['ann'], quotes: ['search'],
     phrases: ['phrase_filter'], recent: ['recent_search'],
+    private: ['private_vector'], baseline: ['recent_rpc_reference'], coverage: ['vector_coverage'],
   };
   if (!Object.hasOwn(cases, name)) throw new Error('Unknown probe');
   const [file, size] = cases[name];
   let sql = readFileSync(new URL('./' + file + '_check.sql', import.meta.url), 'utf8').trim();
   if (name === 'episodes') {
     sql = substitute(sql, '1 AS ordinal', integer(args.shift(), 1, 7) + ' AS ordinal');
+  } else if (name === 'private' || name === 'baseline') {
+    sql = substitute(sql, 'SELECT 1 AS batch', 'SELECT ' + integer(args.shift(), 1, 3) + ' AS batch');
   } else if (name === 'recent') {
     const days = integer(args.shift(), 7, 90);
     if (![7,14,30,90].includes(days)) throw new Error('Unsupported window');
