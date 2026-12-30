@@ -2093,6 +2093,7 @@ Deno.serve(async (req) => {
           timeoutMs: Math.max(800, Math.min(2500, softBudgetMs - elapsed() - 1200)),
         },
         (outcome) => console.log("recent-pilot", outcome),
+        (signal) => supa.rpc("search_episodes_recent_checked_v1", recentArgs).abortSignal(signal),
       );
       if (recent === null) markLatencyDegrade();
       const recentRows = recent ?? [];
