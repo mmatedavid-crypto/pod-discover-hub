@@ -236,3 +236,18 @@ test('one-day hybrid parity is independent of exercising the default top 60', ()
   assert.match(sql,/WHEN 'hybrid_day' THEN lexical_n>0 AND semantic_n>0 AND reference_n BETWEEN 1 AND 60/);
   assert.match(sql,/WHEN 'hybrid' THEN lexical_n>0 AND semantic_n>0 AND reference_n=60/);
 });
+
+test('checked replay needs two full sets, exact ordered scores, service access and a fresh receipt', () => {
+  const sql = probe('checked',12);
+  assert.match(sql,/OFFSET 12 LIMIT 6/);
+  assert.match(sql,/FULL JOIN checked b USING\(i,ordinality\)/);
+  assert.match(sql,/b.result_count IS DISTINCT FROM 60 OR/);
+  assert.match(sql,/fresh IS TRUE AND baseline_supported AND checked_supported/);
+  assert.match(sql,/full_pairs=fixtures AND differences=0/);
+  assert.match(sql,/NOT has_function_privilege\('anon',oid,'EXECUTE'\)/);
+  assert.match(sql,/NOT has_function_privilege\('authenticated',oid,'EXECUTE'\)/);
+  assert.doesNotMatch(withoutPrivilegeNames(sql),/\b(?:insert|update|delete|merge|truncate|alter|execute|revoke|grant|drop|create|commit|set_config|http_post)\b/i);
+  assert.throws(()=>probe('checked','0; SELECT 1'));
+  assert.throws(()=>probe('checked',-1));
+  assert.throws(()=>probe('checked',0,1));
+});

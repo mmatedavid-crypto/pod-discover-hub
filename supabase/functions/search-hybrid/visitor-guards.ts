@@ -60,28 +60,60 @@ type RecentPilot = {
   timeoutMs: number;
 };
 
-function sampleUntil(o: RecentPilot): number | null {
+function recentRoute(o: RecentPilot): number | "checked" | null {
   if (!o.visitor || o.windowDays !== 90 || o.lang !== "hu" || !Number.isFinite(o.timeoutMs) || o.timeoutMs < 1500) return null;
   if (!o.config || typeof o.config !== "object" || Array.isArray(o.config)) return null;
-  const { percent, until_ms } = o.config as Record<string, unknown>;
-  if (typeof percent !== "number" || !Number.isFinite(percent) || percent <= 0 || percent > 5 ||
-      typeof until_ms !== "number" || !Number.isSafeInteger(until_ms) || until_ms <= Date.now()) return null;
+  const { mode, percent, until_ms } = o.config as Record<string, unknown>;
   if (!Array.isArray(o.embedding) || o.embedding.length !== 768) return null;
   let nonzero = false;
   for (const n of o.embedding) {
     if (!Number.isFinite(n)) return null;
     if (n !== 0) nonzero = true;
   }
-  return nonzero && Math.random() * 100 < percent ? until_ms : null;
+  if (!nonzero) return null;
+  if (mode === "checked_v1") {
+    if (Object.keys(o.config).length !== 2 || (percent !== 25 && percent !== 100)) return null;
+    return percent === 100 || Math.random() * 100 < percent ? "checked" : null;
+  }
+  if (mode !== undefined || typeof percent !== "number" || !Number.isFinite(percent) || percent <= 0 || percent > 5 ||
+      typeof until_ms !== "number" || !Number.isSafeInteger(until_ms) || until_ms <= Date.now()) return null;
+  return Math.random() * 100 < percent ? until_ms : null;
 }
 
-/** The original is always required. The server-side pilot returns an empty list if stale. */
+function completeCheckedRows(rows: RecentCandidate[] | null): rows is RecentCandidate[] {
+  if (!rows?.length || rows.length > 60 || new Set(rows.map(r => r.episode_id)).size !== rows.length) return false;
+  return rows.every((r, i) => {
+    const { lex_rank: l, sem_rank: s } = r;
+    return (r as RecentCandidate & { result_count?: unknown }).result_count === rows.length &&
+      l !== null && s !== null && l >= 0 && s >= 0 && l <= 200 && s <= 200 && l + s > 0 &&
+      Number(r.score) > 0 && (i === 0 || Number(r.score) <= Number(rows[i - 1].score));
+  });
+}
+
+/** Checked mode verifies inputs inside one SQL snapshot. The legacy sample still compares both outputs. */
 export async function fetchRecentWithPilot(
   original: StartRecent, pilot: StartRecent, options: RecentPilot,
-  report: (outcome: "matched" | "mismatch" | "unavailable" | "original-unavailable") => void,
+  logOutcome: (outcome: "matched" | "mismatch" | "unavailable" | "original-unavailable" | "checked" | "fallback") => void,
+  checked?: StartRecent,
 ): Promise<RecentCandidate[] | null> {
+  const report = (outcome: Parameters<typeof logOutcome>[0]) => {
+    try { logOutcome(outcome); } catch { /* Logging must never affect the answer. */ }
+  };
+  const until = recentRoute(options);
+  if (until === "checked") {
+    if (!checked) return fetchRecentCandidates(original, options.timeoutMs);
+    const started = Date.now();
+    const budget = Math.min(900, options.timeoutMs - 800);
+    const rows = await fetchRecentCandidates(checked, budget);
+    if (Date.now() - started < budget && completeCheckedRows(rows)) {
+      report("checked");
+      return rows.map(({ episode_id, score, lex_rank, sem_rank }) => ({ episode_id, score, lex_rank, sem_rank }));
+    }
+    report("fallback");
+    const remaining = options.timeoutMs - Math.max(0, Date.now() - started);
+    return remaining > 0 ? fetchRecentCandidates(original, remaining) : null;
+  }
   const live = fetchRecentCandidates(original, options.timeoutMs);
-  const until = sampleUntil(options);
   if (until === null) return live;
 
   const stop = new AbortController();

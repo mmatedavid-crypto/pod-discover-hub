@@ -30,6 +30,7 @@ type Options = {
   spelling?: { from: string; to: string }; noHits?: boolean; recentRpc?: (signal: AbortSignal) => Promise<unknown>;
   exhausted?: boolean;
   recentPilot?: unknown; pilotRpc?: (signal: AbortSignal) => Promise<unknown>; trusted?: boolean;
+  checkedRpc?: (signal: AbortSignal) => Promise<unknown>;
 };
 
 function endpoint(options: Options = {}) {
@@ -39,7 +40,7 @@ function endpoint(options: Options = {}) {
     published_at: `2026-11-${String(10 + i).padStart(2, "0")}T08:00:00Z`, people: [], podcasts: podcast,
   }));
   episodes.push({ ...episodes[0], id: "chunk-ep", slug: "chunk-ep", title: "Konyhai beszélgetés", published_at: "2026-10-01T08:00:00Z" });
-  if (options.recentRpc) episodes.push({ ...episodes[0], id: "recent-ep", slug: "recent-ep", published_at: new Date().toISOString() });
+  if (options.recentRpc || options.checkedRpc) episodes.push({ ...episodes[0], id: "recent-ep", slug: "recent-ep", published_at: new Date().toISOString() });
   const tables: Record<string, any[]> = {
     episodes,
     app_settings: [{ key: "search_engine", value: { default_engine: "v13", chunk_aug_enabled: !!options.chunkAug, understanding_version: 4, ranking_version: 8, recent_pilot: options.recentPilot } }],
@@ -68,6 +69,7 @@ function endpoint(options: Options = {}) {
     rpcs.push({ name, args });
     if (name === "search_episodes_recent_v1" && options.recentRpc) return { abortSignal: options.recentRpc };
     if (name === "search_episodes_recent_pilot_v1" && options.pilotRpc) return { abortSignal: options.pilotRpc };
+    if (name === "search_episodes_recent_checked_v1" && options.checkedRpc) return { abortSignal: options.checkedRpc };
     let data: any = [];
     if (name === "token_idf") data = (args?.p_tokens || []).map((token: string) => ({ token, df: options.spelling?.from === token ? 0 : 500 }));
     if (name === "suggest_token_corrections" && options.spelling) data = [{ token: options.spelling.from, suggestion: options.spelling.to, similarity: 0.9 }];
@@ -136,6 +138,117 @@ describe("search-hybrid handler (offline mocks)", () => {
   describe("recent window", () => {
     const request = { q: "gulyásleves mostanában", rerank: false };
     const row = { episode_id: "recent-ep", score: 0.02, lex_rank: 1, sem_rank: 0 };
+
+    describe("server-checked 90-day search", () => {
+      const recentPilot = { mode: "checked_v1", percent: 100 };
+      const ok = async () => ({ data: [row], error: null });
+      const verified = { ...row, result_count: 1 };
+      const checkedOk = async () => ({ data: [verified], error: null });
+      const calls = (e: ReturnType<typeof endpoint>) => e.rpcs.filter(r => r.name.startsWith("search_episodes_recent_"));
+      beforeEach(() => { vi.spyOn(Math, "random").mockReturnValue(0); });
+      afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+      it("leaves time for a single fallback even when both transports ignore cancellation", async () => {
+        vi.useFakeTimers();
+        const stuck = () => vi.fn((_signal: AbortSignal) => new Promise<never>(() => {}));
+        const original = stuck(), legacy = stuck(), checked = stuck();
+        const pending = guards.fetchRecentWithPilot(original, legacy,
+          { config: recentPilot, visitor: true, windowDays: 90, lang: "hu", embedding: EMB, timeoutMs: 1500 },
+          () => { throw Error("logging failure"); }, checked);
+        await vi.advanceTimersByTimeAsync(699);
+        expect(original).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(checked.mock.calls[0][0].aborted).toBe(true);
+        expect(original).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(799);
+        expect(original.mock.calls[0][0].aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await pending).toBeNull();
+        expect(original.mock.calls[0][0].aborted).toBe(true);
+        expect(legacy).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it("honours the first stage boundary and never requires a second draw for full coverage", async () => {
+        const original = vi.fn(ok), checked = vi.fn(checkedOk), legacy = vi.fn(ok);
+        const options = { visitor: true, windowDays: 90, lang: "hu", embedding: EMB, timeoutMs: 2500 };
+        vi.mocked(Math.random).mockReturnValue(0.25);
+        await guards.fetchRecentWithPilot(original, legacy,
+          { ...options, config: { ...recentPilot, percent: 25 } }, vi.fn(), checked);
+        expect(original).toHaveBeenCalledTimes(1);
+        expect(checked).not.toHaveBeenCalled();
+        vi.mocked(Math.random).mockReturnValue(0.99999);
+        const safe = await guards.fetchRecentWithPilot(original, legacy, { ...options, config: recentPilot }, vi.fn(), checked);
+        expect(safe).toEqual([row]);
+        expect(checked).toHaveBeenCalledTimes(1);
+        expect(original).toHaveBeenCalledTimes(1);
+        expect(legacy).not.toHaveBeenCalled();
+      });
+
+      it.each([25, 100])("uses only the checked RPC for a sampled visitor at %i%%", async (percent) => {
+        const checkedRpc = async () => ({ data: [{ ...verified, private: SENTINEL }], error: null });
+        const e = endpoint({ recentPilot: { ...recentPilot, percent }, checkedRpc });
+        const { response, text, result } = await e.run(request);
+        expect(response.status).toBe(200);
+        expect(calls(e).map(r => r.name)).toEqual(["search_episodes_recent_checked_v1"]);
+        expect(calls(e)[0].args).toEqual({
+          q: expect.stringContaining("gulyasleves"), q_embedding: JSON.stringify(EMB), p_since: result.temporal_intent.since,
+        });
+        expect(result.temporal_intent.window_days).toBe(90);
+        expect(idsOf(result)[0]).toBe("recent-ep");
+        expect(text).not.toContain(SENTINEL);
+        expect(text).not.toContain('"result_count"');
+        expect(e.embedCalls()).toBe(1);
+        expect(e.cohere).not.toHaveBeenCalled();
+        expect(result.reranked).toBe(false);
+      });
+
+      it("preserves the original episode order and reranking when enabled", async () => {
+        const original = endpoint({ recentRpc: ok });
+        const checked = endpoint({ recentPilot, checkedRpc: checkedOk });
+        const body = { ...request, rerank: true };
+        const baseline = await original.run(body);
+        const { result } = await checked.run(body);
+        expect(calls(checked).map(r => r.name)).toEqual(["search_episodes_recent_checked_v1"]);
+        expect(calls(checked)[0].args.q).toBe(calls(original)[0].args.q);
+        expect(idsOf(result)).toEqual(idsOf(baseline.result));
+        expect(result.reranked).toBe(baseline.result.reranked);
+        expect(checked.cohere).toHaveBeenCalledTimes(original.cohere.mock.calls.length);
+      });
+
+      it.each([
+        ["empty list", async () => ({ data: [], error: null })],
+        ["rejected read", async () => { throw Error(SENTINEL); }],
+        ["RPC error", async () => ({ data: [verified], error: { message: SENTINEL } })],
+        ["malformed payload", async () => ({ data: {}, error: null })],
+        ["truncated list", async () => ({ data: [{ ...row, result_count: 2 }], error: null })],
+        ["corrupt row", async () => ({ data: [{ ...verified, episode_id: "" }], error: null })],
+      ] as const)("retries only the original with the same parameters after %s", async (_, checkedRpc) => {
+        const e = endpoint({ recentPilot, checkedRpc, recentRpc: ok });
+        const { response, result, text } = await e.run(request);
+        const attempts = calls(e);
+        expect(attempts.map(r => r.name)).toEqual(["search_episodes_recent_checked_v1", "search_episodes_recent_v1"]);
+        expect(attempts[1].args).toEqual({ ...attempts[0].args, lang: "hu", limit_n: 60 });
+        expect(response.status).toBe(200);
+        expect(idsOf(result)[0]).toBe("recent-ep");
+        expect(e.embedCalls()).toBe(1);
+        expect(result.reranked).toBe(false);
+        expect(text).not.toContain(SENTINEL);
+      });
+
+      it("ignores client overrides, incompatible server flags and ineligible requests", async () => {
+        for (const opts of [
+          { recentPilot: undefined }, { recentPilot: { ...recentPilot, percent: 40 } },
+          { recentPilot: { ...recentPilot, until_ms: Date.now() + 60_000 } },
+          { bot: true }, { trusted: true }, { exhausted: true }, { lang: null }, { lang: "en" }, { q: "gulyásleves a héten" },
+        ]) {
+          const e = endpoint({ recentPilot, recentRpc: ok, checkedRpc: checkedOk, ...opts });
+          const { response } = await e.run({ ...request, ...opts, recent_pilot: recentPilot });
+          expect(response.status).toBe(200);
+          expect(calls(e).map(r => r.name)).toEqual(["search_episodes_recent_v1"]);
+        }
+      });
+    });
 
     describe("guarded 90-day pilot", () => {
       const config = () => ({ percent: 5, until_ms: Date.now() + 60_000 });

@@ -116,3 +116,11 @@ Run the whole file in one connection as a rollback trial outside the writer wind
 `roles_check.sql` reports how many changed evidence records already have a matching unverified snapshot. The match requires the same source, excerpt, creation time, confidence, payload, score and baseline on an unlocked pending decision with no pair disposition. Unknown or changed values stay unresolved. The original drift, approval and review counts remain independent. Check the broader 36-hour and rotating-slice review with `role_snapshot_reasons_check.sql`.
 
 Run `node scripts/shadow-sync/diagnostics.test.mjs --fixture` for the synthetic SQL. Expect zero bad gaps, zero mismatches, one captured and eleven unmatched changes.
+
+## Checked recent search
+
+The managed migration source is `checked_recent.sql`. The Edge function reads only the stored `search_engine.recent_pilot` object. The explicit checked mode has exactly two fields, `{"mode":"checked_v1","percent":25}` or `{"mode":"checked_v1","percent":100}`. It stays enabled until removed. Remove just that object to revert. The separate legacy comparison still has its original five percent and expiration safeguards.
+
+For eligible Hungarian visitor searches with 90-day intent, a valid 768-dimensional vector and sufficient remaining time, the checked RPC ranks once. Public catalog membership is authoritative. Both private inputs must match the original projections for the same episode, show and publication time. A late or differing row uses the public inputs in that same transaction. The original raw fallback is retained for missing public projections. Only IDs, scores, ranks and the response count are returned to the server. A stale catalog, an incomplete result, error or timeout falls back to the original RPC within the existing deadline. No additional embedding is requested. This transition still reads both schemas and requires the original tables to remain in place.
+
+Run `node scripts/shadow-sync/probe.mjs checked 0` for six cached vectors at a time. Advance by six. Check the cohort, available count and every page through the final partial batch. Verify the scheduled receipt as well as result positions, counts, ranks and scores. The earlier `replay` command still checks the separate legacy pilot.
