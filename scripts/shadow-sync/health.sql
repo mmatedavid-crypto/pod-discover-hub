@@ -5,6 +5,7 @@ WITH wanted(name,kind,cadence,offset_min,budget) AS (
     ('podiverzum-shadow-content-v5','shadow_content_v5',interval '30 min',3,interval '45 seconds'),
     ('podiverzum-shadow-roles-v5','shadow_roles_v5',interval '30 min',11,interval '45 seconds'),
     ('podiverzum-shadow-links-v5','shadow_links_v5',interval '30 min',18,interval '45 seconds'),
+    ('podiverzum-shadow-signals-v7','shadow_signals_v7',interval '15 min',9,interval '25 seconds'),
     ('podiverzum-shadow-state-v6','shadow_state_v6',interval '15 min',6,interval '20 seconds')
 ), history AS MATERIALIZED (
   SELECT jobid,runid,start_time,end_time,status,
