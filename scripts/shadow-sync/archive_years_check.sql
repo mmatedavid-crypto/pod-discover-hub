@@ -4,9 +4,7 @@
 WITH policy AS MATERIALIZED (
   SELECT md5(pg_get_functiondef('public.get_podcast_archive_years_v1(uuid,integer)'::regprocedure))
     ='4ec1944f572cd406b925744e6a52fa15' supported,
-    coalesce((SELECT state='completed' AND finished_at BETWEEN now()-interval '20 minutes' AND now()
-      AND (summary->>'review')::int=0 AND (summary->>'at_limit')::boolean IS FALSE
-      FROM podiverzum_design.runs WHERE run_type='shadow_catalog_v4' ORDER BY started_at DESC LIMIT 1),false)
+    podiverzum_design.recent_catalog_ready_v1()
       AND EXISTS (SELECT FROM cron.job WHERE jobname='podiverzum-shadow-catalog-v4' AND active
         AND username=current_user AND database=current_database()) fresh
 ), eligible AS MATERIALIZED (
@@ -72,7 +70,8 @@ WITH policy AS MATERIALIZED (
   ) decision
 )
 SELECT now() checked_at,(SELECT supported FROM policy) supported,(SELECT fresh FROM policy) fresh,
-  (SELECT count(*) FROM eligible) available,count(*) FILTER(WHERE kind='normal') shows,
+  (SELECT count(*) FROM eligible) available,
+  (SELECT md5(string_agg(id::text,',' ORDER BY id)) FROM eligible) cohort,count(*) FILTER(WHERE kind='normal') shows,
   sum(jsonb_array_length(original)) FILTER(WHERE kind='normal') live_years,
   count(*) FILTER(WHERE kind='normal' AND NOT allowed) excluded,
   count(*) FILTER(WHERE kind='normal' AND allowed AND private_years IS DISTINCT FROM original) drift,

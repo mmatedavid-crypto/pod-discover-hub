@@ -2,6 +2,41 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { probe } from './probe.mjs';
 
+// Print a PostgreSQL truth table for the actual decision expressions without touching live data.
+function pilotFixture() {
+  const pilot = probe('pilot',0);
+  const start = pilot.indexOf('CASE WHEN fresh IS TRUE');
+  const end = pilot.indexOf('FROM summary CROSS JOIN signatures;', start);
+  assert.ok(start > 0 && end > start);
+  const decisions = pilot.slice(start,end);
+  return `BEGIN READ ONLY;
+SET LOCAL statement_timeout='2s';
+WITH examples(label,fresh,fixtures,live,proposed,differences,wrong_window,want_drift,want_pass,want_stop) AS (
+  VALUES ('match',true,1,60,60,0,0,0,true,false),
+    ('changed',true,1,60,60,1,0,1,false,false),
+    ('short',true,1,60,59,1,0,1,false,false),
+    ('no_fixture',false,0,0,0,0,0,NULL,false,false),
+    ('empty_live',false,1,0,0,0,0,NULL,false,false),
+    ('empty_pilot',true,1,60,0,60,0,NULL,false,false),
+    ('stale_closed',false,1,60,0,60,0,NULL,false,true),
+    ('stale_open',false,1,60,60,0,0,NULL,false,false),
+    ('unknown',NULL,1,60,0,60,0,NULL,false,false),
+    ('wrong_window',false,1,60,0,60,1,NULL,false,false),
+    ('wrong_window_fresh',true,1,60,60,0,1,0,false,false)
+), checks AS (
+  SELECT examples.*, ${decisions}FROM examples
+)
+SELECT count(*) checked,count(*) FILTER (WHERE drift IS DISTINCT FROM want_drift
+  OR eligible IS DISTINCT FROM want_pass OR stale_stopped IS DISTINCT FROM want_stop) failures
+FROM checks;
+ROLLBACK;`;
+}
+
+if (process.argv[2] === '--pilot-fixture') {
+  console.log(pilotFixture());
+  process.exit(0);
+}
+
 // The final literal of a privilege predicate names permissions, not statements.
 // Keep its arguments and any actual statements visible to the mutation check.
 function withoutPrivilegeNames(sql) {
@@ -10,7 +45,8 @@ function withoutPrivilegeNames(sql) {
 
 test('Each audit uses a fresh read-only transaction and a bounded wait', () => {
   for (const [name,...args] of [['archive',0],['shows',4],['episodes',1],['ann'],['quotes'],['phrases'],['recent',7,0],
-    ['private',1],['baseline',1],['coverage'],['pilot',0],['rollout'],['slice',0]]) {
+    ['private',1],['baseline',1],['coverage'],['pilot',0],['rollout'],['slice',0],
+    ['replay',8],['reviews'],['snapshots']]) {
     const sql = probe(name,...args);
     assert.ok(sql.startsWith("BEGIN READ ONLY;\nSET LOCAL statement_timeout='12s';"));
     assert.ok(sql.endsWith('ROLLBACK;'));
@@ -36,6 +72,8 @@ test('Guarded reads retain original order and test missing and changed copies', 
   assert.match(probe('phrases'),/'guarded',k\.apos,true/);
   const a = probe('archive',0);
   for (const k of ['disabled','stale','absent','partial','changed']) assert.ok(a.includes("'" + k + "'"));
+  assert.match(a,/podiverzum_design\.recent_catalog_ready_v1\(\)/);
+  assert.doesNotMatch(a,/ORDER BY started_at DESC LIMIT 1/);
   assert.match(a,/allowed AND fresh AND private_years=original/);
   assert.match(a,/CASE WHEN ok THEN private_years ELSE original END/);
   assert.match(probe('episodes',1),/overlay\.source_ref='public\.episodes\.raw_labels:v7'/);
@@ -80,9 +118,67 @@ test('The pilot uses the live pair and bounded coverage reports', () => {
   assert.match(pilot,/search_episodes_recent_v1\(f\.q,f\.vec,f\.since,60,'hu',0\.45\)/);
   assert.match(pilot,/search_episodes_recent_pilot_v1\(f\.q,f\.vec,f\.since\)/);
   assert.match(pilot,/FULL JOIN pilot b USING\(ordinality\)/);
-  assert.match(pilot,/NOT fresh AND proposed=0 AS stale_stopped/);
+  assert.match(pilot,/fresh IS FALSE AND fixtures=1 AND live=60 AND proposed=0 AND wrong_window=0 AS stale_stopped/);
   assert.match(probe('slice',17),/SELECT 17 AS page/);
   assert.match(probe('rollout'),/baseline_supported/);
   for (const invalid of [['slice',18],['slice'],['slice',-1],['rollout',1],['pilot'],['pilot','0; SELECT 1']])
     assert.throws(() => probe(...invalid));
+});
+
+test('Missing or unusable seeds cannot certify a stale guard or displace the next seed', () => {
+  const pilot = probe('pilot',10000);
+  assert.match(pilot,/OFFSET 10000 LIMIT 1[\s\S]+baseline_supported AND pilot_supported AND length\(q\)<=1200/);
+  assert.match(pilot,/public\.vector_dims\(vec\)=768 THEN public\.l2_norm\(vec::public\.halfvec\(768\)\)>0/);
+  assert.match(pilot,/CASE WHEN fresh IS TRUE AND fixtures=1 AND live>0 AND proposed>0 THEN differences END AS drift/);
+  assert.match(pilot,/fresh IS TRUE AND fixtures=1 AND live=60 AND proposed=60 AND differences=0 AND wrong_window=0 AS eligible/);
+  const controls = pilotFixture();
+  assert.doesNotMatch(controls,/public\.|podiverzum_design\.|cron\./);
+  assert.match(controls,/stale_closed[\s\S]+stale_open/);
+  assert.ok(controls.endsWith('ROLLBACK;'));
+});
+
+test('Pool comparison is bidirectional and all pilot probes pin both RPCs', () => {
+  const rollout = probe('rollout');
+  for (const sql of [probe('pilot',0),probe('replay',0),rollout]) {
+    assert.match(sql,/search_episodes_recent_v1\(text,vector,timestamptz,integer,text,numeric\)'::regprocedure\)\)\s*='f589be552d7f917c82468ec15ebef239' baseline_supported/);
+    assert.match(sql,/search_episodes_recent_pilot_v1\(text,vector,timestamptz\)'::regprocedure\)\)\s*='b9dd91810ad9a6673c64157fab882855' pilot_supported/);
+  }
+  assert.match(rollout,/public_pool a FULL JOIN private_pool b USING\(id\)/);
+  assert.match(rollout,/WHERE b\.id IS NULL\) public_only/);
+  assert.match(rollout,/WHERE a\.id IS NULL\) private_only/);
+  assert.match(rollout,/public_eligible>0 AND public_only=0 AND private_only=0 AND pool_metadata_drift=0 AS pools_match/);
+  assert.match(rollout,/t\.tgrelid=x\.rel AND t\.tgname=x\.name/);
+});
+
+test('A cached replay needs a fresh result with all positions matched for every seed', () => {
+  for (const args of [[],[-1],[10001],['01'],['1; SELECT 1'],[0,8]])
+    assert.throws(() => probe('replay',...args));
+  const replay = probe('replay',16);
+  assert.match(replay,/ORDER BY p\.slot,p\.q_norm OFFSET 16 LIMIT 8[\s\S]+baseline_supported AND pilot_supported AND length\(q\)<=1200/);
+  assert.match(replay,/md5\(string_agg\(slot,'' ORDER BY slot\)\) FROM pool\) cohort/);
+  assert.match(replay,/FULL JOIN pilot b USING\(i,ordinality\)/);
+  assert.match(replay,/fixtures f LEFT JOIN pairs a USING \(i\) GROUP BY f\.i/);
+  assert.match(replay,/fresh IS TRUE AND baseline_supported AND pilot_supported AND fixtures=selected_rows AND fixtures>0\s+AND full_pairs=fixtures AND differences=0 AS passed/);
+  assert.match(replay,/FILTER\(WHERE live=60 AND proposed=60\) full_pairs/);
+  assert.doesNotMatch(replay.slice(replay.indexOf('SELECT now() checked_at')),/\b(?:q_norm|vec|embedding|episode_id)\b/);
+});
+
+test('Role diagnostics bound the scanned slice and return only aggregate causes', () => {
+  for (const name of ['reviews','snapshots']) {
+    assert.throws(() => probe(name,0));
+    const sql = probe(name);
+    assert.match(sql,/coalesce\((?:r\.)?summary->>'trigger','cron'\)='cron'/);
+    assert.match(sql,/LIMIT 5001[\s\S]+>5000 AS truncated/);
+    const output = sql.slice(sql.lastIndexOf('\nSELECT '));
+    assert.match(output,/jsonb_agg\(jsonb_build_object\([\s\S]+AS by_cause;/);
+    assert.doesNotMatch(output,/\b(?:id|did|evidence|payload|excerpt|source_ref|actor|person_id|episode_id|decision_id)\b/);
+  }
+  const reviews = probe('reviews');
+  assert.match(reviews,/LIMIT 3000[\s\S]+h\.status='succeeded'[\s\S]+LIMIT 2[\s\S]+count\(\*\) FROM receipts\)=1 AND slot BETWEEN 0 AND 511/);
+  assert.match(reviews,/receipt_reviews[\s\S]+estimated_reviews[\s\S]+distinct_mentions/);
+  const snapshots = probe('snapshots');
+  assert.match(snapshots,/recent WHERE slot BETWEEN 0 AND 511\)=1 AS has_slot/);
+  for (const label of ['existing_public_pair','existing_shadow_pair','already_approved','sensitive_source','snapshot_key_in_use'])
+    assert.ok(snapshots.includes("'" + label + "'"));
+  assert.match(snapshots,/cardinality\(blockers\)=0\) AS eligible_now/);
 });

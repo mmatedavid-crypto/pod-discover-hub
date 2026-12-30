@@ -19,6 +19,7 @@ export function probe(name, ...args) {
     episodes: ['related_episodes'], ann: ['ann'], quotes: ['search'],
     phrases: ['phrase_filter'], recent: ['recent_search'],
     pilot: ['recent_pilot', 1], rollout: ['recent_pilot_coverage'], slice: ['recent_pilot_slice'],
+    replay: ['recent_replay', 8], reviews: ['role_review_reasons'], snapshots: ['role_snapshot_reasons'],
     private: ['private_vector'], baseline: ['recent_rpc_reference'], coverage: ['vector_coverage'],
   };
   if (!Object.hasOwn(cases, name)) throw new Error('Unknown probe');
