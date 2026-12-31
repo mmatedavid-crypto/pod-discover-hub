@@ -8,7 +8,7 @@ import { Newspaper, ExternalLink } from "lucide-react";
 const PRESS_ITEMS = [
   {
     source: "MediaFuture",
-    sourceUrl: "https://mediafuture.hu/media/2026/12/30/magyar-podcastok-2026-podcastpiac",
+    sourceUrl: "https://mediafuture.hu/media/2026/12/30/magyar-podcastok-2026-podcastpiac/",
     title: "Ha minden magyar podcastot végighallgatnál, 2030-ig nem lenne más dolgod – de hogyan találjuk meg a legjobbakat?",
     date: "2026. 12. 30.",
     quote:
