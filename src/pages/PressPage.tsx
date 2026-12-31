@@ -51,6 +51,15 @@ const PRESS_ITEMS = [
   },
   {
     source: "Hírhányó",
+    sourceUrl: "https://hirhanyo.hu/korkep/2026-12-30/",
+    title: "Több mint 35 ezer magyar podcast-epizód jelent meg 2026-ban",
+    date: "2026. 12. 30.",
+    quote:
+      "A Podiverzum.hu összesítése szerint január 1. és december 28. között 1110 magyar csatornán 35 735 podcast-epizód jelent meg, 31,1 százalékkal több, mint az előző év azonos időszakában.",
+    type: "Hírátvétel",
+  },
+  {
+    source: "Hírhányó",
     sourceUrl: "https://hirhanyo.hu/esemeny/23233-osszesitettek-a-2026-ban-megjelent-magyar-podcast-epizodokat",
     title: "Összesítették a 2026-ban megjelent magyar podcast-epizódokat",
     date: "2026. 12. 29.",
