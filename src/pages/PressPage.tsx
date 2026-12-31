@@ -58,6 +58,14 @@ const PRESS_ITEMS = [
     type: "Hírátvétel",
   },
   {
+    source: "Hírhányó",
+    sourceUrl: "https://hirhanyo.hu/korkep/2026-12-30/",
+    title: "Napi Körkép, 2026. december 30.",
+    date: "2026. 12. 30.",
+    quote: "A Podiverzum.hu összesítése szerint január 1. és december 28. között 1110 magyar csatornán 35 735 podcast-epizód jelent meg, 31,1 százalékkal több, mint az előző év azonos időszakában.",
+    type: "Hírátvétel",
+  },
+  {
     source: "Hírnavigátor",
     sourceUrl: "https://hirnavigator.hu/hir/11196146-annyi-magyar-podcast-keszult-az-iden-hogy-2030-aprilisaig-megallas-nelkul-hallgathatnank",
     title: "Annyi magyar podcast készült az idén, hogy 2030 áprilisáig megállás nélkül hallgathatnánk",
