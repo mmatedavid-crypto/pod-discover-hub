@@ -7,6 +7,24 @@ import { Newspaper, ExternalLink } from "lucide-react";
 
 const PRESS_ITEMS = [
   {
+    source: "Médiapiac",
+    sourceUrl: "https://mediapiac.com/2026/12/31/podcast-musor",
+    title: "1200 napnyi magyar podcast készült 2026-ban – még dupla sebességgel is 2028-ig tartana végighallgatni",
+    date: "2026. 12. 31.",
+    quote:
+      "Megállás nélkül 2030 áprilisáig szólna a 2026-os magyar podcast-termés.",
+    type: "Hírátvétel",
+  },
+  {
+    source: "MediaFuture",
+    sourceUrl: "https://mediafuture.hu/media/2026/12/30/magyar-podcastok-2026-podcastpiac",
+    title: "Ha minden magyar podcastot végighallgatnál, 2030-ig nem lenne más dolgod – de hogyan találjuk meg a legjobbakat?",
+    date: "2026. 12. 30.",
+    quote:
+      "Több mint 31 százalékkal nőtt a magyar podcastkínálat egy év alatt.",
+    type: "Hír",
+  },
+  {
     source: "Pest Megye Online",
     sourceUrl: "https://www.pmonline.hu/cikk/2026-12-30-tobb-mint-harom-evig-tartana-vegighallgatni-az-idei-magyar-podcastokat",
     title: "Több mint három évig tartana végighallgatni az idei magyar podcastokat",
