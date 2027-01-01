@@ -13,7 +13,7 @@ const PRESS_ITEMS = [
     date: "2026. 12. 31.",
     quote:
       "A Podiverzum.hu év végi összesítése szerint 2026-ban nagyjából 28 700 órányi – azaz 1200 napnyi – folyamatos műsor készült.",
-    type: "Hír",
+    type: "Hírátvétel",
   },
   {
     source: "MediaFuture",
