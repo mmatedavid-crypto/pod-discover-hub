@@ -11,8 +11,9 @@ const PRESS_ITEMS = [
     sourceUrl: "https://mediapiac.com/2026/12/31/podcast-musor/",
     title: "1200 napnyi magyar podcast készült 2026-ban – még dupla sebességgel is 2028-ig tartana végighallgatni",
     date: "2026. 12. 31.",
-    quote: "Megállás nélkül 2030 áprilisáig szólna a 2026-os magyar podcast-termés.",
-    type: "Hír",
+    quote:
+      "A Podiverzum.hu év végi összesítése szerint 2026-ban nagyjából 28 700 órányi – azaz 1200 napnyi – folyamatos műsor készült.",
+    type: "Hírátvétel",
   },
   {
     source: "Pest Megye Online",
